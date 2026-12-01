@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { windGLSL, windUniforms } from './wind.js';
 import { backlightGLSL } from './realism.js';
 import { DATA_HALF } from './world.js';
+import { WX } from './weatherfx.js';
 
 const TILE = 80;
 const COUNT = 300000;
@@ -73,6 +74,7 @@ export function buildGrass(dataTex) {
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
+    s.uniforms.uSnow = WX.uSnow; s.uniforms.uHeat = WX.uHeat;
     s.uniforms.uTime = windUniforms.uTime;
     s.uniforms.uWind = windUniforms.uWind;
     s.vertexShader = s.vertexShader
@@ -83,7 +85,7 @@ export function buildGrass(dataTex) {
         attribute vec4 aOffset;
         uniform vec2 uCenter; uniform float uTile; uniform sampler2D uData; uniform float uDataHalf;
         uniform vec3 uBase, uTip, uDry, uMustard, uCrop, uStubble;
-        uniform float uCropOn, uFlowers;
+        uniform float uCropOn, uFlowers, uSnow, uHeat;
         uniform vec4 uPressA[${PRESS}]; uniform vec2 uPressB[${PRESS}];
         varying vec3 vGrassCol;`
       )
@@ -111,6 +113,7 @@ export function buildGrass(dataTex) {
         hgt *= 1.0 - (1.0 - uCropOn) * 0.78 * (isMustard + isCrop);
         float wid = 1.0 + isMustard * 0.7 + isCrop * 0.2;
         hgt *= keep * gfade;
+        hgt *= 1.0 - uSnow * 0.45 * (1.0 - isMustard - isCrop); // (half buried under the snow)
         // flattened under a vehicle and for a hand's width round it (so its tyres stand clear of the grass)
         float press = 1.0;
         for (int i = 0; i < ${PRESS}; i++) {
@@ -138,6 +141,8 @@ export function buildGrass(dataTex) {
         vec3 flower = mix(vec3(0.95, 0.92, 0.85), vec3(0.75, 0.35, 0.65), step(0.5, fract(rnd * 7.7)));
         vGrassCol = mix(vGrassCol, flower, fl * smoothstep(0.8, 0.95, t));
         vGrassCol *= 0.92 + length(wv) * t * 0.35;
+        vGrassCol = mix(vGrassCol, uDry * vec3(1.0, 0.92, 0.7), uHeat * 0.45 * smoothstep(0.2, 1.0, t) * (1.0 - isMustard)); // (parched in the heat)
+        vGrassCol = mix(vGrassCol, vec3(0.86, 0.89, 0.93), uSnow * (0.35 + 0.6 * smoothstep(0.1, 0.8, t)));
         `
       );
     s.fragmentShader = s.fragmentShader
@@ -149,7 +154,7 @@ export function buildGrass(dataTex) {
       )
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + backlightGLSL(0.4));
   };
-  mat.customProgramCacheKey = () => 'grass3';
+  mat.customProgramCacheKey = () => 'grass4';
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;

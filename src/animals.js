@@ -392,6 +392,13 @@ export class Dog {
       this.facing += wrap(Math.atan2(boy.x - this.p.x, boy.z - this.p.z) - this.facing) * damp(dt, 6);
     }
     this.neck.rotation.y = Math.sin(this.t * 0.3) * 0.4 * (r * lift + (1 - r) * 0.3);
+    // lying about with someone close: the head lifts and follows them, ears up
+    this.watchB = (this.watchB ?? 0) + ((bd < 10 && this.state === 'rest' && !(this.barkT > 0) ? 1 : 0) - (this.watchB ?? 0)) * damp(dt, 2.5);
+    if (this.watchB > 0.01) {
+      const br = Math.max(-1.1, Math.min(1.1, wrap(Math.atan2(boy.x - this.p.x, boy.z - this.p.z) - this.facing)));
+      this.neck.rotation.y += (br * 0.85 - this.neck.rotation.y) * this.watchB;
+      this.neck.rotation.x += (-0.1 - this.neck.rotation.x) * this.watchB;
+    }
     this.tail.rotation.z = Math.sin(this.t * (this.state === 'follow' ? 9 : 3)) * (this.state === 'follow' ? 0.5 : 0.2);
     gaitPolish(this, dt, 0.43);
   }
@@ -645,9 +652,14 @@ export class Goat {
   update(dt, boy) {
     this.t += dt;
     let want = 0;
-    if (this.night) this.state = 'rest';
+    // a rest in the heat of the day: cattle, camels and sheep lie down now and then to chew the cud
+    if (this.nap > 0) this.nap -= dt;
+    else if (!this.night && this.state === 'graze' && !this.leaderMoving && (this.species === 'cow' || this.species === 'camel' || this.species === 'sheep' || this.species === 'goat') && this.R() < dt * 0.004) this.nap = 35 + this.R() * 60;
+    if (this.night || this.nap > 0) this.state = 'rest';
     else if (this.state === 'rest') { this.state = 'graze'; this.timer = 3; }
     if (this.leader && !this.night) this.home = this.leader.home;
+    this.leaderMoving = !!(this.leader && this.leader.moving);
+    if (this.leaderMoving && this.nap > 0) { this.nap = 0; this.state = 'graze'; } // (up and off when the herd moves on)
     if (this.leader && !this.night && this.leader.moving) {
       // on the move with the herd: a loose bunch trailing the herder
       const L = this.leader, sl = this.slot;
@@ -715,8 +727,13 @@ export class Goat {
     this.grazeB = (this.grazeB ?? 0) + (graze - (this.grazeB ?? 0)) * damp(dt, 2.5);
     const g = this.grazeB * (1 - r);
     const lookUp = Math.sin(this.t * 0.21 + this.p.x) > 0.75 ? 1 : 0;
-    this.neck.rotation.x = g * (1.35 - lookUp * 1.2) + Math.sin(this.t * 7) * 0.03 * g + r * 0.15;
-    this.neck.rotation.y = Math.sin(this.t * 0.35) * 0.3 * (g + r);
+    // someone close by (and not close enough to shy from): the head comes up and turns to watch them
+    const watchD = Math.hypot(boy.x - this.p.x, boy.z - this.p.z);
+    const watchW = this.speed < 0.3 && watchD < 11 && watchD > shy ? 1 - Math.max(0, (watchD - 6) / 5) : 0;
+    this.watchB = (this.watchB ?? 0) + (watchW - (this.watchB ?? 0)) * damp(dt, 2);
+    const wb = this.watchB, bearing = wrap(Math.atan2(boy.x - this.p.x, boy.z - this.p.z) - this.facing);
+    this.neck.rotation.x = (g * (1.35 - lookUp * 1.2) + Math.sin(this.t * 7) * 0.03 * g + r * 0.15) * (1 - wb * 0.85);
+    this.neck.rotation.y = Math.sin(this.t * 0.35) * 0.3 * (g + r) * (1 - wb) + Math.max(-1.0, Math.min(1.0, bearing)) * wb * 0.9;
     this.head.rotation.x = g * 0.3 + Math.sin(this.t * 9) * 0.04 * g;
     this.tail.rotation.x = Math.sin(this.t * 6) * 0.25 * (Math.sin(this.t * 0.7) > 0.3 ? 1 : 0.1);
     this.body.position.y = this.legH * (1 - r) + this.restH * r + Math.abs(Math.sin(this.phase)) * 0.015 * (1 - r);

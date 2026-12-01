@@ -8,6 +8,7 @@ import { Scooter, VillageBus, Jeep, TrafficCar, RowBoat, poseRower, PoliceJeep, 
 import { Bicycle, poseRider } from './bicycle.js';
 import { makeCow, makeHorse } from './animals.js';
 import { lathe, limb, limbZ, ellipsoid, muscle, folds, fixSeam } from './shapes.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Dog, consolidate } from './animals.js';
 import { Gear } from './gear.js';
 import { wheelRig, groundPose, settleWheels } from './suspension.js';
@@ -446,8 +447,78 @@ export function buildHuman(o) {
     return { shoulder, elbow, hand };
   });
 
-  consolidate(root);
+  const bones = [body, torso, head, legs[0].hip, legs[0].knee, legs[1].hip, legs[1].knee, arms[0].shoulder, arms[0].elbow, arms[0].hand, arms[1].shoulder, arms[1].elbow, arms[1].hand];
+  const sig = [dress, o.sleeves === 'short', o.pallu !== false, !!o.vest, !!o.beard, !!o.mustache, o.headwear ?? '', (o.k ?? 1) < 0.8, !!o.braids, !!o.hijab, !!o.veil].join('|');
+  // (the boy keeps his parts apart: his head is hidden for the views from his own eyes)
+  if (o.noSkin || !skinHuman(root, bones, sig)) consolidate(root);
   return { root, body, torso, head, legs, arms, hipY: hipY * k, k, skirt };
+}
+
+// ---- everyone drawn as one skinned body ----
+// A person is some seventy rigid parts on thirteen joints. Rather than drawing each joint's parts separately
+// (thirty draws a person, and with ~1,600 people, millions of vertices each person's own copy), all the parts
+// are merged once per kind of person — same clothes and features, any colours — into one skinned mesh (two:
+// the double-sided cloth apart), every vertex tied to its joint; each person shares that geometry and only
+// brings its own joints and a palette: a colour and a roughness for each part. The sari's skirt (it's
+// stretched as she walks) and the textured hair stay as they were.
+const SKIN_CACHE = new Map();
+const PAL_N = 128;
+const _id4 = new THREE.Matrix4(), _pal0 = new THREE.Vector4(0, 0, 0, 1);
+function palMaterial(pal, ds) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.8, side: ds ? THREE.DoubleSide : THREE.FrontSide });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uPal = { value: pal };
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute float aSlot;\nuniform vec4 uPal[${PAL_N}];\nvarying vec4 vPal;`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPal = uPal[int(aSlot + 0.5)];');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vPal;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vPal.rgb;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vPal.w;');
+  };
+  m.customProgramCacheKey = () => 'person-pal' + (ds ? '-ds' : '');
+  return m;
+}
+function skinHuman(root, bones, sig) {
+  root.updateMatrixWorld(true);
+  const parts = [];
+  root.traverse((m) => { if (m.isMesh && !m.userData.keep && !m.material.map && bones.includes(m.parent)) parts.push(m); });
+  if (parts.length > PAL_N) return false;
+  let C = SKIN_CACHE.get(sig);
+  if (!C || C.n !== parts.length) {
+    // the first of its kind: its parts merged in the pose they were built in, each vertex tied to its joint
+    const fam = { ss: [], ds: [] };
+    parts.forEach((m, i) => {
+      let g = m.geometry.clone().applyMatrix4(m.matrixWorld);
+      for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal') g.deleteAttribute(a);
+      if (!g.index) { const n = g.attributes.position.count, idx = new (n > 65535 ? Uint32Array : Uint16Array)(n); for (let q = 0; q < n; q++) idx[q] = q; g.setIndex(new THREE.BufferAttribute(idx, 1)); }
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const n = g.attributes.position.count, bi = bones.indexOf(m.parent);
+      g.setAttribute('aSlot', new THREE.BufferAttribute(new Float32Array(n).fill(i), 1));
+      const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+      for (let q = 0; q < n; q++) { si[q * 4] = bi; sw[q * 4] = 1; }
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4));
+      g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4));
+      (m.material.side === THREE.DoubleSide ? fam.ds : fam.ss).push(g);
+    });
+    const merge = (list) => { if (!list.length) return null; const g = mergeGeometries(list); g.computeBoundingSphere(); g.boundingSphere.radius += 0.6; return g; };
+    C = { n: parts.length, ss: merge(fam.ss), ds: merge(fam.ds), inv: bones.map((b) => new THREE.Matrix4().copy(b.matrixWorld).invert()) };
+    SKIN_CACHE.set(sig, C);
+  }
+  // this person's own colours, part by part
+  const pal = parts.map((m) => new THREE.Vector4(m.material.color.r, m.material.color.g, m.material.color.b, m.material.roughness ?? 0.8));
+  while (pal.length < PAL_N) pal.push(_pal0); // (the uniform is a fixed-length array: the unused slots all share one)
+  const skel = new THREE.Skeleton(bones, C.inv);
+  for (const [geo, ds] of [[C.ss, false], [C.ds, true]]) {
+    if (!geo) continue;
+    const sm = new THREE.SkinnedMesh(geo, palMaterial(pal, ds));
+    sm.bind(skel, _id4);
+    sm.boundingSphere = geo.boundingSphere.clone(); // (set, so it's never worked out afresh from the skinned vertices)
+    sm.castShadow = true;
+    root.add(sm);
+  }
+  for (const m of parts) m.parent.remove(m);
+  return true;
 }
 
 // every person in the world, for collisions
@@ -1078,7 +1149,7 @@ export class Villager {
     const sheltered = this.state === 'act' && this.task.place.sheltered;
     let gear = 'none';
     if (!this.noGear) {
-      if (this.weather.rain && !sheltered) gear = 'umbrella';
+      if ((this.weather.rain || this.weather.sun) && !sheltered) gear = 'umbrella';
       else if (this.weather.night) gear = 'lantern';
     }
     P.setGear(gear);
@@ -2054,9 +2125,13 @@ function buildTravellers(scene, hooks) {
         // (people on foot just wait a couple of seconds, then step round him)
         if (t.kind === 'walker') t.boyWait = boyBlock ? (t.boyWait ?? 0) + dt : 0;
         let blocked = boyBlock && !(t.kind === 'walker' && t.boyWait > 2);
-        // and they brake for anyone on foot in the road ahead
-        if (!blocked && t.kind !== 'walker' && hooks.personAhead?.(ahead.x, ahead.z, big ? 2.6 : 1.6)) {
+        // and they brake for anyone on foot in the road ahead (but not while already easing round someone: then
+        // they keep going, and anyone still in the way gets bumped)
+        t.personBlock = null;
+        const pa = !blocked && t.kind !== 'walker' && !(t.squeezeT > 0) ? hooks.personAhead?.(ahead.x, ahead.z, big ? 2.6 : 1.6) : null;
+        if (pa) {
           blocked = true;
+          t.personBlock = { x: pa.x, z: pa.z }; // (someone who won't move — waiting at a stop, a friend — is driven round, see below)
           // held up by someone standing in the road: after a moment, a toot of the horn and they step aside
           t.honkT = (t.honkT ?? 0) + dt;
           if (t.honkT > 1.2) { t.honkT = -2.5; hooks.clearWay?.(t, ahead); if (t.kind !== 'cart') (t.motor || big ? hooks.onHorn : hooks.onBell)?.(Math.hypot(boy.x - ahead.x, boy.z - ahead.z), big ? t.kind : t.bike?.kind); }
@@ -2068,7 +2143,7 @@ function buildTravellers(scene, hooks) {
         if (t.kind !== 'walker') {
           const fx = Math.sin(t.heading), fz = Math.cos(t.heading);
           const reach = sizeOf(t) + 3.5 + t.speed * 0.6;
-          let slowAhead = null, oncoming = false, blocker = boyBlock ? { x: boy.x, z: boy.z, boy: true } : null;
+          let slowAhead = null, oncoming = false, blocker = boyBlock ? { x: boy.x, z: boy.z, boy: true } : t.personBlock;
           const squeezing = t.squeezeT > 0;
           for (const o of list) {
             // (anything not out on the road yet has no position: it mustn't block anyone)
@@ -2164,7 +2239,7 @@ function buildTravellers(scene, hooks) {
           continue;
         }
         if (t.kind === 'walker') {
-          t.person.setGear(weather.rain ? 'umbrella' : weather.night ? 'lantern' : 'none');
+          t.person.setGear(weather.rain || weather.sun ? 'umbrella' : weather.night ? 'lantern' : 'none');
           t.person.update(dt, t.speed, t.carry === 'potHead' || t.carry === 'hay' || t.carry === 'bundle' ? 'carry' : 'walk');
           continue;
         }
@@ -2172,7 +2247,7 @@ function buildTravellers(scene, hooks) {
           t.bike.update(dt, t.speed, dh * 0.8 + (t.latV ?? 0) * 0.25, true, weather.night ? 1 : 0);
           poseRider(t.person, t.bike, t.motor ? 0.18 : 0.3);
           t.person.head.rotation.y = Math.sin(performance.now() * 0.0004 + t.s) * 0.4;
-          t.person.setGear(weather.rain ? 'umbrella' : weather.night ? 'lantern' : 'none');
+          t.person.setGear(weather.rain || weather.sun ? 'umbrella' : weather.night ? 'lantern' : 'none');
           if (t.person.gear.mode !== 'none') { t.person.gear.pose(1); t.person.gear.update(dt); }
           t.bellCool -= dt;
           if (blocked && t.bellCool <= 0) { t.bellCool = 4; (t.motor ? hooks.onHorn : hooks.onBell)?.(Math.hypot(boy.x - tmp.x, boy.z - tmp.z), t.bike.kind); }
@@ -2189,7 +2264,7 @@ function buildTravellers(scene, hooks) {
           }
           t.person.update(dt, 0, 'drive');
           for (const q of t.riders) q.update(dt, 0, 'sit');
-          t.person.setGear(weather.rain ? 'umbrella' : weather.night ? 'lantern' : 'none');
+          t.person.setGear(weather.rain || weather.sun ? 'umbrella' : weather.night ? 'lantern' : 'none');
         }
       }
     },

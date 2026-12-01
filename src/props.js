@@ -27,6 +27,11 @@ export function setNightGlow(v) {
   nightLevel = v;
 }
 let nightLevel = 0;
+// snow on the roofs: the thatch and the tiles go white on top as it settles (0–1)
+export function setRoofSnow(k) {
+  if (!M) return;
+  for (const m of [M.thatch, M.thatchCone, M.tile]) m.emissive.setRGB(0.42 * k, 0.44 * k, 0.47 * k);
+}
 function materials() {
   const mudA = mudWallCanvas('#c98f5c', 11);
   const mudB = mudWallCanvas('#d8b48a', 21);
@@ -1949,6 +1954,7 @@ export function buildVillage() {
 
   let lines = 0;
   for (const h of layout.houses) {
+    if (h.walkIn) continue; // (built with real rooms inside, see homes.js)
     const HR = rng(h.seed);
     if (h.type === 'pahadi') {
       const H = pahadiHouse(HR);

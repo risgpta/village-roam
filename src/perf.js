@@ -156,6 +156,12 @@ export function setupTinyCull(scene, { skip = [], streamed = [] } = {}) {
     visit(c, 0, true);
   }
 }
+// something made later (a herd that appears as the boy comes near): its small parts are culled the same way
+export function addTinyCull(o) {
+  o.updateMatrixWorld(true);
+  const info = meshesUnder(o);
+  if (info) addTinyRoot(o, info, true);
+}
 export function updateTinyCull(camera, heightPx) {
   const focal = (heightPx / 2) / Math.tan((camera.fov * Math.PI) / 360);
   const kHide = 1.2 / (2 * focal), kShow = 1.5 / (2 * focal); // a mesh of radius r at distance d is 2·r·focal/d px across

@@ -9,7 +9,7 @@ import { poseRower } from './vehicles.js';
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0);
 export class Boy {
   constructor() {
-    const rig = buildHuman({ k: 0.72, headScale: 1.24, dress: 'shorts', top: '#e9a23b', bottom: '#3f5a7a', skin: '#8a5a3c', sleeves: 'short' });
+    const rig = buildHuman({ k: 0.72, headScale: 1.24, dress: 'shorts', top: '#e9a23b', bottom: '#3f5a7a', skin: '#8a5a3c', sleeves: 'short', noSkin: true });
     Object.assign(this, rig);
     this.gear = new Gear(this);
     this.gearB = 0;

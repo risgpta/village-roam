@@ -8,6 +8,9 @@ export const THEMES = {
   wind: { label: 'Silence with wind', wind: 0.8, birds: 0.1, koel: 0, crickets: 0, cicada: 0, rain: 0, frogs: 0, owl: 0 },
   rain: { label: 'Rain & frogs', wind: 0.2, birds: 0, koel: 0, crickets: 0.1, cicada: 0, rain: 1, frogs: 0.8, owl: 0 },
   storm: { label: 'Wind & thunder', wind: 0.6, birds: 0, koel: 0, crickets: 0, cicada: 0, rain: 0, frogs: 0.1, owl: 0 },
+  fog: { label: 'The hush of fog', wind: 0.04, birds: 0.12, koel: 0, crickets: 0, cicada: 0, rain: 0, frogs: 0, owl: 0.15 },
+  heat: { label: 'Heat & cicadas', wind: 0.25, birds: 0.06, koel: 0.06, crickets: 0, cicada: 0.95, rain: 0, frogs: 0, owl: 0 },
+  snow: { label: 'Snowy stillness', wind: 0.32, birds: 0.03, koel: 0, crickets: 0, cicada: 0, rain: 0, frogs: 0, owl: 0 },
 };
 
 export class Ambience {

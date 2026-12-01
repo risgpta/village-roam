@@ -5,9 +5,11 @@ import { fbm, noise2, smoothstep } from './noise.js';
 import {
   canalDist, canalPlain, CANAL,
   INNER_HALF, OUTER_HALF, MID_HALF, DATA_HALF, WATER_Y, RIVER_HALF, heightAt, riverX, dirtMask, fieldType, isBund, trackDist, waterfallMask, fallsRock, roadX, GARDEN, desertMask, TRACKS, LID_W, tunnelMask, dipMask, jungleMask, tribDist, TRIB,
+  desertBig, FORT, OASIS,
 } from './world.js';
 import { detailCanvas, toTexture } from './textures.js';
 import { microBumpGLSL } from './realism.js';
+import { WX, snowGLSL } from './weatherfx.js';
 
 const C = {
   g1: [78, 112, 46], g2: [108, 136, 58], dry: [158, 148, 88], dirt: [178, 134, 90], dirt2: [150, 108, 72],
@@ -70,6 +72,21 @@ export function terrainColor(x, z, out, hIn) {
   if (h < WATER_Y + 0.1 && dipMask(x, z) < 0.05) mix(c, C.mud, smoothstep(WATER_Y + 0.1, WATER_Y - 1.0, h), c);
   { const wm = waterfallMask(x, z); if (wm > 0) mix(c, C.mud, wm * 0.85, c); const fr = fallsRock(x, z); if (fr > 0) mix(c, C.rock, fr, c); }
   { const dm2 = desertMask(x, z); if (dm2 > 0) mix(c, mix(C.desert, C.desert2, noise2(x * 0.08, z * 0.08) * 0.5 + 0.5, [0, 0, 0]), dm2 * 0.9, c); }
+  // the big desert: pale sand on the crests and windward slopes, a warmer, darker tone in the hollows, and
+  // fine wind ripples
+  { const db = desertBig(x, z); if (db > 0.02) {
+    const rip = Math.sin((x * 0.94 + z * 0.34) * 2.3 + noise2(x * 0.05, z * 0.05) * 4) * 0.5 + 0.5;
+    const lo = smoothstep(26, 42, h);
+    const sand = mix(C.desert2, [228, 196, 146], lo * 0.8 + rip * 0.12, [0, 0, 0]);
+    mix(c, sand, db * 0.97, c);
+  } }
+  { const dO = Math.hypot(x - OASIS.x, z - OASIS.z); if (dO < OASIS.r + 40) mix(c, mix(C.g1, C.meadow, n, [0, 0, 0]), 0.85 * (1 - smoothstep(OASIS.r + 14, OASIS.r + 40, dO)), c); }
+  // Sonagarh's hill: bare rock and scree on its steep flanks, packed earth on top
+  { const dF = Math.hypot(x - FORT.x, z - FORT.z); if (dF < FORT.rTop + 175) {
+    const flank = smoothstep(FORT.rTop - 4, FORT.rTop + 20, dF) * (1 - smoothstep(FORT.rTop + 110, FORT.rTop + 170, dF));
+    mix(c, mix(C.rock, [150, 128, 98], noise2(x * 0.2, z * 0.2) * 0.5 + 0.5, [0, 0, 0]), flank * 0.75, c);
+    if (dF < FORT.rTop) mix(c, [168, 142, 104], 0.5, c);
+  } }
   { const jm = jungleMask(x, z); if (jm > 0) mix(c, mix(C.forest, C.leaf, noise2(x * 0.15, z * 0.15) * 0.5 + 0.5, [0, 0, 0]), jm * 0.75, c); } // the jungle's dark leafy floor
   { const dp = dipMask(x, z); if (dp > 0.3) mix(c, C.meadow, (dp - 0.3) * 0.9, c); } // the lush meadow down in the valley
   const k = 0.92 + noise2(x * 0.9, z * 0.9) * 0.08;
@@ -81,11 +98,13 @@ function detailMaterial(params) {
   const mat = new THREE.MeshLambertMaterial(params);
   mat.onBeforeCompile = (s) => {
     s.uniforms.uDetail = { value: detail };
+    s.uniforms.uSnow = WX.uSnow;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;\nvarying float vUp;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = normalize(mat3(modelMatrix) * objectNormal).y;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDetail;\nvarying vec2 vWXZ;\n${microBumpGLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDetail;\nvarying vec2 vWXZ;\nvarying float vUp;\n${snowGLSL}\n${microBumpGLSL}`)
       // the ground has real relief up close: clods, grit and pebbles catch the low sun
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
          float gNear = 1.0 - smoothstep(20.0, 60.0, length(vViewPosition));
@@ -96,10 +115,12 @@ function detailMaterial(params) {
         `#include <color_fragment>
          float dt1 = texture2D(uDetail, vWXZ * 0.28).r;
          float dt2 = texture2D(uDetail, vWXZ * 0.038).r;
-         diffuseColor.rgb *= (0.55 + dt1 * 0.9) * (0.75 + dt2 * 0.5);`
+         diffuseColor.rgb *= (0.55 + dt1 * 0.9) * (0.75 + dt2 * 0.5);
+         // snow lying on everything that faces up (thin on the steep banks, none on cliffs)
+         diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_COL * (0.92 + dt1 * 0.12), snowCover(vUp, dt2));`
       );
   };
-  mat.customProgramCacheKey = () => 'terrain-detail2-' + (params.map ? 'map' : 'vc');
+  mat.customProgramCacheKey = () => 'terrain-detail3-' + (params.map ? 'map' : 'vc');
   return mat;
 }
 

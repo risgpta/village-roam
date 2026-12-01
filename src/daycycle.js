@@ -1,7 +1,8 @@
 // The day and the weather as two separate things, both chosen by the player (nothing drifts by itself).
 //  - the day: an hour on a clock (0–24 h). The sun rises behind the eastern hills, climbs, and sets behind the western
 //    ones; every light, colour and haze value is blended between the painted looks below as the hours pass.
-//  - the weather: a layer over whatever hour it is (clear, breeze, mist, overcast, drizzle, rain, storm),
+//  - the weather: a layer over whatever hour it is (clear, breeze, mist, overcast, drizzle, rain, storm, dense fog,
+//    a heatwave, snow),
 //    faded in and out, so rain can fall at dusk and a storm can break at night.
 import * as THREE from 'three';
 
@@ -27,6 +28,12 @@ export const WEATHERS = {
   rain: { name: 'Monsoon rain', sun: '#d8dde2', sunI: 0.8, sky: '#a2adb7', ground: '#4a4a42', hemiI: 1.9, fog: '#8f989f', fogD: 0.0105, exp: 0.7, wind: 1.1, clouds: 0.95, cloudSpeed: 1.5, cLit: '#a3aab1', cShade: '#5d646b', rain: 1, sound: 'rain', turb: 10, ray: 0.4, motes: { ...M_DEFAULT, density: 0 } },
   monsoon: { name: 'Monsoon storm', storm: true, sun: '#b8c0cc', sunI: 0.7, sky: '#7d8894', ground: '#3e3e38', hemiI: 1.7, fog: '#7d868e', fogD: 0.012, exp: 0.74, wind: 2.0, clouds: 0.99, cloudSpeed: 2.6, cLit: '#8f97a2', cShade: '#3e454e', rain: 1, sound: 'rain', turb: 11, ray: 0.4, motes: { ...M_DEFAULT, density: 0 } },
   storm: { name: 'Dry thunderstorm', storm: true, sun: '#aab0c4', sunI: 0.9, sky: '#69727f', ground: '#3a3832', hemiI: 1.4, fog: '#5f6672', fogD: 0.0062, exp: 0.78, wind: 2.3, clouds: 0.99, cloudSpeed: 3.5, cLit: '#7f8796', cShade: '#2f343e', sound: 'storm', turb: 12, ray: 0.5, motes: { color: '#a89a70', i: 0.6, density: 0.5, height: 6, speed: 8, size: 1.6 } },
+  // thick winter fog: you can see perhaps fifty metres, the sun a pale disc if at all, the sky itself gone white
+  fog: { name: 'Dense fog', sun: '#f2f0ea', sunI: 1.1, sky: '#d4d8da', ground: '#86847a', hemiI: 1.9, fog: '#cfd3d3', fogD: 0.034, fogSky: 1, exp: 0.6, wind: 0.08, clouds: 0.6, cloudSpeed: 0.4, cLit: '#e8e9e8', cShade: '#b8bcbe', sound: 'fog', turb: 10, ray: 0.3, motes: { ...M_DEFAULT, density: 0 } },
+  // a May heatwave: a white-hot sun, the sky bleached pale, dust hanging in the air, the far land shimmering
+  heat: { name: 'Heatwave', heat: true, sun: '#fff4dc', sunI: 4.6, sky: '#d9dcd4', ground: '#9a8460', hemiI: 1.55, fog: '#e6d6b4', fogD: 0.0046, exp: 0.5, wind: 0.45, clouds: 0.04, cloudSpeed: 0.6, cLit: '#fffaf0', cShade: '#d8ccb8', sound: 'heat', turb: 9, ray: 0.7, motes: { color: '#d8c49a', i: 0.55, density: 0.35, height: 5, speed: 2.2, size: 1.3 } },
+  // snow: a soft grey-white sky, flakes drifting down, and the ground slowly whitening the longer it falls
+  snow: { name: 'Snowfall', snow: true, sun: '#e9eef6', sunI: 1.2, sky: '#c9d0d8', ground: '#c8ccd0', hemiI: 2.1, fog: '#d9dfe6', fogD: 0.0085, fogSky: 0.55, exp: 0.62, wind: 0.5, clouds: 0.96, cloudSpeed: 0.8, cLit: '#e4e8ec', cShade: '#9ea6ae', sound: 'snow', turb: 10, ray: 0.4, motes: { ...M_DEFAULT, density: 0 } },
 };
 // the hours T steps through, and where the old presets sit on the clock
 export const TIMES = [
@@ -80,6 +87,7 @@ export function sampleAtmo(hour, dark, weather, w) {
   // lamps and lanterns: fully lit by night, coming on through the dusk, lingering a little at first light
   out.glow = Math.max(smooth(18.1, 19.4, hour), 1 - smooth(5.2, 6.2, hour));
   out.cloudSpeed = 1; out.rain = 0; out.storm = false; out.weather = 'clear'; out.weatherName = 'Clear';
+  out.snow = 0; out.heat = 0; out.fogSky = 0;
   // the sun's place in the sky (it keeps moving below the horizon, which is what darkens the sky at dusk)
   const el = sunElev(hour);
   out.sunElev = el;
@@ -103,6 +111,9 @@ export function sampleAtmo(hour, dark, weather, w) {
     for (const k of ['turb', 'ray']) if (X[k] !== undefined) out[k] += (X[k] - out[k]) * w;
     out.cloudSpeed = 1 + ((X.cloudSpeed ?? 1) - 1) * w;
     out.rain = (X.rain ?? 0) * w;
+    out.snow = X.snow ? w : 0;
+    out.heat = X.heat ? w * (1 - out.glow) * Math.max(0, Math.min(1, (el - 4) / 20)) : 0; // (the shimmer needs a high sun)
+    out.fogSky = (X.fogSky ?? 0) * w;
     out.storm = !!X.storm && w > 0.6;
     if (X.motes) { for (const k of MNUM) out.motes[k] += (X.motes[k] - out.motes[k]) * w; if (!out.night) out.motes.color.lerp(X.motes.color, w); }
     if (w > 0.5) { out.weather = weather; out.weatherName = X.name; if (X.sound) out.sound = X.sound; }

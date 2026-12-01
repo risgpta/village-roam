@@ -158,6 +158,9 @@ function buildCoach(mats) {
       add(new THREE.BoxGeometry(0.5, 0.05, 0.3), mats.under, sx * 1.3, base - 0.45, sz * (L / 2 - 0.6));
     }
     add(new THREE.BoxGeometry(1.1, 2.0, 0.35), mats.under, 0, base + 1.05, sz * (L / 2 + 0.15));
+    // the gangway's folded bellows between coaches, the end's grab handles and a tail-lamp bracket
+    for (let k = 0; k < 4; k++) add(new THREE.BoxGeometry(1.2 - (k % 2) * 0.08, 2.05, 0.06), mats.under, 0, base + 1.05, sz * (L / 2 + 0.36 + k * 0.07));
+    for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.015, 0.015, 1.2, 5), mats.steel, sx * 0.75, base + 1.2, sz * (L / 2 + 0.02));
     // bogie: side frames outside the wheels, leaf springs, axle boxes
     const bogie = new THREE.Group();
     bogie.position.set(0, 0, sz * (L / 2 - 2.6));
@@ -180,8 +183,22 @@ function buildCoach(mats) {
       wheels.push({ o: axle, r: 0.46 });
     }
   }
+  // along each side: the footboard under the doors, brass grab rails either side of each door, a rain gutter
+  // over the windows, and the destination board between the doors
+  for (const sx of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.28, 0.05, L - 0.6), mats.under, sx * 1.55, base - 0.32, 0);
+    for (const dz of [-1, 1]) for (const k of [-1, 1]) add(new THREE.CylinderGeometry(0.014, 0.014, 1.5, 5), mats.brass, sx * 1.47, base + 1.2, dz * (L / 2 - 0.72) + k * 0.36);
+    add(new THREE.BoxGeometry(0.06, 0.05, L - 0.4), mats.roof, sx * 1.47, base + H + 0.02, 0);
+    if (mats.board) { const b = add(new THREE.PlaneGeometry(2.4, 0.3), mats.board, sx * 1.462, base + H - 0.32, 0); b.rotation.y = sx * Math.PI / 2; }
+  }
+  // underneath: two battery boxes, the brake cylinder and its rods, the dynamo and its belt to an axle
+  for (const z of [-1.4, 1.4]) add(new THREE.BoxGeometry(0.9, 0.5, 0.8), mats.under, -0.6, base - 0.55, z);
+  add(alongZcyl(0.2, 0.6), mats.under, 0.55, base - 0.5, -0.3);
+  add(new THREE.BoxGeometry(0.04, 0.04, L - 6), mats.steel, 0.3, base - 0.42, 0);
+  add(new THREE.CylinderGeometry(0.16, 0.16, 0.4, 10).rotateZ(Math.PI / 2), mats.under, 0.7, base - 0.45, L / 2 - 4.1);
   return { g, L, wheels };
 }
+const alongZcyl = (r, l) => new THREE.CylinderGeometry(r, r, l, 10).rotateX(Math.PI / 2);
 
 // ---------------- goods wagons ----------------
 // Indian Railways freight stock: open BOXN wagons (tall ribbed steel sides, a heap of coal or stone showing over
@@ -311,6 +328,23 @@ function buildTender(mats) {
     }
   }
   for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 14).rotateX(Math.PI / 2), mats.tyre, sx * 0.85, 1.55, -L / 2 - 0.1);
+  // coal rails round the top, the water filler's hatch, tool boxes at the front, a ladder up the back, a tail
+  // lamp, and the railway's lettering on each side
+  for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) add(new THREE.BoxGeometry(0.04, 0.04, 6.4), mats.black, sx * 1.38, 3.55 + k * 0.16, 0.3);
+  for (let k = -3; k <= 3; k++) for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.04, 0.4, 0.04), mats.black, sx * 1.38, 3.65, 0.3 + k * 1.0);
+  add(new THREE.CylinderGeometry(0.3, 0.32, 0.12, 14), mats.brass, 0, 3.47, -2.6);
+  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.9, 0.45, 0.5), mats.black, sx * 0.85, 3.6, 3.1);
+  for (let k = 0; k < 6; k++) add(new THREE.BoxGeometry(0.5, 0.03, 0.04), mats.steel, 0.9, 1.8 + k * 0.3, -3.47);
+  for (const sx of [0.66, 1.14]) add(new THREE.BoxGeometry(0.03, 1.9, 0.04), mats.steel, sx, 2.6, -3.47);
+  add(new THREE.CylinderGeometry(0.09, 0.09, 0.14, 10).rotateX(Math.PI / 2), mats.red, -0.9, 3.2, -3.48);
+  if (!mats.tenderSide) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const q = c.getContext('2d');
+    q.fillStyle = '#141516'; q.fillRect(0, 0, 512, 128);
+    q.strokeStyle = '#c8a04a'; q.lineWidth = 4; q.strokeRect(14, 14, 484, 100);
+    q.fillStyle = '#e8c870'; q.font = 'bold 44px Georgia'; q.textAlign = 'center'; q.fillText('भारतीय रेल', 256, 64); q.font = 'bold 22px Georgia'; q.fillText('INDIAN RAILWAYS', 256, 98);
+    mats.tenderSide = new THREE.MeshStandardMaterial({ map: toTexture(c), roughness: 0.5, metalness: 0.3 });
+  }
+  for (const sx of [-1, 1]) { const b = add(new THREE.PlaneGeometry(5.4, 1.35), mats.tenderSide, sx * 1.431, 2.55, -0.1); b.rotation.y = sx * Math.PI / 2; }
   return { g, L, wheels };
 }
 
@@ -403,8 +437,85 @@ function buildLoco(mats) {
     add(new THREE.BoxGeometry(0.07, 0.15, 2.6).translate(0, 0, -1.3), mats.steel, 0, 0, 0, main);
     return { sx, coupling, cross, main, phase: sx > 0 ? Math.PI / 2 : 0 };
   });
-  const cy = 0.42 + DR, pin = 0.35, rodL = 2.6;
+  // Walschaerts valve gear on each side: a return crank on the middle driver drives the eccentric rod, which
+  // rocks the curved expansion link on its trunnion; the radius rod from the link works the valve spindle in and
+  // out of the steam chest above the cylinder
+  const gear = [-1, 1].map((sx) => {
+    const link = new THREE.Group(); link.position.set(sx * 1.24, 1.78, 0.75); g.add(link);
+    add(new THREE.TorusGeometry(0.34, 0.035, 5, 10, 0.9).rotateY(Math.PI / 2).rotateX(-0.45), mats.steel, 0, -0.18, -0.3, link);
+    add(new THREE.BoxGeometry(0.1, 0.14, 0.12), mats.steel, 0, 0, 0, link);
+    const ecc = new THREE.Group(); g.add(ecc);
+    add(new THREE.BoxGeometry(0.05, 0.08, 1.0).translate(0, 0, 0.5), mats.steel, 0, 0, 0, ecc); // (unit length: stretched to reach the link)
+    const radius = new THREE.Group(); g.add(radius);
+    add(new THREE.BoxGeometry(0.05, 0.07, 1.25).translate(0, 0, 0.62), mats.steel, 0, 0, 0, radius);
+    const spindle = add(alongZ(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6)), mats.steel, sx * 1.18, 1.78, 2.1);
+    for (const o of [link, ecc, radius, spindle]) o.userData.keep = true;
+    link.children.forEach((c) => (c.userData.keep = true)); ecc.children.forEach((c) => (c.userData.keep = true)); radius.children.forEach((c) => (c.userData.keep = true));
+    return { sx, link, ecc, radius, spindle };
+  });
+  // the brake rigging: a shoe against the back of every driving wheel, hung from the frame, and the pull rods
+  for (const z of drv) for (const sx of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.1, 0.42, 0.09), mats.under, sx * GAUGE * 0.98, 0.42 + DR - 0.1, z - DR - 0.04).rotation.x = 0.25;
+    add(new THREE.BoxGeometry(0.04, 0.5, 0.04), mats.under, sx * 0.62, 0.42 + DR + 0.22, z - DR - 0.02);
+  }
+  for (const sx of [-1, 1]) add(alongZ(new THREE.CylinderGeometry(0.02, 0.02, drv[2] - drv[0] + 1.6, 5)), mats.under, sx * 0.6, 0.45 + DR * 0.55, (drv[0] + drv[2]) / 2 - DR);
+  // sandboxes on the running board, their pipes down to the rails in front of the drivers
+  for (const sx of [-1, 1]) {
+    add(new THREE.BoxGeometry(0.36, 0.4, 0.6), mats.black, sx * 1.2, 2.36, 0.75);
+    add(new THREE.BoxGeometry(0.4, 0.05, 0.64), mats.brass, sx * 1.2, 2.58, 0.75);
+    for (const z of [drv[0], drv[1]]) add(new THREE.CylinderGeometry(0.018, 0.018, 1.25, 5), mats.under, sx * 0.86, 1.15, z + DR + 0.05).rotation.x = -0.25;
+  }
+  // the pipework: injector feeds along the boiler to the clack valves, the steam pipe to the cylinders, the
+  // vacuum brake train pipe along the frame; stanchions holding the boiler handrails
+  for (const sx of [-1, 1]) {
+    add(alongZ(new THREE.CylinderGeometry(0.035, 0.035, 5.6, 6)), mats.brass, sx * 0.72, 2.42, -0.4);
+    add(new THREE.SphereGeometry(0.07, 8, 6), mats.brass, sx * 0.62, 3.6, 1.95);
+    add(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), mats.brass, sx * 0.68, 3.0, 1.95).rotation.z = sx * 0.4;
+    add(new THREE.CylinderGeometry(0.09, 0.09, 1.3, 10), mats.black, sx * 0.62, 2.6, 3.9).rotation.z = sx * -0.35;
+    for (const z of [-2.4, -0.8, 0.8, 2.4]) add(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 4).rotateZ(Math.PI / 2), mats.brass, sx * 0.9, 3.35, z);
+    add(alongZ(new THREE.CylinderGeometry(0.03, 0.03, 11.5, 6)), mats.under, sx * 0.55, 0.98, 0);
+  }
+  // the smokebox door: hinge straps, a dart handle, and the engine's number on a brass plate; lamp irons and a
+  // red marker lamp on the buffer beam, a coupling hook and the vacuum hose
+  const sbz = 5.31;
+  for (const y of [2.72, 3.32]) add(new THREE.BoxGeometry(0.9, 0.06, 0.04), mats.steel, -0.3, y, sbz);
+  add(new THREE.BoxGeometry(0.34, 0.035, 0.05), mats.steel, 0, 3.02, sbz + 0.04); add(new THREE.BoxGeometry(0.035, 0.34, 0.05), mats.steel, 0, 3.02, sbz + 0.04);
+  {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 64; const q = c.getContext('2d');
+    q.fillStyle = '#c8a04a'; q.beginPath(); q.ellipse(64, 32, 62, 30, 0, 0, 7); q.fill(); q.fillStyle = '#5a1810'; q.beginPath(); q.ellipse(64, 32, 54, 23, 0, 0, 7); q.fill();
+    q.fillStyle = '#e8c870'; q.font = 'bold 26px Georgia'; q.textAlign = 'center'; q.fillText(String(22000 + Math.floor(Math.random() * 7000)), 64, 42);
+    const t = toTexture(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+    add(new THREE.PlaneGeometry(0.5, 0.25), new THREE.MeshStandardMaterial({ map: t, metalness: 0.6, roughness: 0.35 }), 0, 2.62, sbz + 0.02);
+  }
+  for (const sx of [-0.7, 0.7]) { add(new THREE.BoxGeometry(0.06, 0.18, 0.05), mats.steel, sx, 1.95, 6.1); }
+  add(new THREE.CylinderGeometry(0.09, 0.09, 0.14, 10).rotateX(Math.PI / 2), mats.red, 0.7, 2.12, 6.12);
+  add(new THREE.BoxGeometry(0.12, 0.12, 0.4), mats.steel, 0, 1.45, 6.3);
+  add(new THREE.CylinderGeometry(0.035, 0.035, 0.7, 6), mats.under, -0.35, 1.2, 6.25).rotation.x = 0.3;
+  // steps up to the cab with grab rails, and the cab's backhead: the firebox door, two gauges, the regulator
+  for (const sx of [-1, 1]) {
+    for (const y of [1.25, 1.65]) add(new THREE.BoxGeometry(0.3, 0.04, 0.22), mats.steel, sx * 1.42, y, -3.75);
+    add(new THREE.CylinderGeometry(0.018, 0.018, 1.3, 5), mats.brass, sx * 1.47, 2.95, -3.42);
+  }
+  for (const sx of [-0.3, 0.3]) { add(new THREE.CylinderGeometry(0.08, 0.08, 0.03, 14).rotateX(Math.PI / 2), mats.brass, sx, 3.75, -3.36); add(new THREE.CircleGeometry(0.065, 14), mats.tyre, sx, 3.75, -3.38).rotation.y = Math.PI; }
+  add(new THREE.BoxGeometry(0.5, 0.05, 0.05), mats.steel, 0.2, 3.35, -3.4).rotation.z = 0.4;
+  const cy = 0.42 + DR, pin = 0.35, rodL = 2.6, ret = 0.2;
   const animate = (angle) => {
+    for (const q of gear) {
+      // the return crank leads the main crank pin by a quarter turn
+      const a = angle + (q.sx > 0 ? Math.PI / 2 : 0) + Math.PI / 2;
+      const ey = cy + ret * Math.cos(a), ez = drv[1] + ret * Math.sin(a);
+      const lz = q.link.position.z, ly = q.link.position.y - 0.36;
+      q.ecc.position.set(q.sx * 1.27, ey, ez);
+      q.ecc.rotation.x = -Math.atan2(ly - ey, lz - ez);
+      q.ecc.scale.z = Math.hypot(ly - ey, lz - ez);
+      const swing = (ez - drv[1]) / ret * 0.22; // the link rocks with the eccentric
+      q.link.rotation.x = swing;
+      const sz = 2.1 + swing * 0.55;
+      q.spindle.position.z = sz;
+      q.radius.position.set(q.sx * 1.21, 1.78, lz + 0.05);
+      q.radius.rotation.x = 0;
+      q.radius.scale.z = Math.max(0.6, (sz - 0.25 - lz) / 1.25);
+    }
     for (const r of rods) {
       // wheels rotate by +angle about x: a pin at (y=pin) ends up at (y = pin cos a, z = pin sin a)
       const a = angle + r.phase;
@@ -981,6 +1092,13 @@ class Train {
       pilot: std('#7d1c13', { roughness: 0.6 }),
       coal: std('#151413', { roughness: 0.9, vertexColors: true }),
     };
+    if (!o.wagons) {
+      // the destination board on every coach: the train's name in Hindi and English, white on its own colour
+      const c = document.createElement('canvas'); c.width = 512; c.height = 64; const q = c.getContext('2d');
+      q.fillStyle = '#f2efe6'; q.fillRect(0, 0, 512, 64); q.fillStyle = o.livery?.base ?? '#8a2a1e'; q.fillRect(4, 4, 504, 56);
+      q.fillStyle = '#f8f2e0'; q.textAlign = 'center'; q.font = 'bold 30px Georgia'; q.fillText(String(this.name).toUpperCase(), 256, 43);
+      this.mats.board = new THREE.MeshStandardMaterial({ map: toTexture(c), roughness: 0.6 });
+    }
     this.cars = [];
     this.loco = buildLoco(this.mats);
     this.cars.push(this.loco);

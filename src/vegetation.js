@@ -21,6 +21,14 @@ export function setFoliageSeason(season) {
 export function setFoliageGlow(v) {
   for (const m of glowMats) m.emissiveIntensity = v;
 }
+// snow settling on the leaves: each canopy's own fill light drifts toward a frosty white (0–1)
+const _frost = new THREE.Color('#aab4bf');
+export function setFoliageSnow(k) {
+  for (const m of glowMats) {
+    m.userData.em0 ??= m.emissive.clone();
+    m.emissive.copy(m.userData.em0).lerp(_frost, k * 0.7);
+  }
+}
 const _c = new THREE.Color();
 
 function paint(geo, hex, R, jitter = 1) {

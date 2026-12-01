@@ -5,7 +5,7 @@
 import { smoothstep, fbm } from './noise.js';
 import {
   INNER_HALF, DATA_HALF, RIVER_HALF, PLAY_RADIUS, heightAt, riverX, riverDist, dirtMask, fieldType, isBund, trackDist, waterfallMask, fallsRock, GARDEN,
-  desertMask, tunnelMask, jungleMask, pondDist, TRACK_PONDS, tribDist, TRIB, layout, canalDist, CANAL, MID_HALF, OUTER_HALF,
+  desertMask, desertBig, FORT, OASIS, tunnelMask, jungleMask, pondDist, TRACK_PONDS, tribDist, TRIB, layout, canalDist, CANAL, MID_HALF, OUTER_HALF,
 } from './world.js';
 import { terrainColor } from './terrain.js';
 
@@ -91,7 +91,9 @@ function grassRows(j0, j1) {
       if (dens > 0) { const jm = jungleMask(x, z); if (jm > 0) dens *= 1 - jm * 0.7; } // under the jungle canopy the grass grows thin
       if (dens > 0) dens *= (1 - waterfallMask(x, z)) * (1 - fallsRock(x, z));
       if (Math.abs(x - GARDEN.x) < GARDEN.hw && Math.abs(z - GARDEN.z) < GARDEN.hd) dens *= 0.08;
-      if (dens > 0) { const dm2 = desertMask(x, z); if (dm2 > 0) dens *= 1 - dm2 * 0.85; }
+      if (dens > 0) { const dm2 = desertMask(x, z); if (dm2 > 0) { const db = desertBig(x, z); dens *= db > 0.3 ? Math.max(0, 1 - dm2 * 1.15) : 1 - dm2 * 0.85; } }
+      { const dO = Math.hypot(x - OASIS.x, z - OASIS.z); if (dO < OASIS.r + 34 && dO > OASIS.r + 1.5) dens = Math.max(dens, 0.85 * (1 - smoothstep(OASIS.r + 16, OASIS.r + 34, dO))); } // (green round the oasis)
+      if (dens > 0) { const dF = Math.hypot(x - FORT.x, z - FORT.z); if (dF < FORT.rTop + 150) dens *= 0.35 + 0.65 * smoothstep(FORT.rTop + 60, FORT.rTop + 150, dF); const K = FORT.kund; if (Math.abs(x - K.x) < K.rim + 0.5 && Math.abs(z - K.z) < K.rim + 0.5) dens = 0; } // (thin on the fort's rocky hill)
       let type = 0;
       const ft = fieldType(x, z);
       if (ft && !isBund(x, z)) {

@@ -8,14 +8,14 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { noise2, clamp } from './noise.js';
 import {
-  isFree, fieldType, trackDist, TANK, TRACKS, CANAL, canalDist, RAPID, rapidLevel, rapidDist, roadX, groundHeight, resolveCollisions, pushOut, colliders, forColliders, NP, MP, heightAt, riverDist, WATER_Y, WATER, PLAY_RADIUS, layout, jungleMask, TRACK_PONDS, regionName, WF, RIVER_HALF, MARKET, TEA, tunnelAt, LID_W, TRACK_Y, CRICKET, localToWorld, lanes,
+  isFree, fieldType, trackDist, TANK, TRACKS, CANAL, canalDist, RAPID, rapidLevel, rapidDist, FORT, FORT_ROAD, DESERT, roadX, groundHeight, resolveCollisions, pushOut, colliders, forColliders, NP, MP, heightAt, riverDist, WATER_Y, WATER, PLAY_RADIUS, layout, jungleMask, TRACK_PONDS, regionName, WF, RIVER_HALF, MARKET, TEA, tunnelAt, LID_W, TRACK_Y, CRICKET, localToWorld, lanes,
 } from './world.js';
 import { buildTerrain, buildGrassData } from './terrain.js';
 import { startBakes } from './bakepool.js';
 import { buildGrass } from './grass.js';
-import { buildVegetation, setFoliageGlow, setFoliageSeason, updateVegetation } from './vegetation.js';
+import { buildVegetation, setFoliageGlow, setFoliageSeason, setFoliageSnow, updateVegetation } from './vegetation.js';
 import { buildRiver, buildWaterfall, streamDist } from './water.js';
-import { buildVillage, setNightGlow } from './props.js';
+import { buildVillage, setNightGlow, setRoofSnow } from './props.js';
 import { buildRailway } from './rail.js';
 import { buildPeople, makeBullockCart, makeTonga } from './people.js';
 import { AnimalMount } from './mounts.js';
@@ -34,6 +34,10 @@ import { Plane, Flight, buildAirstrip } from './plane.js';
 import { Helicopter, HeliFlight, buildHelipad } from './heli.js';
 import { buildStations, CAPACITY } from './station.js';
 import { buildHerds } from './herds.js';
+import { buildHillLife } from './hillife.js';
+import { buildDesert } from './desert.js';
+import { buildFort } from './fort.js';
+import { buildHomes } from './homes.js';
 import { buildHamlets } from './hamlet.js';
 import { buildShrineLife } from './shrine.js';
 import { buildTrackside } from './trackside.js';
@@ -50,6 +54,7 @@ import { MapUI } from './map.js';
 import { Puffs } from './particles.js';
 import { Flocks, GroundBirds, buildMotes } from './life.js';
 import { buildNightSky, buildClouds, buildRain } from './atmosphere.js';
+import { WX, buildSnow, heatPassShader } from './weatherfx.js';
 import { Ambience, THEMES } from './audio.js';
 import { buildCoachInside, FLOOR as COACH_FLOOR, WALL_X as COACH_WALL } from './coachinside.js';
 import './audio2.js';
@@ -161,7 +166,11 @@ sky.material.depthTest = false; sky.material.depthWrite = false; sky.renderOrder
 // near a low sun the stock sky shader blows out into a flat white patch with a hard edge: roll the highlights
 // off smoothly instead, and leave the white-hot core to the sun's own disc
 sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );',
-  'float skyPeak = max( retColor.r, max( retColor.g, retColor.b ) );\n\t\t\tretColor *= 1.0 / ( 1.0 + max( skyPeak - 0.62, 0.0 ) * 1.1 );\n\t\t\tgl_FragColor = vec4( retColor, 1.0 );');
+  'float skyPeak = max( retColor.r, max( retColor.g, retColor.b ) );\n\t\t\tretColor *= 1.0 / ( 1.0 + max( skyPeak - 0.62, 0.0 ) * 1.1 );\n\t\t\tretColor = mix( retColor, uFogCol, uFogSky * ( 0.75 + 0.25 * ( 1.0 - clamp( direction.y * 2.0, 0.0, 1.0 ) ) ) );\n\t\t\tgl_FragColor = vec4( retColor, 1.0 );')
+  .replace('uniform vec3 up;', 'uniform vec3 up;\n\t\tuniform vec3 uFogCol;\n\t\tuniform float uFogSky;');
+// (thick fog or falling snow hides the sky itself: it fades to the colour of the haze)
+sky.material.uniforms.uFogCol = { value: new THREE.Color('#cfd3d3') };
+sky.material.uniforms.uFogSky = { value: 0 };
 scene.add(sky);
 const nightSky = buildNightSky();
 nightSky.visible = false;
@@ -170,6 +179,8 @@ const clouds = buildClouds();
 scene.add(clouds);
 const rain = buildRain();
 scene.add(rain);
+const snowfall = buildSnow();
+scene.add(snowfall);
 
 const sunDir = new THREE.Vector3();
 const sun = new THREE.DirectionalLight('#ffffff', 3);
@@ -203,6 +214,7 @@ const WY = () => WATER_Y + WATER.off;
 const wet = (x, z) => riverDist(x, z) < RIVER_HALF + 3;
 let tunnelK = 1;
 let trackScene = null;
+let hillLife = null, desert = null, fort = null, homes = null, homeHint = false;
 let herds = null, birds = null, hamlets = null, shrineLife = null, trackside = null, buffs = null, shops = null;
 let stations = null, drv = null, drvLoco = null, drvView = 0;
 let river, motes, train, flocks, people, animals, waterfall, lanterns, farm, fish, wild, map;
@@ -225,6 +237,7 @@ const sunDisc = (() => {
   return sp;
 })();
 const _tint = new THREE.Color();
+const _hz = new THREE.Vector3();
 
 function setTimeOfDay(t, say = true) {
   clock.hour = t.hour; clock.dark = !!t.dark; clock.envT = 0;
@@ -240,6 +253,17 @@ function tickClock(dt) {
   if (clock.wx !== clock.wxWant) { clock.wxW -= dt / 7; if (clock.wxW <= 0) { clock.wxW = 0; clock.wx = clock.wxWant; } }
   else clock.wxW = clock.wx === 'clear' ? 0 : Math.min(1, clock.wxW + dt / 12);
   ATMO = sampleAtmo(clock.hour, clock.dark, clock.wx, clock.wxW);
+  // the snow lying on the ground builds up while it falls (about a minute to cover everything) and melts away
+  // more slowly once it stops; a shared link or the debug hook can set it straight away (clock.snowNow)
+  {
+    const want = ATMO.snow > 0.5 ? 1 : 0, c0 = clock.snowCover ?? 0;
+    let c = clock.snowNow ? want : c0 + Math.max(-dt / 50, Math.min(dt / 40, want - c0));
+    clock.snowNow = false;
+    c = Math.max(0, Math.min(1, c));
+    clock.snowCover = c;
+    WX.uSnow.value = c * c * (3 - 2 * c);
+    if (Math.abs(c - (clock.snowSet ?? -1)) > 0.01 || (c === 0) !== (clock.snowSet === 0)) { clock.snowSet = c; setFoliageSnow(WX.uSnow.value); setRoofSnow(WX.uSnow.value); }
+  }
   applyAtmo(ATMO);
 }
 // every frame: the light, the sky, the haze — all the things that change smoothly
@@ -261,7 +285,7 @@ function applyAtmo(p) {
   // the sun's disc: big and warm near the horizon, lost in the glare when high, hidden by heavy cloud
   {
     const el = p.sunElev, low = 1 - THREE.MathUtils.smoothstep(el, 10, 30);
-    const op = THREE.MathUtils.smoothstep(el, -5, -1.5) * (0.35 + 0.65 * low) * Math.max(0, 1 - Math.max(0, p.clouds - 0.45) * 2.2);
+    const op = THREE.MathUtils.smoothstep(el, -5, -1.5) * (0.35 + 0.65 * low) * Math.max(0, 1 - Math.max(0, p.clouds - 0.45) * 2.2) * (1 - p.fogSky * 0.75);
     sunDisc.visible = op > 0.01;
     sunDisc.material.opacity = op;
     sunDisc.material.color.copy(p.sun).lerp(_tint.set('#ff5a1e'), low * (1 - THREE.MathUtils.smoothstep(el, 1, 12)) * 0.85).multiplyScalar(1.6);
@@ -279,10 +303,15 @@ function applyAtmo(p) {
   cu.uCover.value = p.clouds;
   cu.uSpeed.value = p.cloudSpeed;
   cu.uShade.value.copy(p.cShade);
-  cu.uOpacity.value = 0.9 + p.rain * 0.07;
+  cu.uOpacity.value = (0.9 + p.rain * 0.07) * (1 - p.fogSky * 0.85);
   cu.uSunDir.value.copy(p.lightDir);
   rain.visible = p.rain > 0.02;
   rain.material.uniforms.uAmount.value = p.rain * 0.85;
+  snowfall.visible = p.snow > 0.02;
+  snowfall.material.uniforms.uAmount.value = p.snow;
+  sky.material.uniforms.uFogSky.value = p.fogSky;
+  sky.material.uniforms.uFogCol.value.copy(p.fog);
+  WX.uHeat.value = p.heat;
   if (river) {
     const wu = river.material.uniforms;
     wu.uSunDir.value.copy(p.lightDir);
@@ -318,16 +347,18 @@ function applyAtmo(p) {
     if (waterfall) waterfall.setTheme({ night, rain: p.rainy, sky: p.sky, sun: p.sun });
   }
   const dusky = p.glow > 0.3 && !night;
-  const sig = `${night}|${dusky}|${p.rainy}|${p.storm}|${p.dark}|${p.sound}|${p.wind > 1.4}`;
+  const sig = `${night}|${dusky}|${p.rainy}|${p.storm}|${p.dark}|${p.sound}|${p.wind > 1.4}|${p.heat > 0.3}|${p.snow > 0.3}|${p.fogSky > 0.5}`;
   if (sig !== clock.sig) { clock.sig = sig; applyMoment(p, night, dusky); }
 }
 // only when something flips: night falls, the rain starts, a storm breaks
 function applyMoment(p, night, dusky) {
   const rainy = p.rainy;
   if (train) train.setNight(night ? 1 : dusky ? 0.4 : 0);
-  if (flocks) flocks.enabled = !night && !rainy && !p.storm;
-  if (birds) birds.enabled = !p.storm && !rainy;
+  const hot = p.heat > 0.3, snowy = p.snow > 0.3, foggy = p.fogSky > 0.5;
+  if (flocks) flocks.enabled = !night && !rainy && !p.storm && !snowy && !foggy;
+  if (birds) birds.enabled = !p.storm && !rainy && !snowy;
   herds?.setNight(night);
+  hillLife?.setNight(night); desert?.setNight(night);
   buffs?.setNight(night);
   hamlets?.setNight(night);
   shops?.setNight(night);
@@ -335,8 +366,9 @@ function applyMoment(p, night, dusky) {
   helipad?.setNight(night);
   storm.on = p.storm;
   // weather & time-of-day touches: umbrellas in the rain, lanterns after dark, animals bedding down
-  gearMode = rainy ? 'umbrella' : night ? 'lantern' : 'none';
-  if (people) people.setWeather({ rain: rainy, night });
+  // (and in the heatwave and the snow everyone walks about under an umbrella too)
+  gearMode = rainy || hot || snowy ? 'umbrella' : night ? 'lantern' : 'none';
+  if (people) people.setWeather({ rain: rainy, sun: hot || snowy, night });
   workers?.setNight(night);
   site?.setWeather({ rain: rainy, night }); kites?.setWeather({ rain: rainy, night }); mela?.setWeather({ rain: rainy, night });
   boy.setGear(gearMode);
@@ -405,6 +437,10 @@ composer.addPass(new ShaderPass({
 }));
 const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.28, 0.55, 0.92);
 composer.addPass(bloom);
+// the heatwave's shimmer over the far land (switched off — no cost — in any other weather)
+const heatPass = new ShaderPass(heatPassShader());
+heatPass.enabled = false;
+composer.addPass(heatPass);
 composer.addPass(new ShaderPass({
   uniforms: { tDiffuse: { value: null } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
@@ -1227,8 +1263,9 @@ function crashCheck(dt) {
   const mP = MASS[ride.name] ?? 300;
   const mine = ride.probes ? ride.probes.map((o) => [player.x + Math.sin(player.facing) * o, player.z + Math.cos(player.facing) * o]) : [[player.x + Math.sin(player.facing) * 0.45, player.z + Math.cos(player.facing) * 0.45], [player.x, player.z]];
   const rP = ride.probes ? ride.rad : 0.35;
-  // people: anyone in the way of the boy's vehicle is knocked flat (and gets up again, cross)
-  if (player.speed > 1.2) for (const h of hitList) {
+  // people: anyone in the way of the boy's vehicle is knocked flat (and gets up again, cross) — or, nudged at a
+  // crawl, pushed stumbling out of the way; nobody on foot ever stops a vehicle like a wall
+  if (player.speed > 0.5) for (const h of hitList) {
     if (h.person.fallT > 0) continue;
     if (Math.abs(h.x - player.x) + Math.abs(h.z - player.z) > 12) continue;
     let hit = false;
@@ -1240,6 +1277,13 @@ function crashCheck(dt) {
       hit = Math.abs(lx - bx) < hw + 0.4 && Math.abs(lz - bz) < hd + 0.4;
     } else for (const [ax, az] of mine) if (Math.hypot(h.x - ax, h.z - az) < rP + 0.45) { hit = true; break; }
     if (!hit) continue;
+    if (player.speed < 1.8 && !h.person.atStop && !h.person.seated) {
+      // slow: shoved aside — a quick stumble out of the vehicle's path, to whichever side they're on
+      const fx = player.dirX, fz = player.dirZ, side = (h.x - player.x) * fz - (h.z - player.z) * fx >= 0 ? 1 : -1, need = (ride.box ? ride.box[2] : 0.5) + 1.4;
+      h.person.dodge(fz * side * need, -fx * side * need, 2.5);
+      if (!h.person._shoveT || performance.now() - h.person._shoveT > 2500) { h.person._shoveT = performance.now(); const [hi, ro] = pick([['अरे अरे!', 'Arre arre!'], ['संभल के!', 'Sambhal ke!']]); audio.say(hi, { roman: ro, pitch: h.person.female ? 1.5 : 0.95, rate: 1.15 }); }
+      continue;
+    }
     knockPerson(h, player.dirX * player.speed + (h.x - player.x) * 0.5, player.dirZ * player.speed + (h.z - player.z) * 0.5, player.speed);
     if (four) drive.v *= 0.75; else player.speed *= 0.7;
     if (!four && player.speed > 7) { startKnock(player.dirX * 3, 3, player.dirZ * 3); toast('Crash! You both went flying'); }
@@ -1708,7 +1752,7 @@ function applySharedLink() {
   const h = Number(q.get('h'));
   if (q.has('h') && Number.isFinite(h)) { clock.hour = ((h % 24) + 24) % 24; clock.dark = q.get('dark') === '1'; clock.envT = 0; }
   const wx = q.get('wx');
-  if (wx && WEATHERS[wx]) { setWeatherChoice(wx, false); clock.wx = wx; clock.wxW = 1; }
+  if (wx && WEATHERS[wx]) { setWeatherChoice(wx, false); clock.wx = wx; clock.wxW = 1; clock.snowNow = true; }
   const se = q.get('s');
   if (se && SEASONS[se] && se !== season) { season = se; applySeason(); }
 }
@@ -1831,6 +1875,7 @@ async function build() {
   await nextFrame();
   village = buildVillage();
   scene.add(village.group);
+  homes = buildHomes(scene);
   status('Laying the railway line…');
   await nextFrame();
   train = buildRailway(scene);
@@ -1874,7 +1919,7 @@ async function build() {
     started: () => started,
     onBell: (d) => audio.cycleBell(clamp(1 - d / 25, 0, 1) * 0.8),
     onHorn: (d, kind) => { const v = clamp(1 - d / 70, 0, 1); if (v > 0.05) ({ scooter: () => audio.scooterHorn(v), bus: () => audio.busHorn(v), jeep: () => audio.jeepHorn(v) }[kind] ?? (() => audio.mopedHorn(v)))(); },
-    personAhead: (x, z, r) => hitList.some((h) => Math.abs(h.x - x) < r && Math.abs(h.z - z) < r),
+    personAhead: (x, z, r) => hitList.find((h) => Math.abs(h.x - x) < r && Math.abs(h.z - z) < r) ?? null,
     // road traffic honking at someone in its way: they step off to the side of its path
     clearWay: (t, at) => {
       const fx = Math.sin(t.heading), fz = Math.cos(t.heading), half = (t.veh ? t.veh.half : 0.5) + 1.3;
@@ -1949,6 +1994,17 @@ async function build() {
     ripple: (x, y, z, d) => { const a = Math.random() * 6.28; swim.splash.emit(x, y + 0.03, z, Math.cos(a) * 0.4, 0.5 + Math.random() * 0.4, Math.sin(a) * 0.4, 0.7, 0.05, 0.3, 0.6); if (d < 40 && Math.random() < 0.04) audio.splash(0.25 * (1 - d / 40)); },
   });
   lap('herds/buffaloes');
+  {
+    const hk = {
+      say: (hi, ro, d, pitch) => { if (d < 45) audio.say(hi, { roman: ro, pitch, rate: 1.05, volume: clamp(1 - d / 50, 0.2, 1) }); },
+      moo: (v) => audio.moo(v), cowbell: (v) => audio.cowbell(v), bleat: (v) => (Math.random() < 0.5 ? audio.baa(v) : audio.bleat(v)),
+      camel: (v) => audio.camel(v), bark: (v) => audio.bark(v),
+    };
+    hillLife = buildHillLife(scene, hk);
+    desert = buildDesert(scene, hk);
+    fort = buildFort(scene);
+  }
+  lap('hills/desert/fort');
   hamlets = buildHamlets(scene, layout.newVillages ?? []);
   lap('hamlets');
   shops = buildShops(scene);
@@ -2152,7 +2208,7 @@ $('album').addEventListener('click', (e) => { if (e.target === $('album')) postc
 $('sharebtn').addEventListener('click', (e) => { e.stopPropagation(); if (started) shareSpot(); $('sharebtn').blur(); });
 // the weather switches: one button per weather, always to hand along the top of the screen
 {
-  const ICON = { clear: '☀️', windy: '🌬️', mist: '🌫️', overcast: '☁️', drizzle: '🌦️', rain: '🌧️', monsoon: '⛈️', storm: '🌩️' };
+  const ICON = { clear: '☀️', windy: '🌬️', mist: '🌫️', overcast: '☁️', drizzle: '🌦️', rain: '🌧️', monsoon: '⛈️', storm: '🌩️', fog: '🌁', heat: '🥵', snow: '❄️' };
   for (const [k, w] of Object.entries(WEATHERS)) {
     const b = document.createElement('button');
     b.dataset.wx = k; b.title = w.name; b.textContent = ICON[k] ?? '•';
@@ -2396,6 +2452,7 @@ function updatePlayer(dt) {
       for (const c of people.colliders()) if (!(c.person && riding)) pushOut(p, rad, c);
       for (const c of animals.colliders()) pushOut(p, rad, c);
       if (herds) for (const c of herds.colliders()) if (!(c.person && riding)) pushOut(p, rad, c); // (a herder in the way is knocked over, not a wall)
+      for (const src of [hillLife, desert]) if (src) for (const c of src.colliders()) if (!(c.person && riding)) pushOut(p, rad, c);
       if (buffs) for (const c of buffs.colliders()) pushOut(p, rad, c);
     }
     for (const b of train.boxes) pushOut(p, 0.3, b);
@@ -2512,7 +2569,10 @@ function updatePlayer(dt) {
     if (yawRate > 20 || yawRate < -20) yawRate = 0;
     if (four) bikeSteer = -drive.steer * 0.45;
     else bikeSteer += (clamp(yawRate * 0.25, -0.5, 0.5) - bikeSteer) * (1 - Math.exp(-dt * 8));
-    bikeRoll += (clamp(-yawRate * player.speed * 0.05 * ride.lean, -0.32, 0.32) - bikeRoll) * (1 - Math.exp(-dt * 5));
+    // a two-wheeler leans into the turn; a four-wheeler's body rolls out of it on its springs (more for a tall,
+    // soft bus or an auto, little for the low car), and settles back as the turn straightens
+    if (four) bikeRoll += (clamp(yawRate * player.speed * 0.011 * ({ bus: 1.6, minibus: 1.5, auto: 1.5, erick: 1.4, jeep: 1.2, police: 1.2, tractor: 0.9, car: 0.8 }[ride.name] ?? 1), -0.075, 0.075) - bikeRoll) * (1 - Math.exp(-dt * 3.5));
+    else bikeRoll += (clamp(-yawRate * player.speed * 0.05 * ride.lean, -0.32, 0.32) - bikeRoll) * (1 - Math.exp(-dt * 5));
     boy.root.rotation.z = bikeRoll + rideRoll;
     // pitch with the slope of the ground under the wheels
     if (rig) {
@@ -3244,6 +3304,7 @@ function insideCamera(dt) {
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
 }
 
+let homePitch = 0.3;
 function updateCamera(dt) {
   boy.head.visible = !(inside === 2 && ride && ride.four) && !(ride && ride.fly && flyView === 1) && !(pax && pax.view === 0 && camMode < 3);
   if (ride && ride.fly && camMode < 3) { flightCamera(dt); return; }
@@ -3265,8 +3326,11 @@ function updateCamera(dt) {
   const modeDist = camMode === 1 ? 2.4 : camMode === 2 ? 15 : null;
   canopyTimer -= dt;
   if (canopyTimer < 0) { canopyTimer = 0.4; refreshCanopies(); }
-  dist += (Math.max(modeDist ?? targetDist, (!modeDist && ride?.obj?.camDist) || 0) - dist) * (1 - Math.exp(-dt * 4));
-  const pch = camMode === 1 ? Math.min(pitch, 0.25) : camMode === 2 ? Math.max(pitch, 0.5) : pitch;
+  // inside a walk-in home (its roof lifted off): the camera comes in close and high, looking down into the rooms
+  const inHome = !ride && homes?.inside(player);
+  dist += (Math.max(inHome ? Math.min(modeDist ?? targetDist, 4.4) : modeDist ?? targetDist, (!modeDist && ride?.obj?.camDist) || 0) - dist) * (1 - Math.exp(-dt * 4));
+  let pch = camMode === 1 ? Math.min(pitch, 0.25) : camMode === 2 ? Math.max(pitch, 0.5) : pitch;
+  if (inHome) { homePitch += (Math.max(pch, 1.0) - homePitch) * (1 - Math.exp(-dt * 5)); pch = homePitch; } else homePitch = pch;
   camTarget.set(player.x, player.y + (camMode === 1 ? 1.2 : 1.15) + (ride?.obj?.camLift ?? 0), player.z);
   if (camMode === 1) { camTarget.x += Math.cos(yaw) * 0.45; camTarget.z -= Math.sin(yaw) * 0.45; } // over the shoulder
   const cp = Math.cos(pch);
@@ -3679,6 +3743,10 @@ function frame(now) {
   mu.uScale.value = renderer.getPixelRatio();
   mark('camera/lod');
   village.update(time, dt, player);
+  {
+    const H = homes?.update(dt, player, !!ATMO.night);
+    if (H && !homeHint) { homeHint = true; queueToast('Inside a village home — the roof lifts off so you can look around'); }
+  }
   mark('village');
   waterfall.update(time, dt, Math.abs(player.x - WF.x) + Math.abs(player.z - WF.z) < 260);
   lanterns.update(player, time);
@@ -3699,6 +3767,8 @@ function frame(now) {
   flocks.update(time, dt, player);
   birds.update(dt, player, !!ATMO.night);
   herds?.update(dt, player);
+  hillLife?.update(dt, player);
+  desert?.update(dt, player);
   buffs?.update(dt, player, time);
   hamlets?.update(dt, player);
   workers?.update(dt, player, time);
@@ -3725,6 +3795,19 @@ function frame(now) {
   nightSky.material.uniforms.uTime.value = time;
   rain.material.uniforms.uTime.value = time;
   rain.material.uniforms.uCenter.value.set(player.x, player.y, player.z);
+  if (snowfall.visible) {
+    const su = snowfall.material.uniforms;
+    su.uTime.value = time; su.uCenter.value.copy(camera.position); su.uPx.value = renderer.getPixelRatio() * (window.innerHeight / 800);
+    su.uWind.value.set(windBase * 0.5, windBase * 0.28);
+  }
+  heatPass.enabled = WX.uHeat.value > 0.001;
+  if (heatPass.enabled) {
+    // where the horizon sits on the screen: a point far off straight ahead, level with the camera
+    const hu = heatPass.uniforms;
+    hu.uTime.value = time;
+    camera.getWorldDirection(_hz); _hz.y = 0; _hz.normalize().multiplyScalar(2000).add(camera.position).project(camera);
+    hu.uHorizon.value = THREE.MathUtils.clamp(_hz.y * 0.5 + 0.5, -0.5, 1.5);
+  }
 
   // dogs bark if you get too close (the friendly one that follows you only when startled)
   for (const d of people.dogs) {
@@ -3875,7 +3958,7 @@ window.__gaon = {
   // the old preset numbers still work: 0 golden, 1 morning, 2 noon, 3 dusk, 4 night, 5 moonless, 6 windy, 7 storm, 8 rain
   preset(i) { const k = ['golden', 'morning', 'noon', 'dusk', 'night', 'newmoon'][i]; if (k) { setTimeOfDay(TIMES.find((t) => t.key === k), false); setWeatherChoice('clear', false); } else setWeatherChoice(['windy', 'storm', 'rain'][i - 6], false); },
   clock, get atmo() { return ATMO; },
-  hour(h) { clock.hour = h; clock.envT = 0; }, weather(k) { setWeatherChoice(k, false); clock.wx = k; clock.wxW = 1; },
+  hour(h) { clock.hour = h; clock.envT = 0; }, weather(k) { setWeatherChoice(k, false); clock.wx = k; clock.wxW = 1; clock.snowNow = true; },
   setTime(t) { time = t; },
   keys,
   get train() { return train; },
@@ -3896,7 +3979,8 @@ window.__gaon = {
   get hamlets() { return hamlets; },
   get friends() { return friends; },
   heightAt, groundHeight, // (testing: the ground)
-  get hose() { return hose; }, get joy() { return joy; }, layout, pumpS, TRACK_PONDS, jungleMask, RAPID, rapidLevel,
+  get hose() { return hose; }, get joy() { return joy; }, layout, pumpS, TRACK_PONDS, jungleMask, RAPID, rapidLevel, FORT, FORT_ROAD, DESERT,
+  get hillLife() { return hillLife; }, get desert() { return desert; }, get homes() { return homes; },
   get shrineLife() { return shrineLife; },
   get trackside() { return trackside; },
   allPeople: ALL_PEOPLE,

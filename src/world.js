@@ -81,7 +81,34 @@ export const RV = warp(305, 150);
 export const RBRIDGE = { z: 150 };
 RBRIDGE.x = riverX(RBRIDGE.z);
 RBRIDGE.rot = Math.atan(riverSlope(RBRIDGE.z));
-export const desertMask = (x, z) => 1 - smoothstep(55, 95, Math.hypot(x - RV.x, z - RV.z));
+export const desertMask = (x, z) => Math.max(1 - smoothstep(55, 95, Math.hypot(x - RV.x, z - RV.z)), desertBig(x, z));
+// Registan: a big sand desert out in the empty southern hills beyond the river — rolling dunes running across
+// the west wind, khejri trees and cactus, an oasis, camels (see desert.js). Its edge wanders (noise on the
+// radius); toward the far mountains it gives way to them.
+export const DESERT = { x: 1560, z: 3010, r: 760 };
+export function desertBig(x, z) {
+  const dx = x - DESERT.x, dz = z - DESERT.z;
+  if (Math.abs(dx) > DESERT.r + 160 || Math.abs(dz) > DESERT.r + 160) return 0;
+  const d = Math.hypot(dx, dz) + fbm(x * 0.004 + 5, z * 0.004 - 3, 2) * 150;
+  return (1 - smoothstep(DESERT.r * 0.7, DESERT.r, d)) * (1 - smoothstep(3650, 3900, Math.hypot(x, z)));
+}
+// the dunes' own shape: long ridges across the wind, a gentle windward slope and a steeper slip face, the crests
+// rising and falling along their length
+function duneHeight(x, z) {
+  const ca = 0.94, sa = 0.34;
+  const u = x * ca + z * sa + fbm(x * 0.0035 + 2, z * 0.0035 - 4, 2) * 140 + fbm(x * 0.012, z * 0.012 + 9, 2) * 18;
+  const v = -x * sa + z * ca, ph = u / 92, f = ph - Math.floor(ph);
+  const prof = f < 0.58 ? smoothstep(0, 0.58, f) : 1 - smoothstep(0.58, 1, f);
+  const crest = Math.max(0, 0.5 + 0.6 * fbm(v * 0.005 + 7, ph * 0.7, 2));
+  return 31 + fbm(x * 0.0022 + 1, z * 0.0022 + 2, 2) * 7 + prof * (2.5 + 6.5 * crest);
+}
+// Sonagarh: the ruins of a great old fort on a high, flat-topped hill at the desert's western edge. The hill's top
+// is levelled (rTop) and the walls ring it at rWall; a road winds up round the hill to the gate (FORT_ROAD).
+export const FORT = { x: 760, z: 3180, rTop: 96, rWall: 80, name: 'Sonagarh', hi: 'सोनगढ़' };
+// (inside: a stepped tank, a kund, sunk into the hilltop — the ground is dug out under its steps)
+FORT.kund = { x: FORT.x + 5.3, z: FORT.z - 43.7, half: 10, rim: 13.8, depth: 6 };
+// and in a hollow among the dunes, an oasis: a pool of sweet water ringed with date palms
+export const OASIS = { x: 1700, z: 3080, r: 17 };
 // two more bridges, and two more villages across the river: Banglagram (Bengal) and Thennoor (Tamil Nadu)
 const mkBridge = (z) => ({ z, x: riverX(z), rot: Math.atan(riverSlope(z)) });
 export const BRIDGES = [RBRIDGE, mkBridge(-215), mkBridge(298), mkBridge(1600)]; // (the last: the far north road, Dhaniyapur to Kheri Kalan)
@@ -603,12 +630,26 @@ function rawHeight(x, z) {
   // the ring's tunnel hill, and the low valley under its viaduct
   { const dh = (x - RING_HILL.x) ** 2 + (z - RING_HILL.z) ** 2; if (dh < 400 * 400) h += 30 * Math.exp(-dh / (2 * 95 * 95)) * (0.85 + 0.15 * fbm(x * 0.02, z * 0.02, 2)); }
   { const m = dipMask(x, z); if (m > 0) h = lerp(h, -9 + fbm(x * 0.05, z * 0.05, 2) * 0.8, m * 0.97); }
+  // Registan: the hills give way to rolling dunes
+  { const dm = desertBig(x, z); if (dm > 0) h = lerp(h, duneHeight(x, z), dm); }
+  if (OASIS_Y != null) { const d = Math.hypot(x - OASIS.x, z - OASIS.z); if (d < 95) h = lerp(h, OASIS_Y + fbm(x * 0.05, z * 0.05, 2) * 0.15, 1 - smoothstep(OASIS.r + 16, 92, d)); }
+  // Sonagarh: the fort's hill, steep-sided, its top levelled for the ruins
+  if (FORT_Y != null) {
+    const dF = Math.hypot(x - FORT.x, z - FORT.z);
+    if (dF < FORT.rTop + 175) h = lerp(h, FORT_Y + fbm(x * 0.05, z * 0.05, 2) * 0.2, 1 - smoothstep(FORT.rTop, FORT.rTop + 165, dF));
+    const K = FORT.kund; if (Math.abs(x - K.x) < K.half + 0.6 && Math.abs(z - K.z) < K.half + 0.6) h = FORT_Y - K.depth;
+  }
   // the haat's ground: levelled into a gentle shelf on the hillside
   if (HAAT_Y != null) { const d = Math.hypot(x - HAAT.x, z - HAAT.z); if (d < 115) h = lerp(h, HAAT_Y + fbm(x * 0.04, z * 0.04, 2) * 0.2, 1 - smoothstep(HAAT.r + 6, 112, d)); }
   return h;
 }
 var HAAT_Y; // (hoisted: rawHeight may run before this line; it's levelled once known)
 HAAT_Y = rawHeight(HAAT.x, HAAT.z);
+var OASIS_Y; // (the oasis hollow's level)
+OASIS_Y = rawHeight(OASIS.x, OASIS.z) - 1.5;
+var FORT_Y; // (the same: the fort's hilltop, 38 m above the land round it)
+FORT_Y = rawHeight(FORT.x, FORT.z) + 38;
+FORT.y = FORT_Y;
 const HILLTOP_H = rawHeight(HILLTOP.x, HILLTOP.z);
 HILLTOP.y = HILLTOP_H;
 export function baseHeight(x, z) {
@@ -729,6 +770,55 @@ function shrineRoadAt(x, z) {
   }
   _sr.d = best;
   return best < 12 ? _sr : null;
+}
+
+// ---------- the road up to Sonagarh ----------
+// From the north foot of the fort's hill it winds up round the slope (anticlockwise seen from above, two-thirds of
+// the way round) to the great gate on the east side, which looks out over the desert; level rising steadily,
+// never steeper than ~11%, the hillside cut and filled to carry it. The last stretch runs straight in through the
+// gate (rWall) onto the hilltop.
+export const FORT_ROAD = (() => {
+  const F = FORT, at = (th, r) => ({ x: F.x + Math.cos(th) * r, z: F.z + Math.sin(th) * r });
+  const th0 = -2.0, th1 = 0.42, r0 = 300, r1 = F.rTop + 8;
+  const pts = [];
+  const n = 70;
+  for (let k = 0; k <= n; k++) { const t = k / n, e = t * t * (3 - 2 * t) * 0.35 + t * 0.65; pts.push(at(th0 + (th1 - th0) * t, r0 + (r1 - r0) * e)); }
+  for (const r of [F.rTop - 2, F.rWall + 6, F.rWall - 2, F.rWall - 14]) pts.push(at(th1, r));
+  const L = [0];
+  for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  const raw = pts.map((p) => baseHeight(p.x, p.z));
+  const g = 0.11, N = pts.length - 1, y = raw.slice();
+  for (let i = N - 4; i <= N; i++) y[i] = FORT_Y; // (the hilltop, level through the gate)
+  for (let pass = 0; pass < 60; pass++) {
+    for (let i = 1; i < N - 4; i++) { const l = L[i] - L[i - 1]; y[i] = Math.min(y[i - 1] + g * l, Math.max(y[i - 1] - g * l, y[i])); }
+    for (let i = N - 5; i > 0; i--) { const l = L[i + 1] - L[i]; y[i] = Math.min(y[i + 1] + g * l, Math.max(y[i + 1] - g * l, y[i])); }
+  }
+  pts.forEach((p, i) => (p.y = y[i]));
+  const segs = [], grid = new Map(), G = 24;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const sg = { ax: a.x, az: a.z, bx: b.x, bz: b.z, ay: a.y, by: b.y, l: Math.hypot(b.x - a.x, b.z - a.z) };
+    segs.push(sg);
+    for (let gx = Math.floor((Math.min(a.x, b.x) - 12) / G); gx <= Math.floor((Math.max(a.x, b.x) + 12) / G); gx++)
+      for (let gz = Math.floor((Math.min(a.z, b.z) - 12) / G); gz <= Math.floor((Math.max(a.z, b.z) + 12) / G); gz++) {
+        const k = gx * 10007 + gz; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(sg);
+      }
+  }
+  return { pts, segs, grid, G, gate: { ...at(th1, F.rWall), rot: th1 + Math.PI / 2, th: th1 }, length: L[N] };
+})();
+const _fr = { d: 0, y: 0 };
+function fortRoadAt(x, z) {
+  const R = FORT_ROAD, list = R.grid.get(Math.floor(x / R.G) * 10007 + Math.floor(z / R.G));
+  if (!list) return null;
+  let best = Infinity;
+  for (const s of list) {
+    const dx = s.bx - s.ax, dz = s.bz - s.az;
+    const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (s.l * s.l || 1)));
+    const d = Math.hypot(x - (s.ax + dx * t), z - (s.az + dz * t));
+    if (d < best) { best = d; _fr.y = s.ay + (s.by - s.ay) * t; }
+  }
+  _fr.d = best;
+  return best < 12 ? _fr : null;
 }
 
 // Each line's open stretches: the station lines and the ring are open all the way (their valleys are carved);
@@ -944,6 +1034,7 @@ export function heightAt(x, z, bore = true) {
   }
   { const st = stairAt(x, z); if (st) h = lerp(h, stairLine(st.s) - 0.15, 1 - smoothstep(2.2, 8.5, st.d)); }
   { const sr = shrineRoadAt(x, z); if (sr) h = lerp(h, sr.y, 1 - smoothstep(3.4, 10, sr.d)); }
+  { const fr = fortRoadAt(x, z); if (fr) h = lerp(h, fr.y, 1 - smoothstep(3.8, 10.5, fr.d)); }
   h = fallsHeight(x, z, h);
   // the main road runs level: no bumps along it, no tilt across it
   if (z > -700 && z < 840) {
@@ -2135,7 +2226,15 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
     const dRoad = trail([DV, [-735, 1952], [-600, 2004], [-470, 1950], [-330, 1820], [-180, 1700], [-40, 1630], [B4.aw.x, B4.aw.z], [B4.w.x, B4.w.z], [B4.e.x, B4.e.z], [B4.ae.x, B4.ae.z],
       [300, 1612], [650, 1560], [1000, 1430], [1350, 1240], [1640, 1090], [1960, 1170], [KH.x - 30, KH.z - 4], KHv]);
     road(dRoad, 2.4);
-    layout.newRoads = { khet: kRoad, rann: rRoad, outer: oRoad, canal: cRoad, canalBank: bRoad, nahar: mRoad, kheri: xRoad, dk: dRoad };
+    // the fort road: south off the far north road, over the Dhaniyapur–Kheri line, along the desert's western edge
+    // to the foot of Sonagarh's hill, and up the winding road round it to the gate
+    const FR = FORT_ROAD.pts, fRoad = [[650, 1560], [700, 1880], [712, 2240], [690, 2600], [FR[0].x - 8, FR[0].z - 30]];
+    for (let i = 0; i < FR.length - 2; i += 2) fRoad.push([FR[i].x, FR[i].z]);
+    fRoad.push([FR[FR.length - 2].x, FR[FR.length - 2].z]);
+    road(fRoad, 2.6);
+    // (the hilltop is kept clear for the ruins)
+    occupy(FORT.x, FORT.z, FORT.rTop + 4);
+    layout.newRoads = { khet: kRoad, rann: rRoad, outer: oRoad, canal: cRoad, canalBank: bRoad, nahar: mRoad, kheri: xRoad, dk: dRoad, fort: fRoad };
     // the Seemant road: out of Rannvas, over the ring line, across the plain and round the arc through the three
     // big villages to Devgarh
     {
@@ -2493,7 +2592,7 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
     layout.rocks.push({ x, z, s: 0.3 + R() * 0.9, rot: R() * 6.28 });
   }
 
-  const treeOk = (x, z, r) => !fieldType(x, z) && trackDist(x, z) > 8 && dirtMask(x, z) < 0.2 && isFree(x, z, r);
+  const treeOk = (x, z, r) => !fieldType(x, z) && trackDist(x, z) > 8 && dirtMask(x, z) < 0.2 && desertBig(x, z) < 0.25 && isFree(x, z, r);
   for (let z = -1150; z < 1150; z += 6 + R() * 11) {
     const side = R() < 0.5 ? -1 : 1;
     const x = riverX(z) + side * (RIVER_HALF + 3 + R() * 9);
@@ -2537,7 +2636,7 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
     const x = (R() * 2 - 1) * PLAY_RADIUS, z = (R() * 2 - 1) * PLAY_RADIUS;
     if (Math.hypot(x, z) > PLAY_RADIUS || tribDist(x, z) < TRIB.half + 2.5) continue;
     if (fieldType(x, z) && !isBund(x, z)) continue;
-    if (riverDist(x, z) < RIVER_HALF + 2 || trackDist(x, z) < 6 || dirtMask(x, z) > 0.15 || !isFree(x, z, 1.2)) continue;
+    if (riverDist(x, z) < RIVER_HALF + 2 || trackDist(x, z) < 6 || dirtMask(x, z) > 0.15 || desertBig(x, z) > 0.45 || !isFree(x, z, 1.2)) continue;
     layout.bushes.push({ x, z, s: 0.6 + R() * 0.7, rot: R() * 6.28, v: Math.floor(R() * 3) });
     occupy(x, z, 0.8);
   }
@@ -2650,6 +2749,26 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
       }
     }
     layout.villagePonds = made;
+    // the oasis pool, and its ring of date palms
+    {
+      const P = { x: OASIS.x, z: OASIS.z, r: OASIS.r, level: OASIS_Y - 0.9, depth: 1.7, bridge: false, village: true, oasis: true };
+      TRACK_PONDS.push(P);
+      colliders.push({ kind: 'c', x: P.x, z: P.z, r: P.r * 0.92, height: P.level + 0.6 });
+      layout.oasis = { ...OASIS, y: OASIS_Y };
+      for (let i = 0, n = 0; i < 300 && n < 38; i++) {
+        const a = R3() * Math.PI * 2, d = OASIS.r + 4 + Math.pow(R3(), 1.6) * 34, x = OASIS.x + Math.cos(a) * d, z = OASIS.z + Math.sin(a) * d;
+        if (!isFree(x, z, 2.2)) continue;
+        layout.palms.push({ x, z, s: 0.85 + R3() * 0.4, rot: R3() * 6.28, v: Math.floor(R3() * 3) });
+        occupy(x, z, 1.8); colliders.push({ kind: 'c', x, z, r: 0.35 }); n++;
+      }
+      occupy(OASIS.x, OASIS.z, OASIS.r + 3);
+    }
+  }
+  // a few of the main village's houses are open to walk into (see homes.js): plain mud houses along the road,
+  // the ones nearest the square
+  {
+    const cands = layout.houses.filter((h) => h.type === 'rect' && h.side !== 0).sort((a, b) => Math.hypot(a.x - SQUARE.x, a.z - SQUARE.z) - Math.hypot(b.x - SQUARE.x, b.z - SQUARE.z));
+    for (const h of cands.slice(0, 4)) h.walkIn = true;
   }
   buildDirtGrid();
 })();
@@ -2689,6 +2808,8 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
 export function regionName(x, z) {
   if (rapidDist(x, z) < 26) return 'Tez Nadi — the rushing river, down from the hills';
   if (Math.hypot(x - HAAT.x, z - HAAT.z) < 45) return 'Haat — the little market between Sonpur and Mariapur';
+  { const dF = Math.hypot(x - FORT.x, z - FORT.z); if (dF < FORT.rTop + 4) return 'Sonagarh Qila — the ruins of a great old fort'; if (dF < FORT.rTop + 160) return 'Sonagarh hill — the road winds up to the fort'; }
+  if (desertBig(x, z) > 0.5) return layout.oasis && Math.hypot(x - layout.oasis.x, z - layout.oasis.z) < layout.oasis.r + 25 ? 'The oasis — palms and sweet water in the sand' : 'Registan — the desert, dunes as far as you can see';
   { const tn = tunnelAt(x, z); if (tn && tn.d < BORE_HALF + 1) return tn.T.name === 'ring' ? 'Pahadi Surang — the ring line\'s tunnel' : 'In the Mail line\'s tunnel'; }
   if (dipMask(x, z) > 0.35) return 'Ghati — the valley under the viaduct';
   if (jungleMask(x, z) > 0.5) return 'The jungle — lions, hyenas, monkeys and snakes live here';
