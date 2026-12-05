@@ -205,6 +205,13 @@ export function buildHillLife(scene, hooks = {}) {
     get count() { return groups.length; },
     groups,
     setNight(v) { night = v; },
+    // the animals a vehicle can run into (see beasts.js): grows as the groups are made
+    beasts(out) {
+      for (const h of herds) for (const a of h.animals) out.push({ a, kind: a.species });
+      for (const P of packs) for (const d of P.dogs) out.push({ a: d, kind: 'dog' });
+      for (const c of cats) out.push({ a: c, kind: 'cat' });
+      return out;
+    },
     colliders() {
       const o = [];
       for (const h of herds) if (h.man.root.visible) herdColliders(h, o);

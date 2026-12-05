@@ -2205,5 +2205,5 @@ export function buildVillage() {
     kiteObj.rotation.y = Math.sin(t * 0.4) * 0.4;
   };
 
-  return { group: out, update, cows: layout.cows, teaLight, tea, kite: kiteObj, setSteamColor: (c) => { steam.material.uniforms.uColor.value.set(c); steam.material.uniforms.uDark.value.set(c); } };
+  return { group: out, update, cows: layout.cows, cowActors: cows, teaLight, tea, kite: kiteObj, setSteamColor: (c) => { steam.material.uniforms.uColor.value.set(c); steam.material.uniforms.uDark.value.set(c); } };
 }

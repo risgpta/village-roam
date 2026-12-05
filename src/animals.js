@@ -1287,6 +1287,8 @@ export function buildFish(scene, onSplash) {
   const splash = new Puffs({ max: 120, color: '#eef4f4', opacity: 0.6, buoyancy: -6, drag: 0.4 });
   scene.add(splash.mesh);
   let nextJump = 3;
+  // puffed rice scattered on the water (see feed): the shoal comes racing over, boils at the surface, and they leap
+  let food = null;
   const spawn = (f, pz) => {
     f.z = pz + (Math.random() - 0.5) * 80;
     f.u = (Math.random() - 0.5) * (RIVER_HALF * 1.4);
@@ -1300,21 +1302,54 @@ export function buildFish(scene, onSplash) {
     }
   };
   return {
+    // rice thrown onto the water at (x, z): the nearest dozen fish come for it, for a few seconds
+    feed(x, z) {
+      food = { x, z, t: 0, T: 9, next: 0.4 };
+      const d = (f) => Math.hypot(riverX(f.z) + f.u - x, f.z - z);
+      const near = fish.filter((f) => f.spawned && f.jump < 0).sort((a, b) => d(a) - d(b)).slice(0, 14);
+      near.forEach((f, i) => { f.food = { a: (i / near.length) * Math.PI * 2, r: 0.35 + (i % 3) * 0.3 }; });
+      burst(x, z, 6);
+      return near.length;
+    },
+    get feeding() { return !!food; },
     update(dt, t, player) {
       const near = riverDist(player.x, player.z) < 90;
       for (const f of fish) f.g.visible = near;
       splash.update(dt);
       if (!near) return;
       nextJump -= dt;
+      if (food) {
+        food.t += dt; food.next -= dt;
+        if (food.t > food.T) { food = null; for (const f of fish) f.food = null; }
+        else if (food.next < 0 && food.t > 1.2) {
+          // the water boils with them: a little splash, and every so often one leaps clear
+          food.next = 0.25 + Math.random() * 0.35;
+          const a = Math.random() * 6.28, r = Math.random() * 1.2;
+          burst(food.x + Math.cos(a) * r, food.z + Math.sin(a) * r, 3);
+          const cand = fish.filter((f) => f.food && f.jump < 0);
+          if (cand.length && Math.random() < 0.45) { const f = cand[Math.floor(Math.random() * cand.length)]; f.jump = 0; burst(riverX(f.z) + f.u, f.z, 6); onSplash?.(Math.hypot(food.x - player.x, food.z - player.z)); }
+        }
+      }
       for (const f of fish) {
-        if (!f.spawned || Math.abs(f.z - player.z) > 60) spawn(f, player.z);
+        if (!f.spawned || (Math.abs(f.z - player.z) > 60 && !f.food)) spawn(f, player.z);
         f.ph += dt;
         // darting: bursts of speed, sudden turns
         const burstV = f.v * (1 + Math.max(0, Math.sin(f.ph * 1.7)) * 1.5);
-        f.z += f.dir * burstV * dt;
-        f.u += Math.sin(f.ph * 0.9) * dt * 0.6;
-        if (Math.abs(f.u) > RIVER_HALF * 0.75) f.u *= 0.98;
-        if (Math.random() < dt * 0.08) f.dir *= -1;
+        if (f.food && food && f.jump < 0) {
+          // racing over to the rice, then milling about just under the surface where it floats
+          f.food.a += dt * (1.5 + f.v);
+          const tz = food.z + Math.sin(f.food.a) * f.food.r, tu = food.x - riverX(food.z) + Math.cos(f.food.a) * f.food.r;
+          const dz = tz - f.z, du = tu - f.u, dd = Math.hypot(dz, du) || 1, sp = Math.min(dd, (dd > 2 ? 4.5 : 1.6) * dt);
+          f.z += (dz / dd) * sp; f.u += (du / dd) * sp;
+          if (Math.abs(dz) > 0.05) f.dir = Math.sign(dz);
+          f.d += (0.04 - f.d) * Math.min(1, dt * 2);
+        } else {
+          f.z += f.dir * burstV * dt;
+          f.u += Math.sin(f.ph * 0.9) * dt * 0.6;
+          if (Math.abs(f.u) > RIVER_HALF * 0.75) f.u *= 0.98;
+          if (Math.random() < dt * 0.08) f.dir *= -1;
+          if (f.d < 0.12) f.d += dt * 0.05; // (back down to their usual depth)
+        }
         // swimmers scare them off
         const cx = riverX(f.z) + f.u;
         const dx = cx - player.x, dz = f.z - player.z, dd = Math.hypot(dx, dz);

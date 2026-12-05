@@ -143,6 +143,12 @@ export function buildDesert(scene, hooks = {}) {
   return {
     get caravan() { return caravan; },
     setNight(v) { night = v; },
+    // the animals a vehicle can run into (see beasts.js)
+    beasts(out) {
+      for (const h of herds) for (const a of h.animals) out.push({ a, kind: a.species });
+      if (caravan) for (const a of caravan.camels) out.push({ a, kind: 'camel' });
+      return out;
+    },
     colliders() {
       const o = [];
       for (const h of herds) if (h.man.root.visible) { if (!(h.man.fallT > 0)) o.push({ kind: 'c', x: h.lead.x, z: h.lead.z, r: 0.3, person: true }); for (const a of h.animals) o.push({ kind: 'c', x: a.p.x, z: a.p.z, r: a.cr * a.scale * 0.8 }); }
