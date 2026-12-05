@@ -439,7 +439,8 @@ class Wolf {
 // ---------------- Asian elephants ----------------
 export class Elephant {
   constructor(home, R, scale = 1, leader = null, tusks = false) {
-    const skin = mat('#6f6a66', 0.95), dark = mat('#4e4a47', 0.95), pink = mat('#8a6a62', 0.9), ivory = mat('#ece4d0', 0.4);
+    // (bare, creased skin, not fur: a plain surface that takes the world's fine grain)
+    const skin = mat('#6f6a66', 0.8), dark = mat('#4e4a47', 0.8), pink = mat('#8a6a62', 0.9), ivory = mat('#ece4d0', 0.4);
     const q = quadruped({ L: 2.1, r: 0.85, legH: 1.75, legR: 0.2, coat: skin, belly: dark, hoof: 'paw', sock: skin, deep: 1.1, wide: 0.95, neckLen: 0.3, neckTilt: 1.3, neckR: 0.55 });
     Object.assign(this, q);
     // domed back and the big head
@@ -466,7 +467,9 @@ export class Elephant {
       seg.position.set(0, y0, z0);
       parent.add(seg);
       const r0 = 0.2 - i * 0.022, r1 = 0.18 - i * 0.022, L = 0.26;
-      part(limb(r0, r1, L, 10), i % 2 ? skin : dark, seg);
+      part(limb(r0, r1, L, 10), skin, seg);
+      // the folds ringing the trunk
+      part(new THREE.TorusGeometry(r0 - 0.014, 0.007, 4, 14).rotateX(Math.PI / 2), dark, seg, 0, -0.13, 0);
       this.trunk.push(seg);
       parent = seg; y0 = -L; z0 = 0;
     }
