@@ -8,7 +8,7 @@ export const DATA_HALF = 4100; // grass data texture half-size (m)
 export const WATER_Y = -0.4;
 // the season can lower the river (summer): physics and swimmers use WATER_Y + WATER.off
 export const WATER = { off: 0 };
-export const RIVER_HALF = 20; // (a broad river: 40 m bank to bank)
+export const RIVER_HALF = 30; // (a broad river: 60 m bank to bank)
 export const SQUARE = { x: -2, z: 2, r: 12 };
 // Ponds by the railway (found when each line is laid, see makeTrack): some right under the line, which then
 // crosses them on a bridge; some just beside it. { x, z, r, level (the water), depth, bridge }
@@ -35,7 +35,8 @@ function pondCarve(x, z, h) {
 export const PLAY_RADIUS = 4050; // (half as much land again as it was) a wide belt of country outside the ring line, the land rising into the far mountains near the edge
 export const TRACK_Y = 1.3;
 
-export const riverX = (z) => 72 + 22 * Math.sin(z * 0.011) + 8 * Math.sin(z * 0.027 + 1.3);
+// (its course sits 10 m further east than it once did, so the widened river keeps its old west bank by the village)
+export const riverX = (z) => 82 + 22 * Math.sin(z * 0.011) + 8 * Math.sin(z * 0.027 + 1.3);
 export const riverSlope = (z) => 22 * 0.011 * Math.cos(z * 0.011) + 8 * 0.027 * Math.cos(z * 0.027 + 1.3);
 export const roadX = (z) => -2 + 5 * Math.sin(z * 0.018);
 export const pathZ = (x) => 3 + 4 * Math.sin(x * 0.05 + 0.5);
@@ -49,11 +50,11 @@ export const trackZ = (x) => -118 + 12 * Math.sin(x * 0.006 + 0.4);
 export const trackSlope = (x) => 12 * 0.006 * Math.cos(x * 0.006 + 0.4);
 // a second line: runs alongside the first (7 m south) past the village, then curves away south into its own tunnels
 const ss01 = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const off2 = (x) => 7.5 + 62 * ss01(110, 470, x) + 34 * ss01(110, 470, -x);
+const off2 = (x) => 7.5 + 62 * ss01(110, 470, x) + 34 * ss01(205, 520, -x); // (side by side through the village station, west of the crossing)
 export const trackZ2 = (x) => trackZ(x) - off2(x);
 export const trackSlope2 = (x) => (trackZ2(x + 0.5) - trackZ2(x - 0.5));
 
-export const EH = { x: riverX(80) + 45, z: 80 }; // east hamlet across the river
+export const EH = { x: riverX(80) + 58, z: 80 }; // east hamlet across the river
 export const HILLTOP = { x: roadX(-warpR(470)), z: -warpR(470) };
 // Chhota Gaon: a smaller village up the road to the north-west, with a post office and a little hospital
 export const NV = { x: -172, z: 178 };
@@ -63,7 +64,7 @@ export const SCHOOL = { x: 50, z: 118, rot: -Math.PI / 2 };
 export const GARDEN = { x: -40, z: 84, hw: 9, hd: 7 };
 // fields: [type, x0, x1, z0, z1]   1 mustard, 2 wheat, 3 rice paddy, 4 sugarcane, 5 sunflower, 6 ploughed (tractor)
 export const FIELDS = [
-  [1, -112, -42, -58, 48], [2, 20, 54, -88, -24], [3, 110, 170, -90, -22], [4, -210, -140, -70, 10],
+  [1, -112, -42, -58, 48], [2, 20, 54, -88, -24], [3, 122, 182, -90, -22], [4, -210, -140, -70, 10],
   [5, -125, -62, 66, 124], [6, -78, -16, -215, -150],
   // a harvested field by the road where the walk starts: just stubble left, ready to be burnt off (fire.js)
   [7, -50, -18, 190, 222],
@@ -386,8 +387,8 @@ export const TRIB = (() => {
   const mouthZ = 1690, mouth = { x: riverX(mouthZ) - RIVER_HALF + 3, z: mouthZ };
   const ctrl = [[2.98, 2780], [2.84, 2470], [2.66, 2310], [2.46, 2262], [2.24, 2252], [2.04, 2240], [1.88, 2170], [1.76, 2030], [1.68, 1880]].map(([t, r]) => polarP(t, r));
   ctrl.push(mouth);
-  const path = makePath(catmull(ctrl), false, false, 72);
-  return { path, half: 6.8 }; // (14 m of water)
+  const path = makePath(catmull(ctrl), false, false, 82);
+  return { path, half: 10.2 }; // (20 m of water)
 })();
 export const tribLevel = (s) => WATER_Y + 0.05 + 9 * Math.pow(Math.max(0, 1 - s / TRIB.path.L / 0.6), 1.6);
 export const tribDist = (x, z) => { const n = TRIB.path.near(x, z); const d = n ? n.d : Infinity; return Math.min(d, rapidDist(x, z) - (RAPID.half - TRIB.half)); }; // (measured so the wider Tez Nadi keeps the same margins)
@@ -560,7 +561,7 @@ export const WATERHOLE = { ...polar(-0.7, ringR(-0.7) + 150), r: 19 };
 let SEEM_TRACK = null; // (the Seemant line, once it's laid: see the river's carving in heightAt)
 export const RAPID = (() => {
   const W = WATERHOLE;
-  const path = makePath(catmull(RAPID_CTRL), false, false, 80);
+  const path = makePath(catmull(RAPID_CTRL), false, false, 92);
   // the level: the ground along it, smoothed, never rising downstream, ending at the watering hole's water
   const step = 3, n = Math.ceil(path.L / step) + 1, raw = new Float32Array(n), lv = new Float32Array(n), q = {};
   for (let i = 0; i < n; i++) { path.at(Math.min(path.L, i * step), q); raw[i] = rawHeight(q.x, q.z); }
@@ -569,7 +570,7 @@ export const RAPID = (() => {
   for (let i = 1; i < n; i++) lv[i] = Math.min(lv[i], lv[i - 1] - 0.004);
   for (let i = 0; i < n; i++) { const k = i / (n - 1); lv[i] = Math.max(lv[i], end) * (1 - k * k * k * k) + end * k * k * k * k; }
   for (let i = 1; i < n; i++) lv[i] = Math.min(lv[i], lv[i - 1]);
-  return { path, half: 8.0, lv, step, speed: 5.5 }; // (a good broad river: 16 m of water bank to bank)
+  return { path, half: 12.0, lv, step, speed: 5.5 }; // (a good broad river: 24 m of water bank to bank)
 })();
 export const rapidLevel = (s) => { const R = RAPID, f = Math.max(0, Math.min(R.lv.length - 1.001, s / R.step)), i = Math.floor(f), t = f - i; return R.lv[i] * (1 - t) + R.lv[i + 1] * t; };
 export const rapidDist = (x, z) => { const n = RAPID.path.near(x, z); return n ? n.d : Infinity; };
@@ -976,6 +977,44 @@ TRACK7.halts = [
 }
 // the outer line's stations, one at each of its villages (platforms on the inside, toward the village)
 TRACK5.halts = NEWV.filter((v) => v.outer).map((v) => { const p = outerPt(v.th); return { s: P_OUTER.sOf(p.x, p.z), name: v.name, hi: v.hi, side: 1, L: 110, village: v }; });
+// ---------- more stations, so every village has a train within reach ----------
+// The home village's own station, out west of the level crossing where the main line and the Mail line run side by
+// side: platform 1 on the village side of the main line, with the station house and its forecourt; an island
+// platform between the two lines (platform 2 on the main line, platform 3 on the Mail line); a foot-over-bridge
+// between them. Both lines' trains stop there.
+export const VSTN = { x: -112, L: 150, name: 'Home Village' };
+VSTN.z = trackZ(VSTN.x);
+VSTN.gap = off2(VSTN.x); // (the two lines' centres apart)
+TRACK.halts.push({ s: sX(TRACK, VSTN.x), name: VSTN.name, side: 1, L: VSTN.L, W: 6.5, house: true, home: true, fob: true, fobGap: VSTN.gap, pf: '1' });
+TRACK2.halts.push({ s: sX(TRACK2, VSTN.x), name: VSTN.name, side: 1, L: VSTN.L, W: VSTN.gap - 3.5, island2: true, pf: '2 | 3', avoidU: [32, 45] });
+TRACK2.halts.sort((a, b) => a.s - b.s);
+TRACK.halts.sort((a, b) => a.s - b.s);
+// a halt on a line near a village: the nearest stretch of open line, clear of bridges and the line's ends, with the
+// platform on the village's side
+function haltNear(T, v, name, o = {}) {
+  const L = o.L ?? 100, q = {};
+  let best = null, bd = Infinity;
+  for (const [a, b] of T.segs) for (let s = a + L / 2 + 40; s < b - L / 2 - 40; s += 4) {
+    if (T.bridges.some(([b0, b1]) => s + L / 2 + 30 > b0 && s - L / 2 - 30 < b1)) continue;
+    if ((T.halts ?? []).some((h) => Math.abs(h.s - s) < (o.gap ?? 430))) continue;
+    T.path.at(s, q);
+    if ((o.avoid ?? []).some(([ax, az]) => Math.hypot(q.x - ax, q.z - az) < L / 2 + 30)) continue; // (clear of the roads across the line)
+    const d = Math.hypot(q.x - v.x, q.z - v.z) + (o.prefer ? Math.hypot(q.x - o.prefer.x, q.z - o.prefer.z) * 0.6 : 0);
+    if (d < bd) { bd = d; best = s; }
+  }
+  if (best === null) return null;
+  T.path.at(best, q);
+  const side = (v.x - q.x) * -q.tz + (v.z - q.z) * q.tx > 0 ? 1 : -1;
+  const h = { s: best, name, side, L, near: v, ...o.extra };
+  T.halts.push(h);
+  T.halts.sort((a, b) => a.s - b.s);
+  return h;
+}
+// the Mariapur line passes between Marudhar and Thennoor: one halt for both; and close under Pahadi Gaon's hill
+haltNear(TRACK3, { x: (RV.x + TV.x) / 2, z: (RV.z + TV.z) / 2 }, 'Marudhar Thennoor Road', { L: 110, avoid: [[345, 345]], extra: { villages: [RV, TV] } });
+haltNear(TRACK3, PG, 'Pahadi Gaon Road', { L: 100, extra: { villages: [PG] } });
+// and the Mail line, out past the river, stops below Banglagram
+haltNear(TRACK2, BV, 'Banglagram', { L: 100, avoid: [[326, -181], [292, -152]], extra: { villages: [BV] } });
 // The outer trains run a loop: out along the outer line, back into the ring, and round it (the same way as
 // the ring trains) to the junction again — stopping at the outer villages and at the ring's stations on the way
 export const OUTER_LOOP = (() => {
@@ -1016,6 +1055,9 @@ export function trackDist(x, z) {
 
 export function heightAt(x, z, bore = true) {
   let h = baseHeight(x, z);
+  // the tightest cutting and the highest embankment the lines ask for here (the rivers' banks, shaped further
+  // down, must not bury a line where it runs up to its bridge, nor leave its embankment hanging)
+  let tCut = Infinity, tFill = -Infinity;
   for (const T of TRACKS) {
     const n = T.path.near(x, z);
     if (!n || n.d >= 34) continue;
@@ -1026,10 +1068,15 @@ export function heightAt(x, z, bore = true) {
     }
     const dz = n.d;
     {
-      const fill = T.bridgeS(n.s) ? -1e9 : TRACK_Y - Math.max(0, dz - 3.5) * 0.55; // under a bridge the valley stays open
+      const onB = T.bridgeS(n.s);
+      const fill = onB ? -1e9 : TRACK_Y - Math.max(0, dz - 3.5) * 0.55; // under a bridge the valley stays open
       const cut = TRACK_Y + Math.max(0, dz - 4) * 0.8;
       if (h < fill) h = fill;
       else if (h > cut) h = cut;
+      // (under a bridge's deck the ground is kept clear of its girders)
+      const cut2 = onB ? TRACK_Y - 1.0 + Math.max(0, dz - 3.5) * 0.8 : cut;
+      if (cut2 < tCut) tCut = cut2;
+      if (fill > tFill) tFill = fill;
     }
   }
   { const st = stairAt(x, z); if (st) h = lerp(h, stairLine(st.s) - 0.15, 1 - smoothstep(2.2, 8.5, st.d)); }
@@ -1064,6 +1111,7 @@ export function heightAt(x, z, bore = true) {
     const top = TRACK_Y + 0.39;
     if (w > 0 && top > h) h += (top - h) * w;
   }
+  const hPre = h; // (before the rivers and the canal shape the banks)
   // the little river: a channel along its course, the land easing down to its banks
   { const n = TRIB.path.near(x, z); if (n && n.d < 66 + TRIB.half) {
     const ws = tribLevel(n.s), bank = ws + 0.75;
@@ -1095,12 +1143,17 @@ export function heightAt(x, z, bore = true) {
   const dr = Math.abs(x - riverX(z));
   if (dr < RIVER_HALF) {
     const q = dr / RIVER_HALF;
-    return WATER_Y - 0.15 - 1.9 * (1 - q * q);
+    return WATER_Y - 0.15 - 2.4 * (1 - q * q);
   }
   const target = WATER_Y - 0.15 + (dr - RIVER_HALF) * 0.22;
   const hill = smoothstep(440, 840, Math.hypot(x, z));
   const w = 1 - smoothstep(RIVER_HALF, RIVER_HALF + 14 + hill * 30, dr);
   h = lerp(h, target, w);
+  // a line running up to its bridge keeps its cutting and its embankment through the river banks
+  if (tCut < Infinity) {
+    if (h > hPre && h > tCut) h = Math.max(hPre <= tCut ? tCut : Math.min(hPre, h), tCut);
+    if (h < hPre && h < tFill) h = Math.min(hPre, tFill);
+  }
   // the waterfall's stream keeps its bed right down to the river (the bank shaping above would fill it in)
   {
     const u = WF.x - x;
@@ -1114,8 +1167,8 @@ export function heightAt(x, z, bore = true) {
   // the stepwell's pit in Marudhar's square
   if (Math.abs(x - RV.x) < 4.1 && Math.abs(z - RV.z) < 4.1) h -= 3.6;
   // rice paddies are levelled terraces, with raised bunds between the plots
-  if (x > 108 && x < 172 && z > -92 && z < -20) {
-    const e = Math.min(x - 108, 172 - x, z + 92, -20 - z);
+  if (x > 120 && x < 184 && z > -92 && z < -20) {
+    const e = Math.min(x - 120, 184 - x, z + 92, -20 - z);
     const lvl = PADDY_Y + (isBund(x, z) || e < 2 ? 0.28 : 0);
     h = lerp(h, lvl, smoothstep(0, 2, e));
   }
@@ -1658,7 +1711,7 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
   layout.auto = { x: roadX(80) + 4.2, z: 80, rot: 0.2 };
   layout.boat = { ...rotPt(GHAT, 8.6, -5.5), rot: GHAT.rot + 0.4 };
   // ----- donkeys' grazing patch by the river, the moped's parking spot -----
-  layout.donkeys = { x: riverX(140) - 22, z: 140, r: 9 };
+  layout.donkeys = { x: riverX(140) - RIVER_HALF - 6, z: 140, r: 9 };
   layout.moped = { x: roadX(21) - 2.6, z: 21 };
   // ----- the tractor's field and a farmhouse shed at its corner -----
   {
@@ -2100,8 +2153,11 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
       occupy(p.x + nx * 7, p.z + nz * 7, 6);
       if (h.big) occupy(p.x + nx * 18, p.z + nz * 18, 8);
     }
+    if (h.house) for (let u = -len / 2; u <= len / 2; u += 6) { T.path.at(h.s + u, p); const nx = -p.tz * h.side, nz = p.tx * h.side; occupy(p.x + nx * 16, p.z + nz * 16, 7); }
     const nx = -q.tz * h.side, nz = q.tx * h.side, yo = h.W ? 1.75 + h.W / 2 : h.big ? 21 : 13;
     h.yard = { x: q.x + nx * yo, z: q.z + nz * yo };
+    // (a station with its house behind the platform: a forecourt in front of the house, where the road comes in)
+    if (h.house) { h.fore = { x: q.x + nx * 27, z: q.z + nz * 27 }; occupy(h.fore.x, h.fore.z, 9); dirtCircles.push({ ...h.fore, r: 11, s: 0.9 }); }
     if (!h.W) dirtCircles.push({ ...h.yard, r: h.big ? 12 : 7, s: 0.8 });
   }
   {
@@ -2116,6 +2172,42 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
     occupy(HC.x, HC.z, 8);
     road([[Y.x, Y.z + 8], [HC.x + 8, HC.z - 6]], 2.0);
     { const V = villageLanes(HC, Math.atan2(HC.x + 8 - Y.x, HC.z - 6 - Y.z - 8), { main: 34, cross: 24, type: () => (R() < 0.5 ? 'round' : 'rect') }); walkFor('Sonpur', HC, V.ends, [Y.x, Y.z + 8]); }
+  }
+  // the home village's station: a road up from the west road to its forecourt, and folk walking out to it
+  {
+    const h = TRACK.halts.find((o) => o.home), F = h.fore;
+    const j = [F.x, -80 + ((F.x + 130) / 70) * 16]; // (where it meets the west road, between [-130,-80] and [-60,-64])
+    road([[F.x, F.z], [F.x + 1, (F.z + j[1]) / 2], j], 2.6);
+    layout.vstation = { ...F, h };
+    layout.villageWalks.push({ name: 'the station', pts: [[SQUARE.x - 6, SQUARE.z - 8], [roadX(-62) - 3, -62], [-60, -64], j, [F.x, F.z]], x: F.x, z: F.z });
+  }
+  // the new halts by the old villages: a lane from each one's yard to the village (or to the road that serves it)
+  {
+    const halts = TRACKS.flatMap((T) => T.halts).filter((h) => h.villages && h.yard);
+    for (const h of halts) {
+      const Y = h.yard;
+      // the nearest point of an existing lane, off toward each village, and on to it
+      for (const v of h.villages) {
+        const dx = v.x - Y.x, dz = v.z - Y.z, d = Math.hypot(dx, dz);
+        // in at the end of the village's lane nearest the halt (not through anyone's house)
+        const w = layout.villageWalks.find((o) => Math.hypot(o.x - v.x, o.z - v.z) < 30);
+        const ends = w ? w.pts.filter((p, i) => i !== 1) : [];
+        const end = ends.length ? ends.reduce((b, e) => (Math.hypot(e[0] - Y.x, e[1] - Y.z) < Math.hypot(b[0] - Y.x, b[1] - Y.z) ? e : b)) : [v.x - (dx / d) * 14, v.z - (dz / d) * 14];
+        // a village across the line: along the platform and over the line beyond its end, not through it
+        const T = TRACKS.find((U) => U.halts.includes(h)), q = T.path.at(h.s), nx = -q.tz * h.side, nz = q.tx * h.side;
+        const pre = [];
+        if ((v.x - q.x) * nx + (v.z - q.z) * nz < 0) {
+          const sg = (v.x - q.x) * q.tx + (v.z - q.z) * q.tz >= 0 ? 1 : -1, e = T.path.at(h.s + sg * ((h.L ?? 100) / 2 + 28));
+          const ex = -e.tz * h.side, ez = e.tx * h.side;
+          pre.push([e.x + ex * 13, e.z + ez * 13], [e.x - ex * 16, e.z - ez * 16]);
+        }
+        const from = pre.length ? pre[pre.length - 1] : [Y.x, Y.z];
+        const mid = [(from[0] + end[0]) / 2 + (dz / d) * 6, (from[1] + end[1]) / 2 - (dx / d) * 6];
+        road([[Y.x, Y.z], ...pre, mid, end], 2.2);
+        (v.stationWalk ??= []).push([Y.x, Y.z]);
+      }
+      dirtCircles.push({ ...Y, r: 9, s: 0.85 });
+    }
   }
   // the two new villages: Khetpura, a Punjabi farming village of brick and flat-roofed houses with haystacks
   // and cattle; Rannvas, a Kutchi village of round thatched huts and a few sandstone houses. Each has a lane
@@ -2255,6 +2347,37 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
       else road(trail([[h.yard.x, h.yard.z], [(h.yard.x + KH.x) / 2, (h.yard.z + KH.z) / 2], KHv]), 2.4);
     }
       // a lane out of the far side of Devgarh, and between the villages' back lanes, carts and cattle
+    }
+    // Farm tracks out across the canal plain: off the bank track inward between the fields, where the farmers
+    // walk and cycle out to their plots and the carts go; and a track along the canal's outer bank from the
+    // Naharpur causeway past the Seemant line's station toward Kheri Kalan Road
+    {
+      const pol = (th, r) => [Math.cos(th) * r, Math.sin(th) * r];
+      const clearTrack = (pts) => { for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 4); for (let k = 0; k <= n; k++) { const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n; if (fieldType(x, z) || (i > 0 && !isFree(x, z, 1.5) && laneDist(x, z) > 3) || trackDist(x, z) < 8) return false; } } return true; };
+      const farm = [];
+      for (const th of [-0.06, 0.03, 0.07, 0.2, 0.27, 0.34, 0.41]) {
+        if (farm.length >= 4) break;
+        for (const dth of [0, 0.008, -0.008, 0.016, -0.016]) {
+          const t = th + dth, Rb = CANAL.Rc(t) + bankOff, pts = [pol(t, Rb), pol(t + 0.004, Rb - 70), pol(t - 0.003, Rb - 150), pol(t + 0.006, Rb - 230)];
+          if (farm.some((f) => Math.abs(f.th - t) < 0.045) || !clearTrack(pts)) continue;
+          road(pts, 2.0); farm.push({ th: t, pts }); break;
+        }
+      }
+      const ob = [];
+      for (let th = 0.135; th <= 0.4; th += 0.025) ob.push(bank(th, CANAL.half + 4.2));
+      road([bank(0.12, CANAL.half + 10), ...ob], 2.0);
+      layout.newRoads.farm = farm.map((f) => f.pts);
+      layout.newRoads.canalOuter = [bank(0.12, CANAL.half + 10), ...ob];
+    }
+    // the jungle road: out from the canal's head round the outside of the ring line, along the edge of the
+    // forest (far enough off it to walk in peace) — the way the woodcutters and herders take, and a lookout
+    // over the valley the viaduct crosses
+    {
+      const pol = (th, r) => [Math.cos(th) * r, Math.sin(th) * r];
+      const jr = [bank(-0.16, CANAL.half + 60), pol(-0.22, 2200), pol(-0.27, 1900)];
+      for (let th = -0.31; th >= -1.1; th -= 0.025) jr.push(pol(th, ringR(th) + 52 + 8 * Math.sin(th * 37)));
+      road(jr, 2.2);
+      layout.newRoads.jungle = jr;
     }
     // a little shrine between Naharpur and the canal, under a big shade tree, beside the bank track
     for (let k = 0; k < 80 && !layout.naharShrine; k++) {
@@ -2762,6 +2885,21 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
         occupy(x, z, 1.8); colliders.push({ kind: 'c', x, z, r: 0.35 }); n++;
       }
       occupy(OASIS.x, OASIS.z, OASIS.r + 3);
+    }
+    // the safari track: a sandy loop out through the dunes round the oasis, the jeeps' wheel ruts in the sand,
+    // with a halt at a viewpoint looking over the pool and its palms
+    {
+      const pts = [];
+      for (let k = 0; k < 40; k++) {
+        const a = (k / 40) * Math.PI * 2, r = 165 + 55 * Math.sin(3 * a + 1.0) + 18 * Math.sin(7 * a);
+        pts.push([OASIS.x + Math.cos(a) * r, OASIS.z + Math.sin(a) * r]);
+      }
+      // (the nearest point to the pool is the viewpoint)
+      let vi = 0; pts.forEach((p, i) => { if (Math.hypot(p[0] - OASIS.x, p[1] - OASIS.z) < Math.hypot(pts[vi][0] - OASIS.x, pts[vi][1] - OASIS.z)) vi = i; });
+      const loop = [...pts, pts[0]];
+      for (let i = 0; i < loop.length - 1; i++) addLane(loop[i][0], loop[i][1], loop[i + 1][0], loop[i + 1][1], 2.6);
+      layout.safari = { pts, view: vi };
+      dirtCircles.push({ x: pts[vi][0], z: pts[vi][1], r: 9, s: 0.7 });
     }
   }
   // a few of the main village's houses are open to walk into (see homes.js): plain mud houses along the road,

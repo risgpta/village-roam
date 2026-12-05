@@ -1788,6 +1788,11 @@ function buildTravellers(scene, hooks) {
   // the Seemant road, out from Rannvas to the three big villages
   if (layout.newRoads?.seem) routes.seem = layout.newRoads.seem;
   if (layout.newRoads?.haat) routes.haat = layout.newRoads.haat;
+  // the farm tracks out across the canal plain, the canal's outer bank, and the jungle road
+  (layout.newRoads?.farm ?? []).forEach((pts, i) => { routes['farm' + i] = pts; });
+  if (layout.newRoads?.canalOuter) routes.canalOuter = layout.newRoads.canalOuter;
+  if (layout.newRoads?.jungle) routes.jungle = layout.newRoads.jungle;
+  const farmRoutes = Object.keys(routes).filter((k) => k.startsWith('farm'));
   // the shrine shuttle: from the village bus stop down the main road to the hilltop shrine, then all the way
   // up the hill road to the summit; it waits a while at each end and comes back
   routes.shrine = [...along(66, HILLTOP.z + 14, 10), ...SHRINE_ROAD.pts.map((q) => [q.x, q.z])];
@@ -1875,7 +1880,7 @@ function buildTravellers(scene, hooks) {
       { dress: 'pants', top: '#8fa6c4', bottom: '#3a3a42', skin: '#83553a', sleeves: 'short' },
     ];
     let i = 0;
-    for (const route of ['main', 'east', 'south', 'north', 'west', 'ne', 'khet', 'rann', 'outer', 'outer', 'dk', 'nahar', 'kheri', 'canal', 'seem', 'seem', 'haat', 'haat', 'haat']) {
+    for (const route of ['main', 'east', 'south', 'north', 'west', 'ne', 'khet', 'rann', 'outer', 'outer', 'dk', 'nahar', 'kheri', 'canal', 'seem', 'seem', 'haat', 'haat', 'haat', ...farmRoutes, 'canalOuter', 'jungle', 'jungle']) {
       if (!routes[route]) continue;
       motorRiders.push({ route, kind: Bicycle, o: CY[i % CY.length], v: 3.4 + (i % 4) * 0.35 });
       if (i % 3 === 0) motorRiders.push({ route, kind: i % 2 ? Scooter : Moped, o: CY[(i + 3) % CY.length], v: 7.5 + (i % 3) * 0.5 });
@@ -1924,6 +1929,10 @@ function buildTravellers(scene, hooks) {
   for (const r of ['outer', 'dk', 'nahar', 'kheri', 'khet', 'rann', 'canal']) if (routes[r]) extra.push(r, r);
   // and more on the long country roads between the villages, so the open country is never empty
   extra.push('main', 'main', 'east', 'east', 'south', 'south', 'north', 'north', 'west', 'west', 'ne', 'ne');
+  // out to the plots on the canal plain (two on each farm track), along the outer bank, and on the jungle road
+  for (const r of farmRoutes) extra.push(r, r);
+  if (routes.canalOuter) extra.push('canalOuter', 'canalOuter', 'canalOuter');
+  if (routes.jungle) extra.push('jungle', 'jungle', 'jungle', 'jungle', 'jungle');
   if (routes.outer) extra.push('outer', 'outer', 'outer', 'outer');
   if (routes.dk) extra.push('dk', 'dk', 'dk', 'dk', 'dk', 'dk');
   if (routes.khet) extra.push('khet', 'khet');
@@ -2035,7 +2044,7 @@ function buildTravellers(scene, hooks) {
     addCart(loop, frac * loop.total, coat, look);
   }
   // more bullock carts plodding the far roads and to the market
-  for (const [route, frac, coat, look] of [['haat', 0.2, '#ece6da', { turban: '#e07a1e' }], ['haat', 0.7, '#b98e64', { turban: '#ffffff' }], ['east', 0.35, '#d8cfc0', { turban: '#c4241c' }], ['seem', 0.25, '#ece6da', { turban: '#f2a41a' }], ['seem', 0.65, '#8a6a4a', {}], ['dk', 0.4, '#ece6da', { headwear: 'cap', turban: '#f2efe6' }], ['nahar', 0.35, '#b98e64', {}], ['kheri', 0.5, '#d8cfc0', { turban: '#2e8b57' }]]) {
+  for (const [route, frac, coat, look] of [['haat', 0.2, '#ece6da', { turban: '#e07a1e' }], ['haat', 0.7, '#b98e64', { turban: '#ffffff' }], ['east', 0.35, '#d8cfc0', { turban: '#c4241c' }], ['seem', 0.25, '#ece6da', { turban: '#f2a41a' }], ['seem', 0.65, '#8a6a4a', {}], ['dk', 0.4, '#ece6da', { headwear: 'cap', turban: '#f2efe6' }], ['nahar', 0.35, '#b98e64', {}], ['kheri', 0.5, '#d8cfc0', { turban: '#2e8b57' }], ['farm0', 0.5, '#ece6da', { turban: '#f2a41a' }], ['farm2', 0.2, '#b98e64', {}], ['jungle', 0.3, '#d8cfc0', { headwear: 'cap', turban: '#f2efe6' }], ['jungle', 0.75, '#8a6a4a', { turban: '#c4241c' }]]) {
     if (!routes[route]) continue;
     const loop = polyLoop(routes[route], 1.6);
     addCart(loop, frac * loop.total, coat, look);
@@ -2057,6 +2066,8 @@ function buildTravellers(scene, hooks) {
     ['outer', 0.65, { color: '#c0281e', trolley: true, load: 'hay', trolleyColor: '#2f6a9a' }, {}],
     ['west', 0.5, { color: '#2e7a3a', trolley: false }, { turban: '#ffffff' }],
     ['haat', 0.3, { color: '#c0281e', trolley: true, load: 'bricks', trolleyColor: '#2f6a9a' }, {}],
+    ['farm1', 0.5, { color: '#2a5a9a', trolley: true, load: 'cane', trolleyColor: '#c4241c' }, { turban: '#2e8b57' }],
+    ['canalOuter', 0.4, { color: '#c0281e', trolley: true, load: 'hay', trolleyColor: '#2f6a9a' }, {}],
   ]) {
     if (!routes[route]) continue;
     const loop = polyLoop(routes[route], 1.7);

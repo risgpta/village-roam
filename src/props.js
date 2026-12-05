@@ -908,7 +908,7 @@ function roadBridge(B = RBRIDGE) {
     }
   }
   // piers: round columns on footings in the river, with a cap beam under the deck
-  for (const x of [-RIVER_HALF * 0.66, 0, RIVER_HALF * 0.66, -RIVER_HALF - 6, RIVER_HALF + 6]) {
+  for (const x of [-RIVER_HALF * 0.66, -RIVER_HALF * 0.33, 0, RIVER_HALF * 0.33, RIVER_HALF * 0.66, -RIVER_HALF - 6, RIVER_HALF + 6]) {
     const top = archTop(B, x) - 0.6, bottom = WATER_Y - 2.4;
     for (const sz of [-1.4, 1.4]) mesh(cyl(0.42, 0.5, top - bottom, 14), dark, x, (top + bottom) / 2, sz, g);
     mesh(box(1.1, 0.5, 5.4), dark, x, top - 0.05, 0, g);

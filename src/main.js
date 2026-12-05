@@ -36,6 +36,7 @@ import { buildStations, CAPACITY } from './station.js';
 import { buildHerds } from './herds.js';
 import { buildHillLife } from './hillife.js';
 import { buildDesert } from './desert.js';
+import { buildOutLife } from './outlife.js';
 import { buildFort } from './fort.js';
 import { buildHomes } from './homes.js';
 import { buildHamlets } from './hamlet.js';
@@ -214,7 +215,7 @@ const WY = () => WATER_Y + WATER.off;
 const wet = (x, z) => riverDist(x, z) < RIVER_HALF + 3;
 let tunnelK = 1;
 let trackScene = null;
-let hillLife = null, desert = null, fort = null, homes = null, homeHint = false;
+let outLife = null, hillLife = null, desert = null, fort = null, homes = null, homeHint = false;
 let herds = null, birds = null, hamlets = null, shrineLife = null, trackside = null, buffs = null, shops = null;
 let stations = null, drv = null, drvLoco = null, drvView = 0;
 let river, motes, train, flocks, people, animals, waterfall, lanterns, farm, fish, wild, map;
@@ -358,7 +359,7 @@ function applyMoment(p, night, dusky) {
   if (flocks) flocks.enabled = !night && !rainy && !p.storm && !snowy && !foggy;
   if (birds) birds.enabled = !p.storm && !rainy && !snowy;
   herds?.setNight(night);
-  hillLife?.setNight(night); desert?.setNight(night);
+  hillLife?.setNight(night); desert?.setNight(night); outLife?.setNight(night);
   buffs?.setNight(night);
   hamlets?.setNight(night);
   shops?.setNight(night);
@@ -1887,6 +1888,7 @@ async function build() {
   stations = buildStations(scene, train, {
     sonpur: layout.sonpur,
     villageFor: (h) => h.village ?? (h.name.startsWith('Noorpur') ? NP : h.name === 'Mariapur' ? MP : null),
+    homeVillage: { x: -6, z: -4 },
     onArrive: (st, n) => {
       const d = Math.hypot(player.x - st.h.yard.x, player.z - st.h.yard.z);
       if (st.train === drv || st.train === pax?.tr) queueToast(`${st.h.name} — ${n} getting off, ${st.waiting()} waiting to board`);
@@ -2002,6 +2004,7 @@ async function build() {
     };
     hillLife = buildHillLife(scene, hk);
     desert = buildDesert(scene, hk);
+    outLife = buildOutLife(scene, hk);
     fort = buildFort(scene);
   }
   lap('hills/desert/fort');
@@ -2452,7 +2455,7 @@ function updatePlayer(dt) {
       for (const c of people.colliders()) if (!(c.person && riding)) pushOut(p, rad, c);
       for (const c of animals.colliders()) pushOut(p, rad, c);
       if (herds) for (const c of herds.colliders()) if (!(c.person && riding)) pushOut(p, rad, c); // (a herder in the way is knocked over, not a wall)
-      for (const src of [hillLife, desert]) if (src) for (const c of src.colliders()) if (!(c.person && riding)) pushOut(p, rad, c);
+      for (const src of [hillLife, desert, outLife]) if (src) for (const c of src.colliders()) if (!(c.person && riding)) pushOut(p, rad, c);
       if (buffs) for (const c of buffs.colliders()) pushOut(p, rad, c);
     }
     for (const b of train.boxes) pushOut(p, 0.3, b);
@@ -3769,6 +3772,7 @@ function frame(now) {
   herds?.update(dt, player);
   hillLife?.update(dt, player);
   desert?.update(dt, player);
+  outLife?.update(dt, player, () => [...(desert?.colliders() ?? []), ...(hillLife?.colliders() ?? [])]);
   buffs?.update(dt, player, time);
   hamlets?.update(dt, player);
   workers?.update(dt, player, time);
@@ -3980,7 +3984,7 @@ window.__gaon = {
   get friends() { return friends; },
   heightAt, groundHeight, // (testing: the ground)
   get hose() { return hose; }, get joy() { return joy; }, layout, pumpS, TRACK_PONDS, jungleMask, RAPID, rapidLevel, FORT, FORT_ROAD, DESERT,
-  get hillLife() { return hillLife; }, get desert() { return desert; }, get homes() { return homes; },
+  get hillLife() { return hillLife; }, get outLife() { return outLife; }, get desert() { return desert; }, get homes() { return homes; },
   get shrineLife() { return shrineLife; },
   get trackside() { return trackside; },
   allPeople: ALL_PEOPLE,
