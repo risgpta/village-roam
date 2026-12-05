@@ -10,17 +10,17 @@ import { cullBeyond } from './perf.js';
 import { rng } from './noise.js';
 
 const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o });
-const SIGNS = [['किराना स्टोर', 'KIRANA STORE'], ['जनरल स्टोर', 'GENERAL STORE'], ['पान भंडार', 'PAAN BHANDAR'], ['चाय नाश्ता', 'CHAI NASHTA'], ['राशन दुकान', 'RATION SHOP']];
+const SIGNS = [['GROCERY', 'DAILY NEEDS'], ['GENERAL STORE', 'EVERYTHING YOU NEED'], ['CORNER SHOP', 'SWEETS · SNACKS'], ['TEA & SNACKS', 'OPEN ALL DAY'], ['PROVISIONS', 'RICE · FLOUR · OIL']];
 const WALLS = ['#3f8fb0', '#2e8b67', '#d4648a', '#e0b23a', '#8a6ac4', '#d8774a'];
 
-function signTexture([hi, en], bg) {
+function signTexture([title, en], bg) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128;
   const g = c.getContext('2d');
   g.fillStyle = bg; g.fillRect(0, 0, 512, 128);
   g.strokeStyle = '#fff6dc'; g.lineWidth = 6; g.strokeRect(8, 8, 496, 112);
   g.fillStyle = '#fff6dc'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = 'bold 50px "Tiro Devanagari Hindi", "Kohinoor Devanagari", sans-serif'; g.fillText(hi, 256, 52);
-  g.font = '600 24px Inter, Arial, sans-serif'; g.fillText(en, 256, 100);
+  g.font = 'bold 50px Georgia, serif'; g.fillText(title, 256, 52, 470);
+  g.font = '600 24px Inter, Arial, sans-serif'; g.fillText(en, 256, 100, 470);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }

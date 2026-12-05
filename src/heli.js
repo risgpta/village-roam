@@ -102,7 +102,7 @@ export class Helicopter {
     this.pedals = [];
     for (const s of [-1, 1]) this.pedals.push(add(new THREE.BoxGeometry(0.08, 0.12, 0.03), dark, 0.32 + s * 0.13, 0.66, 0.66));
     // stencilled markings on the boom, and the tricolour roundel on the cabin sides and the tail
-    const reg = canvas(512, 96, (c, w, h) => { c.fillStyle = '#16170f'; c.font = 'bold 60px "Arial Narrow", Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ARMY  IA-1203', w / 2, h / 2); });
+    const reg = canvas(512, 96, (c, w, h) => { c.fillStyle = '#16170f'; c.font = 'bold 60px "Arial Narrow", Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('ARMY  MV-1203', w / 2, h / 2); });
     const regM = new THREE.MeshStandardMaterial({ map: reg, transparent: true, roughness: 0.8, depthWrite: false });
     for (const s of [1, -1]) { const r = add(new THREE.PlaneGeometry(1.6, 0.3), regM, s * 0.17, 1.56, -3.0, g, false); r.rotation.y = s * Math.PI / 2; }
     const roundel = canvas(128, 128, (c, w) => { for (const [r, col] of [[0.5, '#ff8c1a'], [0.34, '#ffffff'], [0.18, '#138808']]) { c.fillStyle = col; c.beginPath(); c.arc(w / 2, w / 2, w * r - 1, 0, 7); c.fill(); } });

@@ -61,7 +61,7 @@ function calendarCanvas(seed) {
   g.fillStyle = '#fff2b0'; g.beginPath(); g.arc(64, 50, 16, 0, 7); g.fill();
   g.fillStyle = '#2e6b4a'; g.beginPath(); g.moveTo(8, 108); g.lineTo(40, 70); g.lineTo(70, 108); g.fill(); g.beginPath(); g.moveTo(50, 108); g.lineTo(90, 64); g.lineTo(120, 108); g.fill();
   g.fillStyle = '#c4241c'; g.fillRect(56, 80, 16, 28); g.beginPath(); g.moveTo(52, 80); g.lineTo(64, 64); g.lineTo(76, 80); g.fill();
-  g.fillStyle = '#b8322b'; g.font = 'bold 12px serif'; g.textAlign = 'center'; g.fillText('२०२६', 64, 124);
+  g.fillStyle = '#b8322b'; g.font = 'bold 12px serif'; g.textAlign = 'center'; g.fillText('2026', 64, 124);
   g.fillStyle = '#333'; for (let r = 0; r < 5; r++) for (let k = 0; k < 7; k++) g.fillRect(12 + k * 15, 132 + r * 11, 9, 7);
   void R;
   return c;

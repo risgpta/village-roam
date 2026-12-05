@@ -166,6 +166,12 @@ function consolidateFlat(group) {
   }
 }
 const RB = (w, h, d, r = 0.06, seg = 3) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001));
+// a made-up number plate: random letters and digits, never a real registration code (the first letter is
+// one no real region code starts with)
+export function randomPlate() {
+  const L = 'ABCDEFGHJKLMNPRSTUVWXYZ', F = 'EFQVXYZ', r = (s) => s[Math.floor(Math.random() * s.length)], d = () => Math.floor(Math.random() * 10);
+  return Math.random() < 0.5 ? `${r(F)}${r(L)}${r(L)} ${1 + Math.floor(Math.random() * 9)}${d()}${d()}${d()}` : `${r(F)}${r(L)} ${d()}${1 + Math.floor(Math.random() * 9)} ${r(L)}${r(L)}`;
+}
 function plateTexture(text) {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 64;
@@ -243,7 +249,7 @@ export class AutoRickshaw {
     add(new THREE.CylinderGeometry(0.04, 0.04, 0.55, 10).rotateX(Math.PI / 2), chrome, AUTO.stack.x, AUTO.stack.y, -0.88);
     // rear: tail lights, number plate, mudflaps
     for (const sx of [-1, 1]) add(RB(0.12, 0.07, 0.03, 0.015), red, sx * 0.55, 0.72, -1.2);
-    const plate = add(new THREE.PlaneGeometry(0.42, 0.11), new THREE.MeshStandardMaterial({ map: plateTexture('UP 32 A 4521'), roughness: 0.5 }), 0, 0.55, -1.195);
+    const plate = add(new THREE.PlaneGeometry(0.42, 0.11), new THREE.MeshStandardMaterial({ map: plateTexture('QXA 4521'), roughness: 0.5 }), 0, 0.55, -1.195);
     plate.rotation.y = Math.PI;
     // rear wheels with fenders and mudflaps
     this.wheels = [];
@@ -355,7 +361,7 @@ export class Scooter {
       const guard = add(new THREE.TorusGeometry(0.2, 0.012, 6, 16, Math.PI * 0.9), chrome, sx * 0.29, 0.38, -0.45);
       guard.rotation.set(0, Math.PI / 2, Math.PI * 0.05);
     }
-    const plate = add(new THREE.PlaneGeometry(0.2, 0.08), new THREE.MeshStandardMaterial({ map: plateTexture('MH 12 S 88'), roughness: 0.5 }), 0, 0.42, -0.89);
+    const plate = add(new THREE.PlaneGeometry(0.2, 0.08), new THREE.MeshStandardMaterial({ map: plateTexture('ZE 12 S 88'), roughness: 0.5 }), 0, 0.42, -0.89);
     plate.rotation.y = Math.PI;
     add(RB(0.2, 0.12, 0.06, 0.03), paint, 0, 0.62, 0.36); // glovebox under the handlebar
     // the finer things: a chrome horn grille on the front of the apron, the crest on the front mudguard, amber
@@ -469,7 +475,7 @@ export class SmallCar {
     add(new THREE.CylinderGeometry(0.004, 0.006, 0.7, 5), chrome, 0.6, 1.2, 0.72).rotation.x = -0.35;
     add(new THREE.CylinderGeometry(0.045, 0.045, 0.01, 14).rotateZ(Math.PI / 2), paint, -0.752, 0.66, -1.12); // fuel filler
     for (const [z, ry] of [[1.66, 0], [-1.66, Math.PI]]) {
-      const p = add(new THREE.PlaneGeometry(0.4, 0.1), new THREE.MeshStandardMaterial({ map: plateTexture('DL 3C A 0807'), roughness: 0.5 }), 0, 0.48, z);
+      const p = add(new THREE.PlaneGeometry(0.4, 0.1), new THREE.MeshStandardMaterial({ map: plateTexture('VKC 0807'), roughness: 0.5 }), 0, 0.48, z);
       p.rotation.y = ry;
     }
     // ---- the cabin (the driver sits at x = -0.33 of the body)
@@ -774,23 +780,21 @@ export function poseRower(rig, boat) {
 }
 
 // ---------------- village bus & jeep (driven by villagers along the roads) ----------------
-function boardTexture(hi, en, bg = '#1a1a1a', fg = '#ffd84a') {
+function boardTexture(en, bg = '#1a1a1a', fg = '#ffd84a') {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 64;
   const g = c.getContext('2d');
   g.fillStyle = bg; g.fillRect(0, 0, 512, 64);
   g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = 'bold 30px "Tiro Devanagari Hindi", "Kohinoor Devanagari", sans-serif';
-  g.fillText(hi, 150, 34);
-  g.font = 'bold 26px "Courier New", monospace';
-  g.fillText(en, 380, 34);
+  g.font = 'bold 30px "Courier New", monospace';
+  g.fillText(en, 256, 34);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 // a proper road wheel: rounded tyre with tread blocks, a dished steel rim, hub cap and wheel nuts
 function roadWheel(r, w, { rim = '#c9cdd1', tyre = '#1c1b1a', wall = null } = {}) {
   return wheelMesh(r, w, wmat(tyre, { roughness: 0.92 }), wmat(rim, { metalness: 0.75, roughness: 0.3 }), { wall });
 }
-function liveryTexture({ base, band, stripe, hi, en }) {
+function liveryTexture({ base, band, stripe, en }) {
   const c = document.createElement('canvas');
   c.width = 1024; c.height = 128;
   const g = c.getContext('2d');
@@ -798,12 +802,11 @@ function liveryTexture({ base, band, stripe, hi, en }) {
   g.fillStyle = band; g.fillRect(0, 10, 1024, 22);
   g.fillStyle = stripe; g.fillRect(0, 96, 1024, 10); g.fillRect(0, 112, 1024, 4);
   g.fillStyle = band; g.textBaseline = 'middle';
-  g.font = 'bold 44px "Tiro Devanagari Hindi", "Kohinoor Devanagari", sans-serif'; g.fillText(hi, 250, 66);
-  g.font = 'bold 34px Georgia, serif'; g.fillText(en, 560, 68);
+  g.font = 'bold 40px Georgia, serif'; g.fillText(en, 250, 68);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 export class VillageBus {
-  constructor({ color = '#b8322b', band = '#f2e6c8', stripe = '#1a1a1a', dest = ['गाँव – मारुधर', 'GAON-MARUDHAR'], name = ['ग्राम सेवा', 'GRAM SEVA'] } = {}) {
+  constructor({ color = '#b8322b', band = '#f2e6c8', stripe = '#1a1a1a', dest = 'GAON-MARUDHAR', name = 'VILLAGE SERVICE' } = {}) {
     this.kind = 'bus';
     const paint = new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.2, clearcoat: 0.7, clearcoatRoughness: 0.2 });
     const bandM = new THREE.MeshPhysicalMaterial({ color: band, roughness: 0.35, clearcoat: 0.5 });
@@ -837,7 +840,7 @@ export class VillageBus {
     add(RB(W, wallH, 0.08, 0.03), paint, 0, wallY, fz - 0.04);
     add(RB(W, wallH, 0.08, 0.03), paint, 0, wallY, -fz + 0.04);
     // livery on the sides and the cream belt at the sill
-    const liv = new THREE.MeshStandardMaterial({ map: liveryTexture({ base: color, band, stripe, hi: name[0], en: name[1] }), roughness: 0.35 });
+    const liv = new THREE.MeshStandardMaterial({ map: liveryTexture({ base: color, band, stripe, en: name }), roughness: 0.35 });
     for (const sx of [-1, 1]) {
       const len = sx > 0 ? doorZ0 + fz - 0.3 : L - 1.4, cz = sx > 0 ? (-fz + doorZ0) / 2 : 0;
       const pl = add(new THREE.PlaneGeometry(len, 0.9), liv, sx * (W / 2 + 0.004), base + 0.62, cz); pl.rotation.y = sx * Math.PI / 2; pl.castShadow = false;
@@ -924,8 +927,8 @@ export class VillageBus {
       const nx = nc.getContext('2d');
       nx.fillStyle = '#f2e6c8'; nx.fillRect(0, 0, 512, 64);
       nx.fillStyle = '#8a1e1a'; nx.textAlign = 'center'; nx.textBaseline = 'middle';
-      nx.font = 'bold 30px "Tiro Devanagari Hindi", "Kohinoor Devanagari", sans-serif';
-      nx.fillText('कृपया टिकट अवश्य लें  •  शुभ यात्रा', 256, 34);
+      nx.font = 'bold 28px Georgia, serif';
+      nx.fillText('Please buy a ticket  •  Safe journey', 256, 34);
       const nt = new THREE.CanvasTexture(nc); nt.colorSpace = THREE.SRGBColorSpace;
       add(new THREE.PlaneGeometry(1.7, 0.2), new THREE.MeshStandardMaterial({ map: nt, roughness: 0.7 }), 0, winY + 0.5, fz - 0.1).rotation.y = Math.PI;
     }
@@ -961,7 +964,7 @@ export class VillageBus {
     add(RB(0.06, 1.0, 0.06, 0.02), black, 0, winY - 0.04, fz + 0.03);
     for (const sx of [-1, 1]) add(RB(0.1, 0.98, 0.09, 0.03), paint, sx * (W / 2 - 0.05), winY - 0.04, fz - 0.03);
     for (const sx of [-1, 1]) { const wp = add(new THREE.BoxGeometry(0.02, 0.7, 0.02), black, sx * 0.5, winY - 0.25, fz + 0.06); wp.rotation.z = sx * 0.6; }
-    const dt = boardTexture(...dest);
+    const dt = boardTexture(dest);
     add(new THREE.PlaneGeometry(2.0, 0.26), new THREE.MeshStandardMaterial({ map: dt, emissive: '#ffffff', emissiveMap: dt, emissiveIntensity: 0.5 }), 0, roofY + 0.08, fz + 0.03);
     add(RB(1.3, 0.35, 0.06, 0.04), chrome, 0, base + 0.48, fz + 0.03);
     for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(1.2, 0.03, 0.02), black, 0, base + 0.35 + i * 0.065, fz + 0.065);
@@ -1072,7 +1075,7 @@ export class Jeep {
     add(RB(1.62, 0.06, 2.45, 0.03), canvasM, 0, 2.25, -0.63);
     for (const sx of [-1, 1]) add(new THREE.PlaneGeometry(1.7, 0.55), canvasM, sx * 0.8, 1.95, -1.0).rotation.y = Math.PI / 2;
     add(new THREE.PlaneGeometry(1.6, 0.6), canvasM, 0, 1.95, -1.85);
-    const plate = add(new THREE.PlaneGeometry(0.42, 0.11), new THREE.MeshStandardMaterial({ map: plateTexture('UK 07 J 1947'), roughness: 0.5 }), 0, 0.8, 2.24);
+    const plate = add(new THREE.PlaneGeometry(0.42, 0.11), new THREE.MeshStandardMaterial({ map: plateTexture('XJ 07 RM'), roughness: 0.5 }), 0, 0.8, 2.24);
     void plate;
     this.wheels = []; this.front = [];
     for (const [sx, sz] of [[-1, 1.3], [1, 1.3], [-1, -1.15], [1, -1.15]]) {
@@ -1108,7 +1111,7 @@ function policeTex(w, h, text, bg = '#f4f4f0') {
   g.fillStyle = '#c4161c'; g.fillRect(0, h * 0.77, w, h * 0.06);
   g.fillStyle = '#1d3f8f'; g.font = `bold ${Math.round(h * 0.36)}px Arial`; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(text, w / 2, h * 0.3);
-  g.fillStyle = '#ffffff'; g.font = `bold ${Math.round(h * 0.14)}px Arial`; g.fillText('पुलिस · 112', w / 2, h * 0.66);
+  g.fillStyle = '#ffffff'; g.font = `bold ${Math.round(h * 0.14)}px Arial`; g.fillText('POLICE · 112', w / 2, h * 0.66);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
@@ -1221,7 +1224,7 @@ export class MiniBus {
       }
     }
     for (const sz of [-1, 1]) add(RB(W + 0.02, 0.12, 0.03, 0.012), bandM, 0, base + 0.86, sz * (fz + 0.003));
-    const liv = new THREE.MeshStandardMaterial({ map: liveryTexture({ base: '#f2ead6', band: color, stripe: band, hi: 'गाँव मिनी बस', en: 'GAON MINI BUS' }), roughness: 0.35 });
+    const liv = new THREE.MeshStandardMaterial({ map: liveryTexture({ base: '#f2ead6', band: color, stripe: band, en: 'GAON MINI BUS' }), roughness: 0.35 });
     for (const sx of [-1, 1]) { const pl = add(new THREE.PlaneGeometry(L - 2.6, 0.5), liv, sx * (W / 2 + 0.006), base + 0.52, -0.6); pl.rotation.y = sx * Math.PI / 2; pl.castShadow = false; }
     // the glasshouse: slim pillars and big clear side windows
     const winY = base + 1.42;
@@ -1297,7 +1300,7 @@ export class MiniBus {
     const ws = add(new THREE.PlaneGeometry(W - 0.12, 0.92), glass, 0, winY + 0.02, fz - 0.01); ws.rotation.x = -0.1;
     for (const sx of [-1, 1]) add(RB(0.09, 0.95, 0.09, 0.03), paint, sx * (W / 2 - 0.04), winY, fz - 0.04);
     for (const sx of [-1, 1]) { const wp = add(new THREE.BoxGeometry(0.02, 0.62, 0.02), black, sx * 0.45, winY - 0.22, fz + 0.1); wp.rotation.z = sx * 0.7; }
-    const dest = boardTexture('सब गाँव', 'ALL VILLAGES');
+    const dest = boardTexture('ALL VILLAGES');
     add(new THREE.PlaneGeometry(1.7, 0.22), new THREE.MeshStandardMaterial({ map: dest, emissive: '#ffffff', emissiveMap: dest, emissiveIntensity: 0.5 }), 0, winY + 0.56, fz + 0.075);
     add(RB(1.1, 0.32, 0.06, 0.04), chrome, 0, base + 0.42, fz + 0.03);
     for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(1.0, 0.03, 0.02), black, 0, base + 0.32 + i * 0.065, fz + 0.065);
@@ -1316,7 +1319,7 @@ export class MiniBus {
     add(RB(W + 0.06, 0.2, 0.22, 0.08), black, 0, base - 0.02, fz + 0.06);
     add(RB(W + 0.06, 0.2, 0.22, 0.08), black, 0, base - 0.05, -fz - 0.06);
     const rg = add(new THREE.PlaneGeometry(W - 0.4, 0.6), glass, 0, winY + 0.05, -fz - 0.02); rg.rotation.y = Math.PI;
-    const plate = add(new THREE.PlaneGeometry(0.42, 0.11), new THREE.MeshStandardMaterial({ map: plateTexture('UP 65 B 2024'), roughness: 0.5 }), 0, base + 0.15, -fz - 0.18); plate.rotation.y = Math.PI;
+    const plate = add(new THREE.PlaneGeometry(0.42, 0.11), new THREE.MeshStandardMaterial({ map: plateTexture('FBN 2024'), roughness: 0.5 }), 0, base + 0.15, -fz - 0.18); plate.rotation.y = Math.PI;
     // the folding door: front-left, it swings open at stops
     this.door = new THREE.Group();
     this.door.position.set(W / 2 + 0.01, base + 0.02, doorZ1);
@@ -1490,15 +1493,15 @@ export class ERickshaw {
     add(RB(0.6, 0.22, 0.36, 0.03), std('#1e1e1e', { roughness: 0.5 }), 0, F - 0.13, -1.0);
     // rear: tail lamps, number plate, a sticker
     for (const sx of [-1, 1]) add(RB(0.1, 0.12, 0.03, 0.015), tail, sx * 0.44, F + 0.25, -1.455);
-    const plate = add(new THREE.PlaneGeometry(0.4, 0.1), new THREE.MeshStandardMaterial({ map: plateTexture('UP 32 E 0786'), roughness: 0.5 }), 0, F + 0.12, -1.456);
+    const plate = add(new THREE.PlaneGeometry(0.4, 0.1), new THREE.MeshStandardMaterial({ map: plateTexture('QE 32 YT'), roughness: 0.5 }), 0, F + 0.12, -1.456);
     plate.rotation.y = Math.PI;
     {
       const c = document.createElement('canvas'); c.width = 256; c.height = 64;
       const x = c.getContext('2d');
       x.fillStyle = color; x.fillRect(0, 0, 256, 64);
       x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.font = 'bold 30px "Tiro Devanagari Hindi", "Kohinoor Devanagari", sans-serif';
-      x.fillText('शुभ यात्रा', 128, 34);
+      x.font = 'bold 28px Georgia, serif';
+      x.fillText('Safe journey', 128, 34);
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       add(new THREE.PlaneGeometry(0.62, 0.16), new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 }), 0, F + 0.47, -1.456).rotation.y = Math.PI;
     }
@@ -1648,7 +1651,7 @@ export function makeTractor({ color = '#c0281e', trolley = false, load = 'hay', 
   add(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 10), steel, 0.18, 1.39, -0.1);
   add(new THREE.CylinderGeometry(0.06, 0.08, 0.1, 8), steel, 0, 1.11, -0.62);
   add(RB(0.46, 0.07, 0.4, 0.03), std('#2a2522', { roughness: 0.8 }), 0, 1.27, -0.62);
-  { const pc = document.createElement('canvas'); pc.width = 128; pc.height = 32; const pg = pc.getContext('2d'); pg.fillStyle = '#f2f0e8'; pg.fillRect(0, 0, 128, 32); pg.strokeStyle = '#222'; pg.lineWidth = 2; pg.strokeRect(1, 1, 126, 30); pg.fillStyle = '#111'; pg.font = 'bold 18px Arial'; pg.textAlign = 'center'; pg.fillText(`UP ${10 + Math.floor(Math.random() * 80)} T ${1000 + Math.floor(Math.random() * 8999)}`, 64, 23); const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; add(new THREE.PlaneGeometry(0.34, 0.085), std('#ffffff', { map: pt, roughness: 0.5 }), 0, 0.62, 1.685); }
+  { const pc = document.createElement('canvas'); pc.width = 128; pc.height = 32; const pg = pc.getContext('2d'); pg.fillStyle = '#f2f0e8'; pg.fillRect(0, 0, 128, 32); pg.strokeStyle = '#222'; pg.lineWidth = 2; pg.strokeRect(1, 1, 126, 30); pg.fillStyle = '#111'; pg.font = 'bold 18px Arial'; pg.textAlign = 'center'; pg.fillText(randomPlate(), 64, 23); const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace; add(new THREE.PlaneGeometry(0.34, 0.085), std('#ffffff', { map: pt, roughness: 0.5 }), 0, 0.62, 1.685); }
   // a little hinged rain cap on top of the stack, that chatters open with every puff of exhaust
   const flap = add(new THREE.CylinderGeometry(0.068, 0.068, 0.012, 10), steel, 0, 0, 0);
   flap.geometry.translate(0, 0, 0.066); flap.position.set(0.26, 2.18, 0.89); flap.userData.keep = true;
@@ -1696,7 +1699,7 @@ export function makeTractor({ color = '#c0281e', trolley = false, load = 'hay', 
   add(RB(0.5, 0.24, 0.16, 0.03), dark, 0, 1.36, 0.0); // the dashboard
   for (const sx of [-0.12, 0.12]) { add(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14).rotateX(Math.PI / 2 - 0.5), white, sx, 1.4, -0.08); add(new THREE.TorusGeometry(0.05, 0.008, 4, 14), steel, sx, 1.4, -0.085).rotation.x = -0.5; }
   const badgeC = document.createElement('canvas'); badgeC.width = 128; badgeC.height = 32;
-  { const bg = badgeC.getContext('2d'); bg.fillStyle = '#f2efe6'; bg.fillRect(0, 0, 128, 32); bg.fillStyle = color; bg.font = 'bold 22px Arial'; bg.textAlign = 'center'; bg.fillText('DI 575', 64, 24); }
+  { const bg = badgeC.getContext('2d'); bg.fillStyle = '#f2efe6'; bg.fillRect(0, 0, 128, 32); bg.fillStyle = color; bg.font = 'bold 22px Arial'; bg.textAlign = 'center'; bg.fillText('TR 575', 64, 24); }
   const badgeT = new THREE.CanvasTexture(badgeC); badgeT.colorSpace = THREE.SRGBColorSpace;
   for (const sx of [-1, 1]) {
     add(new THREE.BoxGeometry(0.01, 0.05, 1.4), white, sx * 0.365, 1.18, 0.66);

@@ -218,9 +218,9 @@ function wagonTex(kind) {
   for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${120 + Math.random() * 40},${50 + Math.random() * 20},20,${0.1 + Math.random() * 0.15})`; g.fillRect(Math.random() * 512, Math.random() * 60, 2 + Math.random() * 3, 30 + Math.random() * 60); }
   g.fillStyle = '#efe9da'; g.font = 'bold 18px Arial'; g.textAlign = 'left';
   const code = { coal: 'BOXN', stone: 'BOXN', covered: 'BCN', tank: 'BTPN' }[kind] ?? 'BOXN';
-  g.fillText(`NR  ${code}  ${20000 + Math.floor(Math.random() * 79999)}`, 40, 40);
+  g.fillText(`MVR  ${code}  ${20000 + Math.floor(Math.random() * 79999)}`, 40, 40);
   g.font = '13px Arial'; g.fillText('LD 56.3 T   TW 22.5 T   CC 81.0 T', 40, 62);
-  if (kind === 'covered') { g.font = 'bold 16px Arial'; g.fillText('भारतीय रेल', 360, 40); }
+  if (kind === 'covered') { g.font = 'bold 16px Arial'; g.fillText('MARIGOLD VALE RLY', 330, 40); }
   const t = toTexture(c);
   WAGON_TEX.set(kind, t);
   return t;
@@ -341,7 +341,7 @@ function buildTender(mats) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 128; const q = c.getContext('2d');
     q.fillStyle = '#141516'; q.fillRect(0, 0, 512, 128);
     q.strokeStyle = '#c8a04a'; q.lineWidth = 4; q.strokeRect(14, 14, 484, 100);
-    q.fillStyle = '#e8c870'; q.font = 'bold 44px Georgia'; q.textAlign = 'center'; q.fillText('भारतीय रेल', 256, 64); q.font = 'bold 22px Georgia'; q.fillText('INDIAN RAILWAYS', 256, 98);
+    q.fillStyle = '#e8c870'; q.font = 'bold 46px Georgia'; q.textAlign = 'center'; q.fillText('MARIGOLD VALE', 256, 66, 460); q.font = 'bold 24px Georgia'; q.fillText('R A I L W A Y', 256, 100);
     mats.tenderSide = new THREE.MeshStandardMaterial({ map: toTexture(c), roughness: 0.5, metalness: 0.3 });
   }
   for (const sx of [-1, 1]) { const b = add(new THREE.PlaneGeometry(5.4, 1.35), mats.tenderSide, sx * 1.431, 2.55, -0.1); b.rotation.y = sx * Math.PI / 2; }
@@ -553,34 +553,34 @@ export function buildRailway(scene) {
   // a gated level crossing, with its gateman, wherever a road crosses a line
   for (const X of ROAD_X) roadCrossing(group, X);
   scene.add(group);
-  const A = new Train(scene, TRACK, { name: 'Sonpur–Noorpur Passenger', first: 10, coaches: 5 });
-  const B = new Train(scene, TRACKS[1], { livery: { base: '#1d4a3c', line: '#ead9a6', dark: '#123228', door: '#183f33' }, end: '#1d4a3c', coaches: 5, first: 150, boiler: '#1c2a22', name: 'Mail' });
-  const C = new Train(scene, TRACK3, { livery: { base: '#24407a', line: '#f0d070', dark: '#16284e', door: '#1d3566' }, end: '#24407a', coaches: 3, first: 22, boiler: '#1a1c24', name: 'Mariapur–Noorpur Local' });
+  const A = new Train(scene, TRACK, { name: 'Golden Hollow–Lantern Junction Passenger', first: 10, coaches: 5 });
+  const B = new Train(scene, TRACKS[1], { livery: { base: '#1d4a3c', line: '#ead9a6', dark: '#123228', door: '#183f33' }, end: '#1d4a3c', coaches: 5, first: 150, boiler: '#1c2a22', name: 'Valley Mail' });
+  const C = new Train(scene, TRACK3, { livery: { base: '#24407a', line: '#f0d070', dark: '#16284e', door: '#1d3566' }, end: '#24407a', coaches: 3, first: 22, boiler: '#1a1c24', name: 'Chapel Green–Lantern Junction Local' });
   // the ring train goes round and round the whole country, stopping at the junctions and the new villages
-  const D = new Train(scene, RING, { livery: { base: '#c46a1a', line: '#f6e2b0', dark: '#8a4410', door: '#9a4e14' }, end: '#c46a1a', coaches: 4, first: 30, boiler: '#202024', name: 'Gol Gaadi — the Ring Train' });
+  const D = new Train(scene, RING, { livery: { base: '#c46a1a', line: '#f6e2b0', dark: '#8a4410', door: '#9a4e14' }, end: '#c46a1a', coaches: 4, first: 30, boiler: '#202024', name: 'Sunset Ring — the orange ring train' });
   // and two more ring trains, spaced a third of the way round each, so a train is never far off
   const third = RING.path.L / 3, s0 = RING.halts[0].s;
-  const E = new Train(scene, RING, { livery: { base: '#2a6a9a', line: '#f2efe2', dark: '#1a4466', door: '#1f5580' }, end: '#2a6a9a', coaches: 4, startS: s0 + third, boiler: '#1c2026', name: 'Neeli Gol Gaadi — the blue ring train' });
-  const F = new Train(scene, RING, { livery: { base: '#3c7a3c', line: '#f2e6b0', dark: '#265426', door: '#2e662e' }, end: '#3c7a3c', coaches: 4, startS: s0 + third * 2, boiler: '#1c221c', name: 'Hari Gol Gaadi — the green ring train' });
+  const E = new Train(scene, RING, { livery: { base: '#2a6a9a', line: '#f2efe2', dark: '#1a4466', door: '#1f5580' }, end: '#2a6a9a', coaches: 4, startS: s0 + third, boiler: '#1c2026', name: 'Bluebell Ring — the blue ring train' });
+  const F = new Train(scene, RING, { livery: { base: '#3c7a3c', line: '#f2e6b0', dark: '#265426', door: '#2e662e' }, end: '#3c7a3c', coaches: 4, startS: s0 + third * 2, boiler: '#1c221c', name: 'Greenfinch Ring — the green ring train' });
   // and two on the outer line's loop: out past the three new villages, back into the ring and round to it again
   const LL = OUTER_LOOP.path.L;
-  const G = new Train(scene, TRACK5, { service: OUTER_LOOP, livery: { base: '#6a2e62', line: '#f2e2c0', dark: '#46193f', door: '#552350' }, end: '#6a2e62', coaches: 4, startS: 40, boiler: '#221a20', name: 'Kinara Express — the outer line' });
-  const H = new Train(scene, TRACK5, { service: OUTER_LOOP, livery: { base: '#9a7414', line: '#2a2010', dark: '#6a4f0c', door: '#7a5c10' }, end: '#9a7414', coaches: 4, startS: LL / 2, boiler: '#201c14', name: 'Sarson Gaadi — the mustard train' });
+  const G = new Train(scene, TRACK5, { service: OUTER_LOOP, livery: { base: '#6a2e62', line: '#f2e2c0', dark: '#46193f', door: '#552350' }, end: '#6a2e62', coaches: 4, startS: 40, boiler: '#221a20', name: 'Edgeway Express — the outer line' });
+  const H = new Train(scene, TRACK5, { service: OUTER_LOOP, livery: { base: '#9a7414', line: '#2a2010', dark: '#6a4f0c', door: '#7a5c10' }, end: '#9a7414', coaches: 4, startS: LL / 2, boiler: '#201c14', name: 'Mustard Flyer — the mustard train' });
   // the Naharpur shuttle: to and fro on the branch, between the bay at Nahar Road and the canal country
-  const I = new Train(scene, TRACK6, { livery: { base: '#1f6a6a', line: '#f4e6b8', dark: '#134646', door: '#185656' }, end: '#1f6a6a', coaches: 3, first: 18, boiler: '#1a2222', name: 'Nahar Shuttle — the canal branch' });
+  const I = new Train(scene, TRACK6, { livery: { base: '#1f6a6a', line: '#f4e6b8', dark: '#134646', door: '#185656' }, end: '#1f6a6a', coaches: 3, first: 18, boiler: '#1a2222', name: 'Canal Shuttle — the canal branch' });
   // the far north line's train, to and fro between Dhaniyapur and Kheri Kalan
-  const J = new Train(scene, TRACK7, { livery: { base: '#5a3a7a', line: '#f2e2c0', dark: '#3c2652', door: '#4a2f66' }, end: '#5a3a7a', coaches: 4, first: 30, boiler: '#1e1a24', name: 'Uttar Rani — Dhaniyapur–Kheri Kalan' });
+  const J = new Train(scene, TRACK7, { livery: { base: '#5a3a7a', line: '#f2e2c0', dark: '#3c2652', door: '#4a2f66' }, end: '#5a3a7a', coaches: 4, first: 30, boiler: '#1e1a24', name: 'Northern Queen — Greenleaf–Sunnymead' });
   // the Seemant line's train, to and fro between the bay at Rannvas and Devgarh through the big villages
-  const S8 = new Train(scene, TRACK8, { livery: { base: '#a8501a', line: '#f6e6c0', dark: '#743610', door: '#8a4214' }, end: '#a8501a', coaches: 5, first: 20, boiler: '#201a16', name: 'Seemant Express — Rannvas–Devgarh–Naharpur–Kheri Kalan' });
+  const S8 = new Train(scene, TRACK8, { livery: { base: '#a8501a', line: '#f6e6c0', dark: '#743610', door: '#8a4214' }, end: '#a8501a', coaches: 5, first: 20, boiler: '#201a16', name: 'Frontier Express — Whitesands–Redrock–Causeway–Sunnymead Road' });
   // a long passenger train round the ring: six coaches
   const RL = RING.path.L;
-  const K = new Train(scene, RING, { livery: { base: '#8a1c22', line: '#f4dca0', dark: '#5e1216', door: '#6e161b' }, end: '#8a1c22', coaches: 6, startS: s0 + RL / 6, boiler: '#18191b', name: 'Gaon Express — six coaches round the ring' });
+  const K = new Train(scene, RING, { livery: { base: '#8a1c22', line: '#f4dca0', dark: '#5e1216', door: '#6e161b' }, end: '#8a1c22', coaches: 6, startS: s0 + RL / 6, boiler: '#18191b', name: 'Vale Express — six coaches round the ring' });
   // goods trains: two round the ring, one on the outer loop — open wagons of coal and stone, covered vans of
   // grain, a tank wagon — dropping loads at some stations and picking them up at others
   const goodsLook = { livery: { base: '#4e2a1c', line: '#d8c8a0', dark: '#2e180f', door: '#3c2015' }, end: '#3a2016', boiler: '#141416' };
-  const G1 = new Train(scene, RING, { ...goodsLook, wagons: ['coal', 'covered', 'stone', 'tank', 'covered'], startS: s0 + RL / 2, name: 'Maal Gaadi — goods train (coal and grain)' });
-  const G2 = new Train(scene, RING, { ...goodsLook, wagons: ['covered', 'stone', 'covered', 'coal'], startS: s0 + (RL * 5) / 6, name: 'Maal Gaadi — goods train (stone and grain)' });
-  const G3 = new Train(scene, TRACK5, { ...goodsLook, service: OUTER_LOOP, wagons: ['covered', 'coal', 'tank', 'covered', 'stone'], startS: LL / 4, name: 'Maal Gaadi — goods train on the outer line' });
+  const G1 = new Train(scene, RING, { ...goodsLook, wagons: ['coal', 'covered', 'stone', 'tank', 'covered'], startS: s0 + RL / 2, name: 'Goods train — coal and grain' });
+  const G2 = new Train(scene, RING, { ...goodsLook, wagons: ['covered', 'stone', 'covered', 'coal'], startS: s0 + (RL * 5) / 6, name: 'Goods train — stone and grain' });
+  const G3 = new Train(scene, TRACK5, { ...goodsLook, service: OUTER_LOOP, wagons: ['covered', 'coal', 'tank', 'covered', 'stone'], startS: LL / 4, name: 'Goods train — the outer line' });
   for (const [i, g] of [G1, G2, G3].entries()) { g.color = '#6b4a2a'; g.goodsParity = i % 2; }
   const R = new Railway([A, B, C, D, E, F, G, H, I, J, K, G1, G2, G3, S8]);
   R.signals = buildSignals(scene);
@@ -674,7 +674,7 @@ function roadCrossing(group, X) {
   const sign = document.createElement('canvas'); sign.width = 512; sign.height = 128;
   const sx = sign.getContext('2d');
   sx.fillStyle = '#f2c418'; sx.fillRect(0, 0, 512, 128); sx.strokeStyle = '#141414'; sx.lineWidth = 8; sx.strokeRect(4, 4, 504, 120);
-  sx.fillStyle = '#141414'; sx.textAlign = 'center'; sx.font = 'bold 50px "Noto Sans Devanagari", Arial'; sx.fillText('रेलवे फाटक', 256, 56); sx.font = 'bold 34px Arial'; sx.fillText('LEVEL CROSSING · GATE No. ' + no, 256, 104);
+  sx.fillStyle = '#141414'; sx.textAlign = 'center'; sx.font = 'bold 50px Arial'; sx.fillText('LEVEL CROSSING', 256, 56); sx.font = 'bold 34px Arial'; sx.fillText('GATE No. ' + no, 256, 104);
   addH(new THREE.PlaneGeometry(2.6, 0.65), new THREE.MeshStandardMaterial({ map: toTexture(sign) }), 0, 2.3, 1.34);
   addH(new THREE.BoxGeometry(1.4, 0.08, 0.4), std('#6a4a2c'), 0.3, 0.45, 1.9);
   for (const dx of [-0.35, 0.95]) addH(new THREE.BoxGeometry(0.06, 0.45, 0.35), std('#4a3420'), dx, 0.22, 1.9);
@@ -1093,10 +1093,10 @@ class Train {
       coal: std('#151413', { roughness: 0.9, vertexColors: true }),
     };
     if (!o.wagons) {
-      // the destination board on every coach: the train's name in Hindi and English, white on its own colour
+      // the destination board on every coach: the train's name, white on its own colour
       const c = document.createElement('canvas'); c.width = 512; c.height = 64; const q = c.getContext('2d');
       q.fillStyle = '#f2efe6'; q.fillRect(0, 0, 512, 64); q.fillStyle = o.livery?.base ?? '#8a2a1e'; q.fillRect(4, 4, 504, 56);
-      q.fillStyle = '#f8f2e0'; q.textAlign = 'center'; q.font = 'bold 30px Georgia'; q.fillText(String(this.name).toUpperCase(), 256, 43);
+      q.fillStyle = '#f8f2e0'; q.textAlign = 'center'; q.font = 'bold 30px Georgia'; q.fillText(String(this.name).split(' — ')[0].toUpperCase(), 256, 43, 492);
       this.mats.board = new THREE.MeshStandardMaterial({ map: toTexture(c), roughness: 0.6 });
     }
     this.cars = [];

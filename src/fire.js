@@ -102,7 +102,7 @@ export function buildFire(scene, village, hooks = {}) {
       for (let k = 0; k < 7; k++) { const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.1, 7), wood); const b = (k / 7) * 6.28; lg.position.set(Math.cos(b) * 0.22, 0.42, Math.sin(b) * 0.22); lg.rotation.set(Math.sin(b) * 0.45, 0, -Math.cos(b) * 0.45); lg.castShadow = true; logs.add(lg); }
       g.add(logs);
       scene.add(g);
-      alaav = { kind: 'alaav', name: 'the alaav', x, z, y, r: 0.55, h: 1.0, obj: g, logs, burnTime: 240, power: 1.15, catchAt: 999, reach: 0, state: 0, heat: 0, decal: -1, sitters: null };
+      alaav = { kind: 'alaav', name: 'the bonfire', x, z, y, r: 0.55, h: 1.0, obj: g, logs, burnTime: 240, power: 1.15, catchAt: 999, reach: 0, state: 0, heat: 0, decal: -1, sitters: null };
       // the fire pit stays all year (only the logs are winter's), and nobody walks through it
       colliders.push({ kind: 'c', x, z, r: 1.05 });
       fuels.push(alaav);
@@ -240,8 +240,8 @@ export function buildFire(scene, village, hooks = {}) {
   function target(px, pz, ctx) {
     let best = null, bd = 1e9;
     const consider = (d, o) => { if (d < bd) { bd = d; best = o; } };
-    if (chulha && !tea.lit) consider(Math.hypot(chulha.x - px, chulha.z - pz) - 0.6, { kind: 'chulha', ask: 'light the chulha', name: 'the chulha' });
-    for (const L of lamps) { if (L.lit) continue; const d = Math.abs(L.x - px) + Math.abs(L.z - pz); if (d < 3) consider(Math.hypot(L.x - px, L.z - pz) - 0.3, { kind: 'lamp', L, ask: L.where === 'house' ? 'light the lamp by the door' : 'light the diya', name: 'the diya' }); }
+    if (chulha && !tea.lit) consider(Math.hypot(chulha.x - px, chulha.z - pz) - 0.6, { kind: 'chulha', ask: 'light the stove', name: 'the stove' });
+    for (const L of lamps) { if (L.lit) continue; const d = Math.abs(L.x - px) + Math.abs(L.z - pz); if (d < 3) consider(Math.hypot(L.x - px, L.z - pz) - 0.3, { kind: 'lamp', L, ask: L.where === 'house' ? 'light the lamp by the door' : 'light the little lamp', name: 'the little lamp' }); }
     for (const f of fuels) {
       if (f.state !== 0) continue;
       if (f.kind === 'alaav' && !(ctx.season === 'winter' || f.state)) continue;
@@ -269,12 +269,12 @@ export function buildFire(scene, village, hooks = {}) {
       if (!t) return { lit: false, text: 'You strike a match — the little flame flickers and goes out' };
       if (wet(lastCtx) && (t.kind === 'fuel' || t.kind === 'cell') && t.f?.kind !== 'alaav') return { lit: false, text: `${t.name[0].toUpperCase() + t.name.slice(1)} is too wet to catch in this rain` };
       if ((t.f?.wetT > 0) || (t.c?.wetT > 0)) return { lit: false, text: `${t.name[0].toUpperCase() + t.name.slice(1)} is soaked — it won't catch till it dries` };
-      if (t.kind === 'chulha') { tea.lit = true; return { lit: true, text: 'The chulha catches — now you can make the chai (E) ☕' }; }
-      if (t.kind === 'lamp') { t.L.lit = 1; t.L.t = 0; t.L.byBoy = true; return { lit: true, text: t.L.where === 'house' ? 'The lamp by the door is lit 🪔' : 'The diya is lit 🪔' }; }
+      if (t.kind === 'chulha') { tea.lit = true; return { lit: true, text: 'The stove catches — now you can make the tea (E) ☕' }; }
+      if (t.kind === 'lamp') { t.L.lit = 1; t.L.t = 0; t.L.byBoy = true; return { lit: true, text: t.L.where === 'house' ? 'The lamp by the door is lit 🪔' : 'The little lamp is lit 🪔' }; }
       if (t.kind === 'cell') { igniteCell(t.c); return { lit: true, text: 'The stubble catches — it runs off across the field with the wind 🔥' }; }
       if (t.kind === 'fuel') {
         ignite(t.f);
-        return { lit: true, text: t.f.kind === 'alaav' ? 'The alaav crackles into life — folk will come to sit round it 🔥' : t.f.kind === 'haystack' ? 'The haystack goes up with a roar! 🔥' : 'The leaves catch and flare up 🔥' };
+        return { lit: true, text: t.f.kind === 'alaav' ? 'The bonfire crackles into life — folk will come to sit round it 🔥' : t.f.kind === 'haystack' ? 'The haystack goes up with a roar! 🔥' : 'The leaves catch and flare up 🔥' };
       }
       return { lit: false, text: '' };
     },
@@ -445,7 +445,7 @@ export function buildFire(scene, village, hooks = {}) {
         }
       }
       for (const L of lamps) if (L.lit && Math.abs(L.x - x) < 0.6 && Math.abs(L.z - z) < 0.6) { L.lit = 0; L.byBoy = false; L.t = 0; }
-      if (tea?.lit && chulha && Math.hypot(chulha.x - x, chulha.z - z) < 0.8) { tea.lit = false; steam(chulha.x, chulha.y, chulha.z, 6, 0.3); out = out ?? 'the chulha'; }
+      if (tea?.lit && chulha && Math.hypot(chulha.x - x, chulha.z - z) < 0.8) { tea.lit = false; steam(chulha.x, chulha.y, chulha.z, 6, 0.3); out = out ?? 'the stove'; }
       return out;
     },
   };

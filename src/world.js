@@ -104,7 +104,7 @@ function duneHeight(x, z) {
 }
 // Sonagarh: the ruins of a great old fort on a high, flat-topped hill at the desert's western edge. The hill's top
 // is levelled (rTop) and the walls ring it at rWall; a road winds up round the hill to the gate (FORT_ROAD).
-export const FORT = { x: 760, z: 3180, rTop: 96, rWall: 80, name: 'Sonagarh', hi: 'सोनगढ़' };
+export const FORT = { x: 760, z: 3180, rTop: 96, rWall: 80, name: 'Sonagarh' };
 // (inside: a stepped tank, a kund, sunk into the hilltop — the ground is dug out under its steps)
 FORT.kund = { x: FORT.x + 5.3, z: FORT.z - 43.7, half: 10, rim: 13.8, depth: 6 };
 // and in a hollow among the dunes, an oasis: a pool of sweet water ringed with date palms
@@ -129,7 +129,7 @@ export const WILD = {
   deer: [warp(-200, -470), warp(360, 420)],
 };
 // the railway station in its own valley beyond the western tunnel, and the Noorpur–Mariapur line's halts
-export const STATION = { x: -902, z: 0, name: 'Sonpur', hi: 'सोनपुर' };
+export const STATION = { x: -902, z: 0, name: 'Golden Hollow' };
 // the haat: a little market on open ground between Sonpur and Mariapur stations — two rows of stalls along a lane,
 // the lane running on as a road to each station
 export const HAAT = { x: -527, z: 325, r: 48 };
@@ -292,11 +292,11 @@ const along = (f, x0, x1) => { const o = []; for (let x = x0; x <= x1 + 1e-6; x 
 export const OUTER_R = (th) => 2110 + 25 * Math.sin(5 * th + 0.4);
 // the villages out by the ring line (just inside it), and three more out on the outer line
 const NEWV = [
-  { th: 0.785, name: 'Khetpura', hi: 'खेतपुरा', style: 'punjab', desc: 'a Punjabi farming village', icon: '🌾' },
-  { th: 3.93, name: 'Rannvas', hi: 'रणवास', style: 'kutch', desc: 'a Kutchi village of round huts', icon: '🛖' },
-  { th: 2.02, name: 'Dhaniyapur', hi: 'धनियापुर', style: 'bihar', outer: true, desc: 'a Bihari village of mud houses and tiled roofs', icon: '🏡' },
-  { th: 2.40, name: 'Nadipar', hi: 'नदीपार', style: 'bengal', outer: true, desc: 'a Bengali village of thatched huts, by the little river', icon: '🛶' },
-  { th: 2.78, name: 'Pathargaon', hi: 'पत्थरगाँव', style: 'pahadi', outer: true, desc: 'a hill village of stone and slate', icon: '🪨' },
+  { th: 0.785, name: 'Khetpura', stn: 'Wheatfield', style: 'punjab', desc: 'a farming village of brick houses and haystacks', icon: '🌾' },
+  { th: 3.93, name: 'Rannvas', stn: 'Whitesands', style: 'kutch', desc: 'a herders’ village of round mud huts', icon: '🛖' },
+  { th: 2.02, name: 'Dhaniyapur', stn: 'Greenleaf', style: 'bihar', outer: true, desc: 'a village of mud houses and tiled roofs', icon: '🏡' },
+  { th: 2.40, name: 'Nadipar', stn: 'Riverbend', style: 'bengal', outer: true, desc: 'a village of thatched huts, by the little river', icon: '🛶' },
+  { th: 2.78, name: 'Pathargaon', stn: 'Stonecroft', style: 'pahadi', outer: true, desc: 'a hill village of stone and slate', icon: '🪨' },
 ];
 for (const v of NEWV) { const r = v.outer ? OUTER_R(v.th) - 105 : ringR(v.th) - 112; v.x = Math.cos(v.th) * r; v.z = Math.sin(v.th) * r; }
 export const NEW_VILLAGES = NEWV;
@@ -417,15 +417,15 @@ export const CANAL_VILLAGES = CV;
 export const canalPlain = (x, z) => 1 - smoothstep(240, 430, canalArcD(x, z));
 // they join the other new villages (houses, folk, animals, the map, the region names)
 NEWV.push(
-  { th: CV.nahar.th, x: CV.nahar.x, z: CV.nahar.z, name: 'Naharpur', hi: 'नहरपुर', style: 'punjab', canal: true, desc: 'a canal village of brick houses among the wheat and mustard', icon: '🌊' },
-  { th: CV.kheri.th, x: CV.kheri.x, z: CV.kheri.z, name: 'Kheri Kalan', hi: 'खेड़ी कलां', style: 'bihar', canal: true, desc: 'a farming village across the canal, sugarcane and sunflowers all round', icon: '🌻' },
+  { th: CV.nahar.th, x: CV.nahar.x, z: CV.nahar.z, name: 'Naharpur', stn: 'Lockgate', style: 'punjab', canal: true, desc: 'a canal village of brick houses among the wheat and mustard', icon: '🌊' },
+  { th: CV.kheri.th, x: CV.kheri.x, z: CV.kheri.z, name: 'Kheri Kalan', stn: 'Sunnymead', style: 'bihar', canal: true, desc: 'a farming village across the canal, sugarcane and sunflowers all round', icon: '🌻' },
 );
 // and the three big villages out on the Seemant line (just inside its arc, their main lanes along it)
-for (const [th, name, hi, style, desc, icon] of [
-  [4.2, 'Sitapur', 'सीतापुर', 'bihar', 'a big market village of mud-and-brick houses and tiled roofs, its temple on the square', '🛕'],
-  [4.585, 'Rampur Kalan', 'रामपुर कलां', 'punjab', 'a big Punjabi village of brick houses, haystacks and tractors', '🚜'],
-  [4.962, 'Devgarh', 'देवगढ़', 'raj', 'a big Rajasthani village of sandstone havelis, at the end of the Seemant line', '🏰'],
-]) { const r = SEEM_R(th) - 125; NEWV.push({ th, x: Math.cos(th) * r, z: Math.sin(th) * r, name, hi, style, desc, icon, big: true, seem: true }); }
+for (const [th, name, stn, style, desc, icon] of [
+  [4.2, 'Sitapur', 'Copperbell', 'bihar', 'a big market village of mud-and-brick houses and tiled roofs, its temple on the square', '🛕'],
+  [4.585, 'Rampur Kalan', 'Harrowfield', 'punjab', 'a big village of brick houses, haystacks and tractors', '🚜'],
+  [4.962, 'Devgarh', 'Redrock', 'raj', 'a big village of carved sandstone mansions, out on the Frontier line', '🏰'],
+]) { const r = SEEM_R(th) - 125; NEWV.push({ th, x: Math.cos(th) * r, z: Math.sin(th) * r, name, stn, style, desc, icon, big: true, seem: true }); }
 // The Naharpur branch: a short line of its own from a bay platform beside the ring at Purab Junction
 // ("Nahar Road"), curving out east through a cutting to a terminus by Naharpur. A shuttle runs to and fro.
 const BRANCH_PTS = (() => {
@@ -907,21 +907,21 @@ STATION.z = trackZ(STATION.x);
 const sX = (T, x) => T.path.sOf(x, T.z(x));
 const sTh = (th) => P_RING.sOf(ringPt(th).x, ringPt(th).z);
 TRACK.halts = [
-  { s: sX(TRACK, xMW + 75), name: 'Paschim Junction', hi: 'पश्चिम जंक्शन', side: 1, L: 110 },
-  { s: sX(TRACK, STATION.x), name: STATION.name, hi: STATION.hi, side: 1, big: true, L: 170 },
-  { s: sX(TRACK, XJ), name: 'Noorpur Junction', hi: 'नूरपुर जंक्शन', side: 1, W: 8.5, L: 150, island: true },
+  { s: sX(TRACK, xMW + 75), name: 'Westgate Junction', side: 1, L: 110 },
+  { s: sX(TRACK, STATION.x), name: STATION.name, side: 1, big: true, L: 170 },
+  { s: sX(TRACK, XJ), name: 'Lantern Junction', side: 1, W: 8.5, L: 150, island: true },
 ];
 TRACK3.halts = [
-  { s: sX(TRACK3, x3W + 70), name: 'Mariapur Road', hi: 'मरियापुर रोड', side: 1, L: 100 },
-  { s: sX(TRACK3, MP.x), name: 'Mariapur', hi: 'मरियापुर', side: 1, L: 110 },
-  { s: sX(TRACK3, XJ), name: 'Noorpur Junction', hi: 'नूरपुर जंक्शन', side: -1, W: 8.5, L: 150 },
+  { s: sX(TRACK3, x3W + 70), name: 'Chapel Road', side: 1, L: 100 },
+  { s: sX(TRACK3, MP.x), name: 'Chapel Green', side: 1, L: 110 },
+  { s: sX(TRACK3, XJ), name: 'Lantern Junction', side: -1, W: 8.5, L: 150 },
 ];
 // the Mail line's two loops are proper little stations now, with a platform on the side away from any other line
-TRACK2.halts = [[x2W + 45, 'Paschim Loop', 'पश्चिम लूप'], [x2E - 45, 'Purab Loop', 'पूरब लूप']].map(([x, name, hi]) => {
+TRACK2.halts = [[x2W + 45, 'Kestrel Loop'], [x2E - 45, 'Heron Loop']].map(([x, name]) => {
   const s0 = sX(TRACK2, x), q = TRACK2.path.at(s0);
   let side = 1;
   for (const U of [TRACK, TRACK3, RING]) { const n = U.path.near(q.x, q.z); if (n && n.d < 40) { const p = U.path.at(n.s); side = (p.x - q.x) * -q.tz + (p.z - q.z) * q.tx > 0 ? -1 : 1; } }
-  return { s: s0, name, hi, side, L: 90 };
+  return { s: s0, name, side, L: 90 };
 });
 // Routes a driven train can run on beyond its own line's ends, wherever the rails join another line: the Mail
 // line onto the ring at both ends; the Nahar branch onto the ring; the Seemant line onto the ring at Rannvas and,
@@ -942,40 +942,40 @@ TRACK2.halts = [[x2W + 45, 'Paschim Loop', 'पश्चिम लूप'], [x2E
   TRACK6.driveLines = [TRACK6, RING]; TRACK2.driveLines = [TRACK2, RING];
 }
 RING.halts = [
-  { s: sTh(J_ME.th + 0.08), name: 'Purab Junction', hi: 'पूरब जंक्शन', side: -1, L: 100 },
-  { s: sTh(NEWV[0].th), name: NEWV[0].name, hi: NEWV[0].hi, side: 1, L: 110, village: NEWV[0] },
-  { s: sTh(J_3W.th + 0.08), name: 'Mariapur Road', hi: 'मरियापुर रोड', side: -1, L: 100 },
-  { s: sTh(J_MW.th + 0.08), name: 'Paschim Junction', hi: 'पश्चिम जंक्शन', side: -1, L: 100 },
-  { s: sTh(NEWV[1].th), name: NEWV[1].name, hi: NEWV[1].hi, side: 1, L: 110, village: NEWV[1] },
+  { s: sTh(J_ME.th + 0.08), name: 'Sunrise Junction', side: -1, L: 100 },
+  { s: sTh(NEWV[0].th), name: NEWV[0].stn, side: 1, L: 110, village: NEWV[0] },
+  { s: sTh(J_3W.th + 0.08), name: 'Chapel Road', side: -1, L: 100 },
+  { s: sTh(J_MW.th + 0.08), name: 'Westgate Junction', side: -1, L: 100 },
+  { s: sTh(NEWV[1].th), name: NEWV[1].stn, side: 1, L: 110, village: NEWV[1] },
 ].sort((a, b) => a.s - b.s);
 // the branch: the bay at Nahar Road (platform on the outside, away from the ring), and Naharpur at the end
 {
   const P = TRACK6.path, NH = NEWV.find((v) => v.name === 'Naharpur');
   TRACK6.halts = [
-    { s: P.sOf(Math.cos(-0.054) * (ringR(-0.054) + 13), Math.sin(-0.054) * (ringR(-0.054) + 13)), name: 'Nahar Road', hi: 'नहर रोड', side: -1, L: 100 },
-    { s: P.L - 68, name: 'Naharpur', hi: 'नहरपुर', side: 1, L: 110, village: NH },
+    { s: P.sOf(Math.cos(-0.054) * (ringR(-0.054) + 13), Math.sin(-0.054) * (ringR(-0.054) + 13)), name: 'Lockgate Road', side: -1, L: 100 },
+    { s: P.L - 68, name: NH.stn, side: 1, L: 110, village: NH },
   ];
 }
 // the far north line: its bay at Dhaniyapur (platform on the outside, across the outer line from the village's
 // own station), and the terminus at Kheri Kalan (platform on the village side)
 TRACK7.halts = [
-  { s: TRACK7.path.sOf(Math.cos(2.044) * (OUTER_R(2.044) + 13), Math.sin(2.044) * (OUTER_R(2.044) + 13)), name: 'Dhaniyapur', hi: 'धनियापुर', side: 1, L: 110 },
-  { s: TRACK7.path.L - 66, name: 'Kheri Kalan', hi: 'खेड़ी कलां', side: -1, L: 110, village: NEWV.find((v) => v.name === 'Kheri Kalan') },
+  { s: TRACK7.path.sOf(Math.cos(2.044) * (OUTER_R(2.044) + 13), Math.sin(2.044) * (OUTER_R(2.044) + 13)), name: 'Greenleaf', side: 1, L: 110 },
+  { s: TRACK7.path.L - 66, name: 'Sunnymead', side: -1, L: 110, village: NEWV.find((v) => v.name === 'Kheri Kalan') },
 ];
 // the Seemant line: its bay at Rannvas, then a station at each of the three big villages (platforms on the inside,
 // toward the village), the last the terminus at Devgarh
 {
   const P = TRACK8.path, SV = NEWV.filter((v) => v.seem);
   TRACK8.halts = [
-    { s: P.sOf(Math.cos(3.954) * (ringR(3.954) + 13), Math.sin(3.954) * (ringR(3.954) + 13)), name: 'Rannvas', hi: 'रणवास', side: -1, L: 110 },
-    ...SV.map((v) => { const r = SEEM_R(v.th); return { s: P.sOf(Math.cos(v.th) * r, Math.sin(v.th) * r), name: v.name, hi: v.hi, side: 1, L: 120, village: v }; }),
+    { s: P.sOf(Math.cos(3.954) * (ringR(3.954) + 13), Math.sin(3.954) * (ringR(3.954) + 13)), name: 'Whitesands', side: -1, L: 110 },
+    ...SV.map((v) => { const r = SEEM_R(v.th); return { s: P.sOf(Math.cos(v.th) * r, Math.sin(v.th) * r), name: v.stn, side: 1, L: 120, village: v }; }),
     // the canal country: across the canal from Naharpur (a lane over the causeway), and the terminus near Kheri Kalan
-    { s: P.sOf(Math.cos(0.12) * 2668, Math.sin(0.12) * 2668), name: 'Naharpur Paar', hi: 'नहरपुर पार', side: 1, L: 110, canalStop: 0.12 },
-    { s: P.sOf(Math.cos(0.442) * 2668, Math.sin(0.442) * 2668), name: 'Kheri Kalan Road', hi: 'खेड़ी कलां रोड', side: 1, L: 110, canalStop: 0.5 },
+    { s: P.sOf(Math.cos(0.12) * 2668, Math.sin(0.12) * 2668), name: 'Causeway', side: 1, L: 110, canalStop: 0.12 },
+    { s: P.sOf(Math.cos(0.442) * 2668, Math.sin(0.442) * 2668), name: 'Sunnymead Road', side: 1, L: 110, canalStop: 0.5 },
   ];
 }
 // the outer line's stations, one at each of its villages (platforms on the inside, toward the village)
-TRACK5.halts = NEWV.filter((v) => v.outer).map((v) => { const p = outerPt(v.th); return { s: P_OUTER.sOf(p.x, p.z), name: v.name, hi: v.hi, side: 1, L: 110, village: v }; });
+TRACK5.halts = NEWV.filter((v) => v.outer).map((v) => { const p = outerPt(v.th); return { s: P_OUTER.sOf(p.x, p.z), name: v.stn, side: 1, L: 110, village: v }; });
 // The outer trains run a loop: out along the outer line, back into the ring, and round it (the same way as
 // the ring trains) to the junction again — stopping at the outer villages and at the ring's stations on the way
 export const OUTER_LOOP = (() => {
@@ -983,7 +983,7 @@ export const OUTER_LOOP = (() => {
   const path = makePath(pts, true, true);
   const L5 = P_OUTER.L, q0 = ringPt(OUT_J2), ringS0 = P_RING.sOf(q0.x, q0.z), span = OUT_J1 + Math.PI * 2 - OUT_J2;
   const shared = RING.halts.filter((h) => { const q = P_RING.at(h.s), tt = (((Math.atan2(q.z, q.x) - OUT_J2) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2); return tt < span; })
-    .map((h) => { const q = P_RING.at(h.s); return { name: h.name, hi: h.hi, side: h.side, L: h.L, s: path.sOf(q.x, q.z), shared: true }; });
+    .map((h) => { const q = P_RING.at(h.s); return { name: h.name, side: h.side, L: h.L, s: path.sOf(q.x, q.z), shared: true }; });
   return {
     path, track: TRACK5,
     halts: [...TRACK5.halts, ...shared].sort((a, b) => a.s - b.s),
@@ -2180,7 +2180,7 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
     road(kRoad, 2.4); road(rRoad, 2.4);
     // out to the new country: from Mariapur down to Dhaniyapur, along past Nadipar to Pathargaon, and in to
     // the ring's Mariapur Road station
-    const OV = NEWV.filter((v) => v.outer), mr = RING.halts.find((h) => h.name === 'Mariapur Road');
+    const OV = NEWV.filter((v) => v.outer), mr = RING.halts.find((h) => h.name === 'Chapel Road');
     // (round the arc, the road runs in along each village's main lane and out of the far end)
     const oItems = [[MP.x - 10, MP.z + 18], [(MP.x + OV[0].x) / 2 - 40, (MP.z + OV[0].z) / 2 + 10], OV[0]];
     for (let th = OV[0].th + 0.05; th < OV[2].th - 0.02; th += 0.05) {
@@ -2280,9 +2280,9 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
   layout.police = [];
   {
     const sites = [
-      { name: 'Gaon', hi: 'गाँव', near: { x: roadX(205) + 30, z: 205 }, d0: 0, d1: 70 },
-      { name: 'Noorpur', hi: 'नूरपुर', near: { x: NP.x + 20, z: NP.z + 70 }, d0: 0, d1: 80 },
-      { name: 'Naharpur', hi: 'नहरपुर', near: { x: CV.nahar.x - 110, z: CV.nahar.z + 40 }, d0: 0, d1: 90 },
+      { name: 'Gaon', near: { x: roadX(205) + 30, z: 205 }, d0: 0, d1: 70 },
+      { name: 'Noorpur', near: { x: NP.x + 20, z: NP.z + 70 }, d0: 0, d1: 80 },
+      { name: 'Naharpur', near: { x: CV.nahar.x - 110, z: CV.nahar.z + 40 }, d0: 0, d1: 90 },
     ];
     const flatEnough = (x, z) => { let lo = 1e9, hi = -1e9; for (let a = 0; a < 8; a++) { const h = heightAt(x + Math.cos(a) * 10, z + Math.sin(a) * 10); lo = Math.min(lo, h); hi = Math.max(hi, h); } return hi - lo < 2.2; };
     for (const S of sites) {
@@ -2318,19 +2318,19 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
   layout.busStops = [];
   {
     const stops = [
-      ['गाँव', 'Gaon', roadX(70), 70, 0], ['छोटा गाँव', 'Chhota Gaon', -196, 168, 0.75], ['मारुधर', 'Marudhar', 267, 166, Math.PI / 2],
-      ['बांग्लाग्राम', 'Banglagram', 246, -292, Math.PI / 2], ['तेन्नूर', 'Thennoor', 240, 463, 1.37], ['विट्ठलवाड़ी', 'Vitthalwadi', -653, -82, 1.36],
-      ['पहाड़ी गाँव', 'Pahadi Gaon', roadX(warpR(525)), warpR(525), 0], ['नूरपुर', 'Noorpur', 938, -9, 1.98], ['मरियापुर', 'Mariapur', -460, 913, -1.4], ['बाँस पहाड़ी', 'Bamboo Hill', 358, -710, 0],
-      ['नहरपुर', 'Naharpur', CV.nahar.x - 70, 298.7, 1.616], ['खेड़ी कलां', 'Kheri Kalan', 2190, 1218, 1.365],
+      ['Gaon', roadX(70), 70, 0], ['Chhota Gaon', -196, 168, 0.75], ['Marudhar', 267, 166, Math.PI / 2],
+      ['Banglagram', 246, -292, Math.PI / 2], ['Thennoor', 240, 463, 1.37], ['Vitthalwadi', -653, -82, 1.36],
+      ['Pahadi Gaon', roadX(warpR(525)), warpR(525), 0], ['Noorpur', 938, -9, 1.98], ['Mariapur', -460, 913, -1.4], ['Bamboo Hill', 358, -710, 0],
+      ['Naharpur', CV.nahar.x - 70, 298.7, 1.616], ['Kheri Kalan', 2190, 1218, 1.365],
     ];
-    for (const [hi, en, x0, z0, dir] of stops) {
+    for (const [en, x0, z0, dir] of stops) {
       // dir: the road's heading (0 = along +z); try either side of it for a free spot
       const nx = Math.cos(dir), nz = -Math.sin(dir);
       for (const side of [1, -1, 1.4, -1.4]) {
         const x = x0 + nx * 4.2 * side, z = z0 + nz * 4.2 * side;
         if (!isFree(x, z, 2.2)) continue;
         const rot = Math.atan2(x0 - x, z0 - z); // the shelter faces the road
-        layout.busStops.push({ hi, en, x, z, rot, road: { x: x0, z: z0 } });
+        layout.busStops.push({ en, x, z, rot, road: { x: x0, z: z0 } });
         occupy(x, z, 2.6);
         colliders.push({ kind: 'b', ...rotPt({ x, z, rot }, 0, -0.8), rot, hw: 1.4, hd: 0.12 });
         break;
@@ -2487,7 +2487,7 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
   // the haat: stalls in two rows facing each other across a lane, the lane running on to Sonpur and Mariapur
   // stations; charpais and a big shade tree at one end, a village walk through it
   {
-    const Sy = TRACK.halts.find((h) => h.big)?.yard, My = TRACK3.halts.find((h) => h.name === 'Mariapur')?.yard;
+    const Sy = TRACK.halts.find((h) => h.big)?.yard, My = TRACK3.halts.find((h) => h.name === 'Chapel Green')?.yard;
     if (Sy && My) {
       const ang = Math.atan2(My.x - Sy.x, My.z - Sy.z), dx = Math.sin(ang), dz = Math.cos(ang), H = HAAT;
       const at = (u, v) => [H.x + dx * u + dz * v, H.z + dz * u - dx * v];
@@ -2806,21 +2806,21 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
 }
 
 export function regionName(x, z) {
-  if (rapidDist(x, z) < 26) return 'Tez Nadi — the rushing river, down from the hills';
-  if (Math.hypot(x - HAAT.x, z - HAAT.z) < 45) return 'Haat — the little market between Sonpur and Mariapur';
-  { const dF = Math.hypot(x - FORT.x, z - FORT.z); if (dF < FORT.rTop + 4) return 'Sonagarh Qila — the ruins of a great old fort'; if (dF < FORT.rTop + 160) return 'Sonagarh hill — the road winds up to the fort'; }
-  if (desertBig(x, z) > 0.5) return layout.oasis && Math.hypot(x - layout.oasis.x, z - layout.oasis.z) < layout.oasis.r + 25 ? 'The oasis — palms and sweet water in the sand' : 'Registan — the desert, dunes as far as you can see';
-  { const tn = tunnelAt(x, z); if (tn && tn.d < BORE_HALF + 1) return tn.T.name === 'ring' ? 'Pahadi Surang — the ring line\'s tunnel' : 'In the Mail line\'s tunnel'; }
-  if (dipMask(x, z) > 0.35) return 'Ghati — the valley under the viaduct';
+  if (rapidDist(x, z) < 26) return 'The rushing river, down from the hills';
+  if (Math.hypot(x - HAAT.x, z - HAAT.z) < 45) return 'The little market between Golden Hollow and Mariapur';
+  { const dF = Math.hypot(x - FORT.x, z - FORT.z); if (dF < FORT.rTop + 4) return 'Sonagarh Fort — the ruins of a great old fort'; if (dF < FORT.rTop + 160) return 'Sonagarh hill — the road winds up to the fort'; }
+  if (desertBig(x, z) > 0.5) return layout.oasis && Math.hypot(x - layout.oasis.x, z - layout.oasis.z) < layout.oasis.r + 25 ? 'The oasis — palms and sweet water in the sand' : 'The desert — dunes as far as you can see';
+  { const tn = tunnelAt(x, z); if (tn && tn.d < BORE_HALF + 1) return tn.T.name === 'ring' ? 'The ring line\'s tunnel under the hill' : 'In the Mail line\'s tunnel'; }
+  if (dipMask(x, z) > 0.35) return 'The valley under the viaduct';
   if (jungleMask(x, z) > 0.5) return 'The jungle — lions, hyenas, monkeys and snakes live here';
-  if (Math.hypot(x - JUNGLE_HOMES.rhinos.x, z - JUNGLE_HOMES.rhinos.z) < 90) return 'Gainda hills — the rhinos graze here';
+  if (Math.hypot(x - JUNGLE_HOMES.rhinos.x, z - JUNGLE_HOMES.rhinos.z) < 90) return 'Rhino hills — the rhinos graze here';
   for (const v of NEWV) if (Math.hypot(x - v.x, z - v.z) < 55) return `${v.name} — ${v.desc}`;
-  if (tribDist(x, z) < 14) return 'Choti Nadi — the little river';
-  if (canalDist(x, z) < 30) return 'The nahar — the canal';
-  if (layout.pasture && Math.hypot(x - layout.pasture.x, z - layout.pasture.z) < layout.pasture.r + 6) return 'The charagah — village grazing ground';
+  if (tribDist(x, z) < 14) return 'The little river';
+  if (canalDist(x, z) < 30) return 'The canal';
+  if (layout.pasture && Math.hypot(x - layout.pasture.x, z - layout.pasture.z) < layout.pasture.r + 6) return 'The village grazing ground';
   if (layout.pasture && Math.hypot(x - layout.pasture.pen.x, z - layout.pasture.pen.z) < 10) return 'The cattle pen';
   for (const T of TRACKS) for (const h of T.halts) if (h.yard && Math.hypot(x - h.yard.x, z - h.yard.z) < (h.big ? 70 : 40)) return h.big ? `${h.name} railway station` : h.W ? h.name : `${h.name} halt`;
-  if (layout.sonpur && Math.hypot(x - layout.sonpur.x, z - layout.sonpur.z) < 35) return 'Sonpur — the station hamlet';
+  if (layout.sonpur && Math.hypot(x - layout.sonpur.x, z - layout.sonpur.z) < 35) return 'Golden Hollow — the station hamlet';
   const A = layout.airstrip;
   if (A) {
     const dx = x - A.x, dz = z - A.z, c = Math.cos(A.rot), sn = Math.sin(A.rot);
@@ -2832,46 +2832,46 @@ export function regionName(x, z) {
   if (Math.hypot(x - WILD.elephant.x, z - WILD.elephant.z) < WILD.elephant.area) return 'Elephant forest';
   if (Math.abs(z) > 470 && riverDist(x, z) < RIVER_HALF + 25) return 'Crocodile banks — keep clear of the water';
   if (Math.hypot(x - HILLTOP.x, z - HILLTOP.z) < 22) return 'Hilltop shrine — the steps begin here';
-  if (Math.hypot(x - PEAK.x, z - PEAK.z) < 26) return 'Shikhar — the summit shrine, highest point around';
+  if (Math.hypot(x - PEAK.x, z - PEAK.z) < 26) return 'The summit shrine — the highest point around';
   { const st = stairAt(x, z); if (st && st.d < 6) return `The stone stairway — step ${Math.min(STAIRS.N, Math.floor(st.s / STAIRS.run) + 1)} of ${STAIRS.N}`; }
-  if (Math.hypot(x - PEAK.x, z - PEAK.z) < 140) return 'Shikhar parvat — the great mountain';
-  if (NP.kab && Math.abs(x - NP.kab.x) < NP.kab.hw + 1 && Math.abs(z - NP.kab.z) < NP.kab.hd + 1) return 'Kabristan — the Noorpur graveyard';
-  if (NP.masjid && Math.hypot(x - NP.masjid.x, z - NP.masjid.z) < 13) return 'Noorpur Masjid';
+  if (Math.hypot(x - PEAK.x, z - PEAK.z) < 140) return 'The great mountain';
+  if (NP.kab && Math.abs(x - NP.kab.x) < NP.kab.hw + 1 && Math.abs(z - NP.kab.z) < NP.kab.hd + 1) return 'The Noorpur graveyard';
+  if (NP.masjid && Math.hypot(x - NP.masjid.x, z - NP.masjid.z) < 13) return 'Noorpur Mosque';
   if (Math.hypot(x - NP.x, z - NP.z) < 60) return 'Noorpur — a Muslim village';
   if (MP.cem && Math.abs(x - MP.cem.x) < MP.cem.hw + 1 && Math.abs(z - MP.cem.z) < MP.cem.hd + 1) return 'The Mariapur cemetery';
   if (MP.church && Math.hypot(x - MP.church.x, z - MP.church.z) < 13) return "St. Mary's Church";
   if (Math.hypot(x - MP.x, z - MP.z) < 60) return 'Mariapur — a Christian village';
   for (const b of layout.busStops) if (Math.hypot(x - b.x, z - b.z) < 5) return `Bus stop — ${b.en}`;
   if (trackDist(x, z) < 9) return Math.hypot(x - CROSSING.x, z - CROSSING.z) < 14 ? 'Railway crossing' : 'The railway line';
-  if (Math.hypot(x - WF.x + 10, z - WF.z) < 45) return 'Jharna — the waterfall in the hills';
-  if (Math.hypot(x - TEA.x + 1.5, z - TEA.z) < 6) return 'Chai stall';
-  if (layout.postOffice && Math.hypot(x - layout.postOffice.x, z - layout.postOffice.z) < 8) return 'Daakghar — the post office';
+  if (Math.hypot(x - WF.x + 10, z - WF.z) < 45) return 'The waterfall in the hills';
+  if (Math.hypot(x - TEA.x + 1.5, z - TEA.z) < 6) return 'Tea stall';
+  if (layout.postOffice && Math.hypot(x - layout.postOffice.x, z - layout.postOffice.z) < 8) return 'The post office';
   if (layout.hospital && Math.hypot(x - layout.hospital.x, z - layout.hospital.z) < 9) return 'The village hospital';
   if (Math.hypot(x - NV.x, z - NV.z) < 30) return 'Chhota Gaon';
   if (Math.hypot(x - SCHOOL.x + 5, z - SCHOOL.z) < 16) return 'Village school';
   if (Math.abs(x - GARDEN.x) < GARDEN.hw + 1 && Math.abs(z - GARDEN.z) < GARDEN.hd + 1) return 'The flower garden';
   if (Math.hypot(x - layout.donkeys.x, z - layout.donkeys.z) < 14) return 'Donkey meadow';
-  if (Math.hypot(x - RV.x, z - RV.z) < 60) return 'Marudhar — a Rajasthani village';
-  if (Math.hypot(x - BV.x, z - BV.z) < 60) return 'Banglagram — a Bengali village';
-  if (Math.hypot(x - MH.x, z - MH.z) < 60) return 'Vitthalwadi — a Maharashtrian village';
+  if (Math.hypot(x - RV.x, z - RV.z) < 60) return 'Marudhar — a village of blue-washed sandstone houses';
+  if (Math.hypot(x - BV.x, z - BV.z) < 60) return 'Banglagram — curved-roof huts round a pond';
+  if (Math.hypot(x - MH.x, z - MH.z) < 60) return 'Vitthalwadi — a village of basalt and tile';
   if (Math.hypot(x - PG.x, z - PG.z) < 60) return 'Pahadi Gaon — the hill village';
   for (const [cx, cz, cr] of ROCKY) if (Math.hypot(x - cx, z - cz) < cr) return 'Rocky hills';
   if (x > NE.tea.x0 && x < NE.tea.x1 && z > NE.tea.z0 && z < NE.tea.z1) return 'The tea garden';
-  if (Math.hypot(x - NE.x, z - NE.z) < 60) return 'Bamboo hill — a village of the North-East';
-  if (Math.hypot(x - TV.x, z - TV.z) < 60) return 'Thennoor — a Tamil village';
+  if (Math.hypot(x - NE.x, z - NE.z) < 60) return 'Bamboo Hill — a village of bamboo stilt houses';
+  if (Math.hypot(x - TV.x, z - TV.z) < 60) return 'Thennoor — tiled roofs and a towered temple';
   for (const B of BRIDGES.slice(1)) if (Math.hypot(x - B.x, z - B.z) < RIVER_HALF + 8) return 'The road bridge';
   if (Math.hypot(x - RBRIDGE.x, z - RBRIDGE.z) < RIVER_HALF + 8) return 'The road bridge';
-  if (x > MARKET.x0 - 3 && x < MARKET.x1 + 3 && Math.abs(z - MARKET.z) < 8) return 'Haat — the village market';
+  if (x > MARKET.x0 - 3 && x < MARKET.x1 + 3 && Math.abs(z - MARKET.z) < 8) return 'The village market';
   if (Math.hypot(x - CRICKET.x, z - CRICKET.z) < 12) return 'The cricket ground';
   if (Math.hypot(x - PUMP.x, z - PUMP.z) < 5) return 'The hand pump';
   if (Math.hypot(x - TANK.x, z - TANK.z) < 8) return 'Under the water tank';
   if (Math.hypot(x - FOOT.x, z - FOOT.z) < RIVER_HALF + 6) return 'The footbridge';
-  if (riverDist(x, z) < RIVER_HALF + 9) return Math.hypot(x - GHAT.x, z - GHAT.z) < 12 ? 'The ghat' : 'Riverbank';
+  if (riverDist(x, z) < RIVER_HALF + 9) return Math.hypot(x - GHAT.x, z - GHAT.z) < 12 ? 'The bathing steps' : 'Riverbank';
   if (Math.hypot(x - EH.x, z - EH.z) < 30) return 'Paar gaon — across the river';
   if (Math.hypot(x - layout.temple.x, z - layout.temple.z) < 11) return 'Village temple';
   if (Math.hypot(x - layout.banyan.x, z - layout.banyan.z) < 14) return 'Under the old banyan';
   if (Math.hypot(x - layout.well.x, z - layout.well.z) < 7) return 'The village well';
-  if (Math.hypot(x - SQUARE.x, z - SQUARE.z) < SQUARE.r + 2) return 'Chaupal — village square';
+  if (Math.hypot(x - SQUARE.x, z - SQUARE.z) < SQUARE.r + 2) return 'The village square';
   const f = fieldType(x, z);
   if (f) return FIELD_NAMES[f];
   if (heightAt(x, z) > 12) return 'The hills';

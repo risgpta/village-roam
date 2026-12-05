@@ -24,14 +24,14 @@ function canvasTex(w, h, draw) {
   return t;
 }
 const stripeTex = (cols, n = 8) => canvasTex(256, 64, (x, w, h) => { for (let i = 0; i < n; i++) { x.fillStyle = cols[i % cols.length]; x.fillRect((i * w) / n, 0, w / n + 1, h); } });
-const DEVA = '"Tiro Devanagari Hindi", "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif';
-function signTex(hi, en, bg, fg, w = 512, h = 160) {
+const SIGNF = 'Georgia, "Times New Roman", serif';
+function signTex(title, en, bg, fg, w = 512, h = 160) {
   return canvasTex(w, h, (x) => {
     x.fillStyle = bg; x.fillRect(0, 0, w, h);
     x.strokeStyle = fg; x.lineWidth = 7; x.strokeRect(9, 9, w - 18, h - 18);
     x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = `bold ${Math.round(h * 0.4)}px ${DEVA}`; x.fillText(hi, w / 2, en ? h * 0.42 : h / 2);
-    if (en) { x.font = `bold ${Math.round(h * 0.18)}px sans-serif`; x.fillText(en, w / 2, h * 0.8); }
+    x.font = `bold ${Math.round(h * 0.36)}px ${SIGNF}`; x.fillText(title, w / 2, en ? h * 0.42 : h / 2, w - 36);
+    if (en) { x.font = `bold ${Math.round(h * 0.18)}px sans-serif`; x.fillText(en, w / 2, h * 0.8, w - 36); }
   });
 }
 function bannerTex() {
@@ -44,9 +44,9 @@ function bannerTex() {
       x.beginPath(); x.moveTo(i, y); x.lineTo(i + 12, y + s * 18); x.lineTo(i + 24, y); x.fill();
     }
     x.fillStyle = '#9b0d1c'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = `bold 86px ${DEVA}`; x.fillText('गाँव का मेला', w / 2, 82);
-    x.font = 'bold 30px sans-serif'; x.fillText('✦  GAON KA MELA  ·  स्वागत है  ✦', w / 2, 146);
-    for (const sx of [70, w - 70]) { x.fillStyle = '#ffe680'; x.beginPath(); x.arc(sx, 82, 40, 0, 7); x.fill(); x.fillStyle = '#c0172a'; x.font = `bold 50px ${DEVA}`; x.fillText('ॐ', sx, 86); }
+    x.font = `bold 78px ${SIGNF}`; x.fillText('THE VILLAGE FAIR', w / 2, 82, w - 200);
+    x.font = 'bold 30px sans-serif'; x.fillText('✦  GAON FAIR  ·  WELCOME  ✦', w / 2, 146);
+    for (const sx of [70, w - 70]) { x.fillStyle = '#ffe680'; x.beginPath(); x.arc(sx, 82, 40, 0, 7); x.fill(); x.fillStyle = '#c0172a'; x.font = 'bold 50px sans-serif'; x.fillText('❀', sx, 86); }
   });
 }
 // toy masks: lion, monkey, rakshas, clown
@@ -270,7 +270,7 @@ export function buildMela(scene, site, hooks = {}) {
   };
 
   // --- left row (fronts face the lane): jalebi, mithai, bangles
-  const jal = stall(-6.5, 15, Math.PI / 2, { cols: ['#c8202a', '#f2e6c8'], sign: ['गरम जलेबी', 'GARAM JALEBI'], cloth: '#b8322b' });
+  const jal = stall(-6.5, 15, Math.PI / 2, { cols: ['#c8202a', '#f2e6c8'], sign: ['JALEBI', 'HOT & FRESH'], cloth: '#b8322b' });
   const fire = { m: mat('#ff7a1a', 0.6, { emissive: '#ff5a0a', emissiveIntensity: 1.6 }) };
   {
     const g = jal.g, cz = jal.cz, t = jal.top;
@@ -293,7 +293,7 @@ export function buildMela(scene, site, hooks = {}) {
   const jalebiWala = vendor(man(0, { dress: 'pants', top: '#f4f2ec', bottom: '#4a4a52' }), jal, 'stir', ['ladle']);
   jalebiWala.root.position.x = -0.75;
 
-  const mit = stall(-6.5, 10, Math.PI / 2, { cols: ['#f2c21a', '#e85fa0'], sign: ['मिठाई', 'MITHAI · SWEETS'], cloth: '#e8b020', back: '#fff3d8' });
+  const mit = stall(-6.5, 10, Math.PI / 2, { cols: ['#f2c21a', '#e85fa0'], sign: ['SWEETS', 'LADDOO · BARFI'], cloth: '#e8b020', back: '#fff3d8' });
   {
     const g = mit.g, cz = mit.cz, t = mit.top;
     for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(3.0, 0.16, 0.24), M.wood, 0, t + 0.08 + i * 0.16, cz - 0.24 + i * 0.0, g).position.z = cz + 0.2 - i * 0.24;
@@ -313,7 +313,7 @@ export function buildMela(scene, site, hooks = {}) {
   }
   const mithaiWala = vendor(man(1, { dress: 'kurta', top: '#f2e6c8', headwear: 'topi', turban: '#f4f2ec' }), mit);
 
-  const chu = stall(-6.5, 5, Math.PI / 2, { cols: ['#8a3ad8', '#f2c21a'], sign: ['चूड़ियाँ', 'CHOODIYAN · BANGLES'], cloth: '#7a2b6e', back: '#f8e8f0' });
+  const chu = stall(-6.5, 5, Math.PI / 2, { cols: ['#8a3ad8', '#f2c21a'], sign: ['BANGLES', 'EVERY COLOUR'], cloth: '#7a2b6e', back: '#f8e8f0' });
   {
     const g = chu.g, cz = chu.cz, t = chu.top, items = [];
     const BC = ['#e8202a', '#2eb84a', '#1e8fe0', '#f2c21a', '#e85fc8', '#8a3ad8', '#f27a12', '#d8a832', '#f4f2ec', '#1a1a1a'];
@@ -330,7 +330,7 @@ export function buildMela(scene, site, hooks = {}) {
   const chudiWali = vendor(woman(2, { veil: true }), chu, 'idle');
 
   // --- right row: toys, chai, pani puri
-  const toy = stall(6.5, 15, -Math.PI / 2, { cols: ['#1e8fe0', '#f4f2ec'], sign: ['खिलौने', 'KHILAUNE · TOYS'], cloth: '#2a64c8', back: '#e8f0f8' });
+  const toy = stall(6.5, 15, -Math.PI / 2, { cols: ['#1e8fe0', '#f4f2ec'], sign: ['TOYS', 'FOR THE CHILDREN'], cloth: '#2a64c8', back: '#e8f0f8' });
   const pinwheels = [];
   const pinwheel = (parent, x, y, z, s = 1) => {
     const p = new THREE.Group(); p.position.set(x, y, z); parent.add(p);
@@ -359,7 +359,7 @@ export function buildMela(scene, site, hooks = {}) {
   const toyWala = vendor(man(3, { dress: 'pants', top: '#c9b27a' }), toy);
   { const pw = pinwheel(toyWala.arms[1].hand, 0, -0.32, 0.08, 1.2); pw.rotation.x = -Math.PI / 2; add(new THREE.CylinderGeometry(0.01, 0.01, 0.4, 4), M.bamboo, 0, -0.15, 0.04, toyWala.arms[1].hand); }
 
-  const chai = stall(6.5, 10, -Math.PI / 2, { cols: ['#2e9a4a', '#f2e6c8'], sign: ['चाय · पकोड़े', 'CHAI · PAKODE'], cloth: '#3c6e47' });
+  const chai = stall(6.5, 10, -Math.PI / 2, { cols: ['#2e9a4a', '#f2e6c8'], sign: ['TEA & SNACKS', 'HOT TEA · FRITTERS'], cloth: '#3c6e47' });
   {
     const g = chai.g, cz = chai.cz, t = chai.top;
     add(new THREE.CylinderGeometry(0.2, 0.22, 0.22, 12), mat('#3a3836', 0.5, { metalness: 0.6 }), -0.9, t + 0.11, cz, g);
@@ -381,7 +381,7 @@ export function buildMela(scene, site, hooks = {}) {
     add(new THREE.CylinderGeometry(0.17, 0.13, 0.3, 14), M.clay, 0.55, t + 0.15, -0.1, g);
     add(new THREE.CircleGeometry(0.15, 14).rotateX(-Math.PI / 2), mat('#5a8a2a', 0.1), 0.55, t + 0.3, -0.1, g);
     add(new THREE.CylinderGeometry(0.12, 0.1, 0.16, 12), M.silver, 0.55, t + 0.08, 0.22, g);
-    add(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshStandardMaterial({ map: signTex('पानी पूरी', 'PANI PURI', '#fff3c4', '#1d6a2a'), roughness: 0.7 }), 0, 0.72, 0.432, g);
+    add(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshStandardMaterial({ map: signTex('PANI PURI', 'SPICY & TANGY', '#fff3c4', '#1d6a2a'), roughness: 0.7 }), 0, 0.72, 0.432, g);
   }
   const puriWala = vendor(man(5, { dress: 'pants', top: '#f4f2ec', bottom: '#5b5246' }), { g: gol.g });
   puriWala.root.position.set(0, 0, -0.8);
@@ -389,7 +389,7 @@ export function buildMela(scene, site, hooks = {}) {
   puriWala.poseHook = (P) => { const d = Math.max(0, Math.sin(puriA)); P.sh1 = -0.9 - d * 0.5; P.el1 = -0.9 + d * 0.4; P.sh0 = -0.8; P.el0 = -1.0; P.shz0 = 0.15; P.torsoX = 0.12 + d * 0.12; P.headX = 0.3; };
 
   // --- back row: balloon shooting, cotton candy, ice gola
-  const sho = stall(-5, -19, 0, { w: 3.4, cols: ['#1a3a8a', '#f2c21a'], sign: ['निशानेबाज़ी', '3 SHOTS ₹10', '#1a1a3a', '#ffd21a'], cloth: '#1a3a8a', back: '#14204a' });
+  const sho = stall(-5, -19, 0, { w: 3.4, cols: ['#1a3a8a', '#f2c21a'], sign: ['SHOOTING', '3 SHOTS ₹10', '#1a1a3a', '#ffd21a'], cloth: '#1a3a8a', back: '#14204a' });
   const popped = [];
   let shootBoard;
   {
@@ -420,7 +420,7 @@ export function buildMela(scene, site, hooks = {}) {
       fl.scale.set(1, 1.25, 1);
       beam(V(0.5, y - 0.05, 0), fl.position, 0.006, M.white, g, false, 3);
     }
-    add(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshStandardMaterial({ map: signTex('बुढ़िया के बाल', 'COTTON CANDY', '#ffe0f0', '#b0125e'), roughness: 0.7 }), 0, 0.72, 0.432, g);
+    add(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshStandardMaterial({ map: signTex('CANDY FLOSS', 'COTTON CANDY', '#ffe0f0', '#b0125e'), roughness: 0.7 }), 0, 0.72, 0.432, g);
   }
   const candyWala = vendor(man(7, { dress: 'kurta', top: '#b9c7a5' }), { g: can.g }, 'stir');
   candyWala.root.position.set(-0.2, 0, -0.75);
@@ -433,7 +433,7 @@ export function buildMela(scene, site, hooks = {}) {
     instanced(new THREE.CylinderGeometry(0.035, 0.04, 0.28, 8), mat('#ffffff', 0.1, { transparent: true, opacity: 0.85 }), bt, g);
     const go = []; for (let i = 0; i < 4; i++) go.push({ x: -0.75 + i * 0.12, y: t + 0.12, z: 0.25, c: ['#e8202a', '#f27a12', '#2eb84a', '#1e8fe0'][i] });
     instanced(new THREE.SphereGeometry(0.06, 8, 6), mat('#ffffff', 0.3), go, g);
-    add(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshStandardMaterial({ map: signTex('बर्फ का गोला', 'ICE GOLA', '#e0f4ff', '#0a4a9a'), roughness: 0.7 }), 0, 0.72, 0.432, g);
+    add(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshStandardMaterial({ map: signTex('ICE GOLA', 'SHAVED ICE', '#e0f4ff', '#0a4a9a'), roughness: 0.7 }), 0, 0.72, 0.432, g);
   }
   const golaWala = vendor(man(8, { dress: 'pants', top: '#8fa6c4', headwear: 'cap', turban: '#f2efe6' }), { g: gla.g }, 'stir');
   golaWala.root.position.set(-0.4, 0, -0.75);
@@ -463,7 +463,7 @@ export function buildMela(scene, site, hooks = {}) {
     add(new THREE.BoxGeometry(3.2, 0.5, 2.4), M.wood, FW.x, y0 + 0.25, FW.z, G, true);
     for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.9, 0.16, 0.3), M.wood, FW.x + 2.0, y0 + 0.08 + i * 0.0, FW.z + 0.8 - i * 0.3).position.y = y0 + 0.1 + (2 - i) * 0.0;
     add(new THREE.BoxGeometry(1.1, 1.9, 1.1), mat('#f2c21a', 0.7), FW.x + 2.6, y0 + 0.95, FW.z - 3.4, G, true);
-    add(new THREE.PlaneGeometry(1.0, 0.36), new THREE.MeshStandardMaterial({ map: signTex('झूला ₹20', 'GIANT WHEEL', '#e8202a', '#fff3c4', 512, 180), roughness: 0.7 }), FW.x + 2.6, y0 + 2.05, FW.z - 2.84);
+    add(new THREE.PlaneGeometry(1.0, 0.36), new THREE.MeshStandardMaterial({ map: signTex('GIANT WHEEL', 'RIDE ₹20', '#e8202a', '#fff3c4', 512, 180), roughness: 0.7 }), FW.x + 2.6, y0 + 2.05, FW.z - 2.84);
     box(FW.x, FW.z, 1.75, 4.7, 0, 30);
     box(FW.x + 2.6, FW.z - 3.4, 0.6, 0.6, 0, 3);
     // bulbs along the rims and spokes
@@ -558,7 +558,7 @@ export function buildMela(scene, site, hooks = {}) {
     const hull = new THREE.Group(); hull.position.y = -5.5; boat.add(hull);
     add(hg, M.red, 0, 0, 0, hull, true);
     for (const sx of [-0.92, 0.92]) {
-      const side = add(new THREE.PlaneGeometry(5.4, 0.42), new THREE.MeshStandardMaterial({ map: signTex('~ नाव ~', 'SWING BOAT', '#f2c21a', '#9b0d1c', 512, 128), roughness: 0.6, side: THREE.DoubleSide }), sx, 0.42, 0, hull);
+      const side = add(new THREE.PlaneGeometry(5.4, 0.42), new THREE.MeshStandardMaterial({ map: signTex('~ SWING BOAT ~', '', '#f2c21a', '#9b0d1c', 512, 128), roughness: 0.6, side: THREE.DoubleSide }), sx, 0.42, 0, hull);
       side.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
     }
     add(new THREE.BoxGeometry(1.78, 0.05, 4.2), M.wood, 0, 0.1, 0, hull);
@@ -695,12 +695,12 @@ export function buildMela(scene, site, hooks = {}) {
 
   // ---------------- what the mela says ----------------
   const CALLS = [
-    [jalebiWala, 'गरम गरम जलेबी!', 'Garam garam jalebi!'], [mithaiWala, 'ताज़े लड्डू, ताज़ी बर्फ़ी!', 'Taaze laddoo, taazi barfi!'],
-    [chudiWali, 'चूड़ियाँ ले लो, रंग बिरंगी चूड़ियाँ!', 'Choodiyan le lo, rang birangi choodiyan!'], [toyWala, 'खिलौने ले लो, बच्चों के खिलौने!', 'Khilaune le lo!'],
-    [chaiWala, 'चाय! गरम चाय, गरम पकोड़े!', 'Chai! Garam pakode!'], [puriWala, 'चटपटी पानी पूरी!', 'Chatpati paani puri!'],
-    [shootWala, 'दस रुपये में तीन निशाने!', 'Das rupaye mein teen nishaane!'], [candyWala, 'बुढ़िया के बाल!', 'Budhiya ke baal!'],
-    [golaWala, 'बर्फ़ का गोला, ठंडा ठंडा!', 'Barf ka gola, thanda thanda!'], [bw.p, 'गुब्बारे ले लो, गुब्बारे!', 'Gubbaare le lo!'],
-    [operators[0], 'आओ आओ, झूला झूलो!', 'Aao aao, jhoola jhoolo!'],
+    [jalebiWala, 'Hot jalebis, piping hot!'], [mithaiWala, 'Fresh laddoos, fresh barfi!'],
+    [chudiWali, 'Bangles! Bangles in every colour!'], [toyWala, 'Toys! Toys for the children!'],
+    [chaiWala, 'Tea! Hot tea, hot fritters!'], [puriWala, 'Spicy pani puri!'],
+    [shootWala, 'Three shots for ten rupees!'], [candyWala, 'Candy floss!'],
+    [golaWala, 'Shaved ice, nice and cold!'], [bw.p, 'Balloons! Get your balloons!'],
+    [operators[0], 'Come on, come and ride!'],
   ];
 
   // ---------------- state & update ----------------
@@ -808,7 +808,7 @@ export function buildMela(scene, site, hooks = {}) {
       screamT -= dt;
       if (high && boatAmp > 0.8 && screamT < 0 && Math.abs(Math.cos(clock * (Math.PI * 2 / 4.6))) < 0.15 && d < 60) {
         screamT = 5 + Math.random() * 4;
-        hooks.say?.(...(Math.random() < 0.5 ? ['ऊऊऊ!', 'Oooo!'] : ['वाह! और ऊँचा!', 'Waah! Aur ooncha!']), d, 1.9);
+        hooks.say?.(Math.random() < 0.5 ? 'Woooo!' : 'Wow! Higher!', null, d, 1.9);
       }
       for (const s of swings) {
         const k = s.kid;
@@ -903,7 +903,7 @@ export function buildMela(scene, site, hooks = {}) {
           const dd = Math.hypot(_v.x - player.x, _v.z - player.z) * (0.6 + Math.random() * 0.8);
           if (dd < bd) { bd = dd; best = c; }
         }
-        if (best) { best[0].root.getWorldPosition(_v); hooks.say?.(best[1], best[2], Math.hypot(_v.x - player.x, _v.z - player.z), 0.85 + Math.random() * 0.4); }
+        if (best) { best[0].root.getWorldPosition(_v); hooks.say?.(best[1], null, Math.hypot(_v.x - player.x, _v.z - player.z), 0.85 + Math.random() * 0.4); }
       }
     },
   };

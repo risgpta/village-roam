@@ -218,7 +218,7 @@ export function buildKites(scene, site, hooks = {}) {
           const lose = Math.random() < 0.5 ? a : b, win = lose === a ? b : a;
           lose.state = 'cut'; lose.kv.set(WIND.x * 2, 0.5, WIND.y * 2); lose.t = 0;
           win.cheer = 2.5;
-          hooks.say?.(...(Math.random() < 0.6 ? ['बो काटा!', 'Bo kata!'] : ['वो काटा! वो मारा!', 'Woh kata! Woh maara!']), Math.hypot(player.x - win.x, player.z - win.z));
+          hooks.say?.(Math.random() < 0.6 ? 'Cut it!' : 'Got it! Cut it loose!', null, Math.hypot(player.x - win.x, player.z - win.z));
           // spread the kites back out
           flyers.forEach((f) => { f.azT = (f.i - 1.5) * 0.28; });
           fight = null; nextFight = 30 + Math.random() * 25;

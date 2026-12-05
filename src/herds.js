@@ -15,13 +15,13 @@ const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const HERDS = [
   { kind: 'sheep', n: 12, young: 3, coats: [['#ece6d6', '#2a2420'], ['#f2ede2', '#3a302a'], ['#e2d9c4', '#1e1a18'], ['#d8cdb4', '#efe9dc']],
     herder: { dress: 'dhoti', top: '#f4f1e8', bottom: '#f4f1e8', headwear: 'turban', turban: '#d8322b', mustache: true, skin: '#6e4530', vest: '#5a3a26' },
-    calls: [['हुर्र्र… चल!', 'Hurrr… chal!'], ['ऐ… इधर आ!', 'Ae… idhar aa!'], ['चलो चलो!', 'Chalo chalo!']], spots: [[0.35, 0.3], [-0.2, 0.45], [0.1, -0.1]], wait: 0 },
+    calls: ['Hurrr… move along!', 'Hey… over here!', 'Come on, come on!'], spots: [[0.35, 0.3], [-0.2, 0.45], [0.1, -0.1]], wait: 0 },
   { kind: 'goat', n: 8, young: 2, coats: [['#1d1a19', '#2a2524'], ['#5a3a26', '#e8e0d2'], ['#efe9dd', '#d9cdb8'], ['#7a5236', '#2a1f1a'], ['#2a2422', '#e9e2d6']],
     herder: { dress: 'saree', k: 0.74, headScale: 1.18, top: '#f2b705', bottom: '#c2185b', pallu: false, braids: true, veil: false, skin: '#8a5a3c' },
-    calls: [['बकरियों, चलो!', 'Bakriyon, chalo!'], ['हट… हट!', 'Hat… hat!'], ['मुन्नी, इधर!', 'Munni, idhar!']], spots: [[-0.45, -0.15], [-0.1, -0.5], [-0.5, 0.25]], wait: 60 },
+    calls: ['Come on, goats!', 'Hup… hup!', 'Munni, this way!'], spots: [[-0.45, -0.15], [-0.1, -0.5], [-0.5, 0.25]], wait: 60 },
   { kind: 'cow', n: 5, young: 1, coats: [['#ece6da'], ['#b98e64'], ['#f2ede4'], ['#8a6a4a'], ['#d8cfc0']],
     herder: { dress: 'kurta', top: '#e9dcc3', bottom: '#f4f1e8', headwear: 'cap', turban: '#f2efe6', mustache: true, skin: '#5e3a28' },
-    calls: [['हो… हो… गैया!', 'Ho… ho… gaiya!'], ['चल लाली!', 'Chal Laali!']], spots: [[0.5, -0.35], [0.2, -0.55], [0.55, 0.05]], wait: 120 },
+    calls: ['Ho… ho… come on, cows!', 'Walk on, Laali!'], spots: [[0.5, -0.35], [0.2, -0.55], [0.55, 0.05]], wait: 120 },
 ];
 
 export function buildHerds(scene, P, hooks = {}) {
@@ -160,7 +160,7 @@ export function buildHerds(scene, P, hooks = {}) {
         h.callT -= dt;
         if (h.callT <= 0) {
           h.callT = (L.moving ? 10 : 25) + R() * 15;
-          if (dH < 45 && !night) { const [hi, ro] = h.H.calls[Math.floor(R() * h.H.calls.length)]; hooks.say?.(hi, ro, dH, h.H.herder.dress === 'saree' ? 1.6 : 0.85); }
+          if (dH < 45 && !night) { const line = h.H.calls[Math.floor(R() * h.H.calls.length)]; hooks.say?.(line, null, dH, h.H.herder.dress === 'saree' ? 1.6 : 0.85); }
         }
         h.soundT -= dt;
         if (h.soundT <= 0) {

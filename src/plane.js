@@ -121,7 +121,7 @@ function fuselageTextures() {
     for (const [u0, u1] of [[0.07, 0.31], [0.69, 0.93]]) { const [x0, y0] = px(u0, 0.66), [x1, y1] = px(u1, -0.24); g.strokeRect(x0, y0, x1 - x0, y1 - y0); }
     // the registration on both sides of the rear fuselage, reading nose-to-tail the right way round from outside
     g.fillStyle = '#21304a'; g.font = 'bold 100px Inter, Arial, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
-    const reg = 'VT-GAON', tw = g.measureText(reg).width;
+    const reg = 'MV-GAON', tw = g.measureText(reg).width;
     const [, yN] = px(0, -2.2), [, yT] = px(0, -3.9), len = yT - yN;
     for (const side of [1, -1]) {
       const uc = side > 0 ? 0.185 : 0.815;
@@ -650,8 +650,8 @@ export function buildAirstrip(scene, A, groundHeight) {
   // the sign over the front
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.1), new THREE.MeshStandardMaterial({ map: canvas(700, 110, (g, w, h) => {
     g.fillStyle = '#1d4f8a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#f2c018'; g.lineWidth = 6; g.strokeRect(4, 4, w - 8, h - 8);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'bold 44px "Noto Sans Devanagari", Arial'; g.fillText('गाँव हवाई पट्टी', w / 2, 52);
-    g.font = 'bold 26px Arial'; g.fillStyle = '#f2c018'; g.fillText('GAON AIRSTRIP · FLYING CLUB', w / 2, 92);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'bold 44px Arial'; g.fillText('GAON AIRSTRIP', w / 2, 52);
+    g.font = 'bold 26px Arial'; g.fillStyle = '#f2c018'; g.fillText('MARIGOLD VALE FLYING CLUB', w / 2, 92);
   }), roughness: 0.6 }));
   sign.position.set(0, hh + 0.75, hz + 0.05); hg.add(sign);
   // drums, a tyre stack, a work bench and cones

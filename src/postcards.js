@@ -33,28 +33,28 @@ export function buildPostcards(scene, hooks = {}) {
   const mouth = TRIB.path.at(TRIB.path.L - 30);
   const canalHead = CANAL.path.at(20);
   const list = [
-    ['falls', 'Jharna — the waterfall', 'झरना', 'Where a stream drops off the high rocks, out in the hills south of the village', { x: WF.x - 26, z: WF.z + 15 }],
-    ['summit', 'Shikhar — the summit', 'शिखर', 'The very top of the great mountain in the north', PEAK],
-    ['viaduct', 'The viaduct', 'पुल', 'Where the ring line strides across a deep valley, out in the south-east', RING_SIGHTS.dip],
-    ['banyan', 'The old banyan', 'बरगद', 'The great tree at the heart of Gaon', L.banyan],
-    ['stepwell', 'Marudhar’s stepwell', 'बावड़ी', 'The desert village across the river', RV],
-    ['tea', 'The tea garden', 'चाय बागान', 'Terraces of tea in the north-east hills', NE?.tea && { x: (NE.tea.x0 + NE.tea.x1) / 2, z: (NE.tea.z0 + NE.tea.z1) / 2 }],
-    ['canalhead', 'Where the canal begins', 'नहर का मुहाना', 'The head of the long canal, far out east beyond the ring', canalHead],
-    ['canalshrine', 'The canal shrine', 'नहर वाला मंदिर', 'A little shrine under a shade tree, between Naharpur and the canal', L.naharShrine],
-    ['sunflowers', 'Kheri Kalan', 'खेड़ी कलां', 'The village across the canal at its far end, sunflowers all round', V('Kheri Kalan')],
-    ['ghat', 'Choti Nadi ghat', 'छोटी नदी घाट', 'A bathing ghat on the little river, by a Bengali village', L.tribGhat],
-    ['pathargaon', 'Pathargaon', 'पत्थरगाँव', 'A stone village far out along the outer line, in the west', V('Pathargaon')],
-    ['sonpur', 'Sonpur station', 'सोनपुर', 'The old country station beyond the western tunnel', station('Sonpur')],
-    ['junction', 'Noorpur Junction', 'नूरपुर जंक्शन', 'Where the lines meet, east of the river', station('Noorpur Junction')],
-    ['church', 'Mariapur church', 'मरियापुर', 'A whitewashed church in a village of pastel cottages', MP.church],
-    ['mela', 'Gaon ka mela', 'मेला', 'The fair with the big wheel', L.mela],
-    ['airstrip', 'The airstrip', 'हवाई पट्टी', 'A grass strip out in the open country, a plane waiting by the hangar', L.airstrip],
-    ['hilltop', 'The hilltop shrine', 'पहाड़ी मंदिर', 'Where the main road climbs into the hills and ends', HILLTOP],
-    ['sangam', 'Sangam — where the rivers meet', 'संगम', 'Where the little river runs into the big one, far to the north', mouth],
+    ['falls', 'The waterfall', 'Where a stream drops off the high rocks, out in the hills south of the village', { x: WF.x - 26, z: WF.z + 15 }],
+    ['summit', 'The summit', 'The very top of the great mountain in the north', PEAK],
+    ['viaduct', 'The viaduct', 'Where the ring line strides across a deep valley, out in the south-east', RING_SIGHTS.dip],
+    ['banyan', 'The old banyan', 'The great tree at the heart of Gaon', L.banyan],
+    ['stepwell', 'Marudhar’s stepwell', 'The desert village across the river', RV],
+    ['tea', 'The tea garden', 'Terraces of tea in the north-east hills', NE?.tea && { x: (NE.tea.x0 + NE.tea.x1) / 2, z: (NE.tea.z0 + NE.tea.z1) / 2 }],
+    ['canalhead', 'Where the canal begins', 'The head of the long canal, far out east beyond the ring', canalHead],
+    ['canalshrine', 'The canal shrine', 'A little shrine under a shade tree, between Naharpur and the canal', L.naharShrine],
+    ['sunflowers', 'Kheri Kalan', 'The village across the canal at its far end, sunflowers all round', V('Kheri Kalan')],
+    ['ghat', 'Steps on the little river', 'Bathing steps on the little river, by a village of thatched huts', L.tribGhat],
+    ['pathargaon', 'Pathargaon', 'A stone village far out along the outer line, in the west', V('Pathargaon')],
+    ['sonpur', 'Golden Hollow station', 'The old country station beyond the western tunnel', station('Golden Hollow')],
+    ['junction', 'Lantern Junction', 'Where the lines meet, east of the river', station('Lantern Junction')],
+    ['church', 'Mariapur church', 'A whitewashed church in a village of pastel cottages', MP.church],
+    ['mela', 'The village fair', 'The fair with the big wheel', L.mela],
+    ['airstrip', 'The airstrip', 'A grass strip out in the open country, a plane waiting by the hangar', L.airstrip],
+    ['hilltop', 'The hilltop shrine', 'Where the main road climbs into the hills and ends', HILLTOP],
+    ['sangam', 'Where the rivers meet', 'Where the little river runs into the big one, far to the north', mouth],
   ].filter((e) => e[4]);
   // a dry, open spot a few metres from the landmark for the stand
   const spots = [];
-  for (const [key, title, hi, hint, at] of list) {
+  for (const [key, title, hint, at] of list) {
     let p = null;
     for (let d = 3; d < 40 && !p; d += 2) for (let a = 0; a < Math.PI * 2 && !p; a += 0.5) {
       const x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d;
@@ -62,7 +62,7 @@ export function buildPostcards(scene, hooks = {}) {
       p = { x, z };
     }
     if (!p) p = { x: at.x + 4, z: at.z + 4 };
-    spots.push({ key, title, hi, hint, x: p.x, z: p.z, got: false, img: null });
+    spots.push({ key, title, hint, x: p.x, z: p.z, got: false, img: null });
   }
   // the stands: a little post with a slanted board and the card pinned to it, and the glowing card above
   const post = new THREE.MeshStandardMaterial({ color: '#7a5434', roughness: 0.8 });
@@ -94,7 +94,7 @@ export function buildPostcards(scene, hooks = {}) {
     for (const s of spots) {
       const d = document.createElement('div');
       d.className = 'pc-card' + (s.got ? ' got' : '');
-      if (s.got) d.innerHTML = `<div class="pc-img" style="background-image:url(${s.img ?? ''})"></div><div class="pc-t">${s.title}</div><div class="pc-hi">${s.hi}</div>`;
+      if (s.got) d.innerHTML = `<div class="pc-img" style="background-image:url(${s.img ?? ''})"></div><div class="pc-t">${s.title}</div>`;
       else d.innerHTML = `<div class="pc-img q">?</div><div class="pc-t">Still to find</div><div class="pc-hint">${s.hint}</div>`;
       grid.append(d);
     }

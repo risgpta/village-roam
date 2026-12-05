@@ -1,4 +1,4 @@
-// Railway stations: Sonpur, a small country station in its valley beyond the western tunnel, and two little
+// Railway stations: Golden Hollow (once Sonpur), a small country station in its valley beyond the western tunnel, and two little
 // halts on the Noorpur–Mariapur line. Each has a raised platform (a step up along the back), yellow name
 // boards at both ends, a tin shelter with benches, lamp posts; Sonpur also has its station house with the
 // ticket window, a chai stall and a water tap. People wait on the platform with their bundles; when a train
@@ -99,21 +99,24 @@ function timetableTex(name) {
   return canvasTex(256, 320, (g, w, h) => {
     g.fillStyle = '#f6f3ea'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#1d4f8a'; g.fillRect(0, 0, w, 56);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `bold 24px ${DEVA}`; g.fillText('समय सारणी', w / 2, 26); g.font = 'bold 16px Arial'; g.fillText('TIME TABLE · ' + name.toUpperCase(), w / 2, 47);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'bold 24px Arial'; g.fillText('TIME TABLE', w / 2, 26); g.font = 'bold 16px Arial'; g.fillText(name.toUpperCase(), w / 2, 47, w - 16);
     g.fillStyle = '#222'; g.font = '15px Arial'; g.textAlign = 'left';
-    const rows = [['Passenger', '06:40'], ['Local', '08:15'], ['Gol Gaadi', '09:30'], ['Mail', '11:05'], ['Passenger', '13:20'], ['Local', '15:45'], ['Gol Gaadi', '17:10'], ['Passenger', '19:30']];
+    const rows = [['Passenger', '06:40'], ['Local', '08:15'], ['Ring Train', '09:30'], ['Mail', '11:05'], ['Passenger', '13:20'], ['Local', '15:45'], ['Ring Train', '17:10'], ['Passenger', '19:30']];
     rows.forEach(([n, t], i) => { const y = 84 + i * 29; g.fillText(n, 20, y); g.textAlign = 'right'; g.fillText(t, w - 20, y); g.textAlign = 'left'; g.strokeStyle = '#ccc'; g.beginPath(); g.moveTo(14, y + 9); g.lineTo(w - 14, y + 9); g.stroke(); });
   });
 }
-const DEVA = '"Tiro Devanagari Hindi", "Kohinoor Devanagari", "Noto Sans Devanagari", sans-serif';
-// the classic yellow station board: Hindi above, English below, in black
-function boardTex(hi, en) {
+// the classic yellow station board: the name in big black letters, on two lines if it's long
+function boardTex(en) {
   return canvasTex(512, 200, (g, w, h) => {
     g.fillStyle = '#f2c418'; g.fillRect(0, 0, w, h);
     g.strokeStyle = '#1a1a1a'; g.lineWidth = 8; g.strokeRect(6, 6, w - 12, h - 12);
     g.fillStyle = '#141414'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `bold 74px ${DEVA}`; g.fillText(hi, w / 2, 70);
-    g.font = 'bold 56px Arial, sans-serif'; g.fillText(en.toUpperCase(), w / 2, 150);
+    const t = en.toUpperCase(), room = w - 48, fit = (s, px) => { g.font = `bold ${px}px Arial, sans-serif`; const m = g.measureText(s).width; return m > room ? Math.floor((px * room) / m) : px; };
+    let lines = [t];
+    if (fit(t, 76) < 60 && t.includes(' ')) { const sp = [...t].map((c, i) => (c === ' ' ? i : -1)).filter((i) => i > 0); const i = sp.reduce((a, b) => (Math.abs(b - t.length / 2) < Math.abs(a - t.length / 2) ? b : a)); lines = [t.slice(0, i), t.slice(i + 1)]; }
+    const px = Math.min(...lines.map((s) => fit(s, lines.length > 1 ? 66 : 76)));
+    g.font = `bold ${px}px Arial, sans-serif`;
+    lines.forEach((s, i) => g.fillText(s, w / 2, lines.length > 1 ? 62 + i * 78 : h / 2 + 4));
   });
 }
 const SKIN = ['#8a5a3c', '#7a4c33', '#6e4530', '#a06a48', '#5e3a28', '#93613f', '#7f5238', '#b07a52'];
@@ -187,7 +190,7 @@ function buildStation(scene, train, h, hooks, line = [train]) {
   // in a placed group: local +z runs along the track, local +x points away from the track (side +1) — flip for side -1
   const sx = -side; // a placed group's local +x points toward the track for side +1, so flip: sx * (+x) is "away from the track"
   // name boards at both ends, readable from the platform and from a passing train
-  const bt = new THREE.MeshStandardMaterial({ map: boardTex(h.hi, h.name), roughness: 0.6 });
+  const bt = new THREE.MeshStandardMaterial({ map: boardTex(h.name), roughness: 0.6 });
   for (const u of [-L / 2 + 8, L / 2 - 8]) {
     const g = placed(u, EDGE + W - 1.2);
     for (const px of [-1.3, 1.3]) add(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6), mat('#2a2a2a', 0.6), 0, 1.3, px, 0, g);
@@ -290,7 +293,7 @@ function buildStation(scene, train, h, hooks, line = [train]) {
       const r = add(new THREE.ConeGeometry(1, 1, 4, 1).rotateY(Math.PI / 4), mat('#9a3a26', 0.7), 0, 2.85, 0, 0, og); r.scale.set(2.0, 0.8, 2.3);
       add(new THREE.BoxGeometry(0.05, 0.6, 0.7), mat('#2a2a2a', 0.5), -sx * 1.11, 1.35, 0.3, 0, og);
       add(new THREE.BoxGeometry(0.05, 1.9, 0.8), mat('#3a5a48', 0.7), -sx * 1.11, 0.95, -0.75, 0, og);
-      add(new THREE.PlaneGeometry(1.3, 0.3), new THREE.MeshStandardMaterial({ map: canvasTex(256, 60, (x, w, hh) => { x.fillStyle = '#1d4f8a'; x.fillRect(0, 0, w, hh); x.fillStyle = '#fff'; x.font = `bold 26px ${DEVA}`; x.textAlign = 'center'; x.fillText('टिकट · TICKETS', w / 2, 38); }) }), -sx * 1.14, 1.85, 0.3, -sx * Math.PI / 2, og);
+      add(new THREE.PlaneGeometry(1.3, 0.3), new THREE.MeshStandardMaterial({ map: canvasTex(256, 60, (x, w, hh) => { x.fillStyle = '#1d4f8a'; x.fillRect(0, 0, w, hh); x.fillStyle = '#fff'; x.font = 'bold 30px Arial'; x.textAlign = 'center'; x.fillText('TICKETS', w / 2, 40); }) }), -sx * 1.14, 1.85, 0.3, -sx * Math.PI / 2, og);
       colliders.push({ kind: 'b', ...at(SL / 2 + 4.5, EDGE + W - 1.3), rot: frame(SL / 2 + 4.5).rot, hw: 1.15, hd: 1.35, height: TOP + 3 });
     }
   }
@@ -313,7 +316,7 @@ function buildStation(scene, train, h, hooks, line = [train]) {
       add(new THREE.BoxGeometry(0.08, 0.12, 1.5), trim, face, 2.3, dz, 0, g);
     }
     for (const dz of [-2.8, 2.8]) add(new THREE.BoxGeometry(0.06, 1.0, 1.0), mat('#2a2a2a', 0.5), face, 1.8, dz, 0, g);
-    const tw = add(new THREE.PlaneGeometry(2.4, 0.5), new THREE.MeshStandardMaterial({ map: canvasTex(256, 52, (x, w, hh) => { x.fillStyle = '#1d4f8a'; x.fillRect(0, 0, w, hh); x.fillStyle = '#fff'; x.font = `bold 26px ${DEVA}`; x.textAlign = 'center'; x.fillText('टिकट घर · TICKETS', w / 2, 35); }) }), face - 0.04 * sx, 2.65, 2.8, -Math.PI / 2 * sx, g);
+    const tw = add(new THREE.PlaneGeometry(2.4, 0.5), new THREE.MeshStandardMaterial({ map: canvasTex(256, 52, (x, w, hh) => { x.fillStyle = '#1d4f8a'; x.fillRect(0, 0, w, hh); x.fillStyle = '#fff'; x.font = 'bold 28px Arial'; x.textAlign = 'center'; x.fillText('BOOKING OFFICE', w / 2, 36); }) }), face - 0.04 * sx, 2.65, 2.8, -Math.PI / 2 * sx, g);
     void tw;
     const nb = add(new THREE.PlaneGeometry(5, 0.9), bt, face - 0.04 * sx, 3.75, 0, -Math.PI / 2 * sx, g);
     void nb;
