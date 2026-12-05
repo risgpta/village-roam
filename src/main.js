@@ -8,7 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { noise2, clamp } from './noise.js';
 import {
-  isFree, fieldType, trackDist, TANK, TRACKS, CANAL, canalDist, RAPID, rapidLevel, rapidDist, FORT, FORT_ROAD, DESERT, roadX, groundHeight, resolveCollisions, pushOut, colliders, forColliders, NP, MP, heightAt, riverDist, WATER_Y, WATER, PLAY_RADIUS, layout, jungleMask, TRACK_PONDS, regionName, WF, RIVER_HALF, MARKET, TEA, tunnelAt, LID_W, TRACK_Y, CRICKET, localToWorld, lanes,
+  isFree, fieldType, trackDist, TANK, TRACKS, CANAL, canalDist, RAPID, rapidLevel, rapidDist, FORT, FORT_ROAD, DESERT, roadX, groundHeight, resolveCollisions, pushOut, colliders, forColliders, NP, MP, heightAt, riverDist, riverX, WATER_Y, WATER, PLAY_RADIUS, layout, jungleMask, TRACK_PONDS, regionName, WF, RIVER_HALF, MARKET, TEA, tunnelAt, LID_W, TRACK_Y, CRICKET, localToWorld, lanes,
 } from './world.js';
 import { buildTerrain, buildGrassData } from './terrain.js';
 import { startBakes } from './bakepool.js';
@@ -48,7 +48,8 @@ import { buildConstruction } from './construction.js';
 import { buildKites } from './kites.js';
 import { Crashes, shapeOf } from './crash.js';
 import { buildFarm } from './farm.js';
-import { buildFish, consolidate } from './animals.js';
+import { buildFish, consolidate, Goat, Dog, Rabbit } from './animals.js';
+import { beastEntry, beastFx } from './beasts.js';
 import { buildWildlife } from './wildlife.js';
 import { MapUI } from './map.js';
 import { Puffs } from './particles.js';
@@ -613,14 +614,20 @@ const vehicles = [
     on: 'Up on the temple elephant — W to walk on, B for a trumpet', off: 'Down off the elephant', ask: 'ride the elephant', help: [['W', 'walk on'], ['Shift', 'a bit faster'], ['A D', 'turn'], ['B', 'trumpet'], ['E', 'climb down']] });
 }
 // nothing parked on the roadway: every ride left by a road or lane (the bikes, the scooter, the minibus, the
-// e-rickshaw…) is moved back onto clear ground at the side, so the traffic has the whole road to itself
-{
+// e-rickshaw, the tractors, the tonga, the cart…) is moved back onto clear ground a good few metres from the edge,
+// so the traffic has the whole road to itself (and its overtaking room) — run once everything is parked (below)
+function clearRoads() {
   const segD = (x, z, q) => { const vx = q.bx - q.ax, vz = q.bz - q.az, t = Math.max(0, Math.min(1, ((x - q.ax) * vx + (z - q.az) * vz) / (vx * vx + vz * vz || 1))); return Math.hypot(x - q.ax - vx * t, z - q.az - vz * t); };
   // how far inside the clear margin of the nearest road a spot is (≤ 0: clear), and the way out of it
-  const intrude = (x, z, rad) => {
+  // (a vehicle's size: for the main road, how far its body reaches across it — a tractor and trolley parked
+  // along the road is narrow that way, one parked across it long — and for the lanes its longest reach)
+  const across = (v) => (v.box ? Math.abs(v.box[2] * Math.cos(v.park.rot)) + Math.abs(v.box[3] * Math.sin(v.park.rot)) : v.rad ?? 1);
+  const reachV = (v) => (v.box ? Math.max(v.box[2], v.box[3]) : v.rad ?? 1);
+  const offX = (v) => (v.box ? v.box[0] * Math.cos(v.park.rot) + v.box[1] * Math.sin(v.park.rot) : 0);
+  const intrude = (x, z, v) => {
     let worst = -1e9, out = null;
-    const need = rad + 1.6;
-    const dm = 3.2 + need - Math.abs(x - roadX(z)); // the main road (about 6 m of roadway)
+    const need = reachV(v) + 2.0;
+    const dm = 3.2 + across(v) + 3.0 - Math.abs(x + offX(v) - roadX(z)); // the main road (about 6 m of roadway)
     if (dm > worst) { worst = dm; out = { x: Math.sign(x - roadX(z)) || 1, z: 0 }; }
     for (const q of lanes) {
       if (Math.abs(x - q.ax) > 80 && Math.abs(x - q.bx) > 80) continue;
@@ -631,7 +638,7 @@ const vehicles = [
   };
   const okAt = (v, x, z) => {
     if (trackDist(x, z) < 7 || riverDist(x, z) < RIVER_HALF + 3 || canalDist(x, z) < CANAL.half + 3) return false;
-    if (intrude(x, z, v.rad ?? 1).d > 0) return false;
+    if (intrude(x, z, v).d > 0) return false;
     const p = { x, z }; resolveCollisions(p, (v.rad ?? 1) + 0.4, groundHeight(x, z));
     if (Math.hypot(p.x - x, p.z - z) > 0.01) return false;
     if (Math.abs(groundHeight(x + 1.5, z) - groundHeight(x - 1.5, z)) > 0.9 || Math.abs(groundHeight(x, z + 1.5) - groundHeight(x, z - 1.5)) > 0.9) return false;
@@ -639,7 +646,7 @@ const vehicles = [
   };
   for (const v of vehicles) {
     if (v.water || v.fly || !v.park) continue;
-    const P = v.park, I = intrude(P.x, P.z, v.rad ?? 1);
+    const P = v.park, I = intrude(P.x, P.z, v);
     if (I.d <= 0) continue;
     // step straight back from the road first, then a little up or down it as well
     let best = null;
@@ -938,6 +945,7 @@ for (const B of layout.police ?? []) {
     on: `The ${B.name} police jeep — B for the siren and lights`, off: 'Out of the police jeep', ask: 'drive the police jeep',
     help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['Shift', 'faster'], ['B', 'siren on / off'], ['V', 'inside view'], ['L', 'lights'], ['E', 'get out']] });
 }
+clearRoads(); // (everything is parked now: off the roads with it)
 const TAKE_NAME = { bicycle: 'bicycle', moped: 'motorbike', scooter: 'scooter', bus: 'bus', jeep: 'jeep', cart: 'bullock cart', car: 'car', tonga: 'tonga', tractor: 'tractor' };
 const TAKE_SHOUT = {
   bicycle: [['अरे! मेरी साइकिल!', 'Arey! Meri cycle!'], ['ओ भाई, साइकिल वापस लाना!', 'O bhai, cycle vaapas laana!']],
@@ -1257,6 +1265,7 @@ function crashCheck(dt) {
       if (ride.heli ? Math.hypot(dx, dz) < 4.4 : Math.abs(along) < 3 && Math.abs(across) < 5.3) knockPerson(h, player.dirX * player.speed + dx, player.dirZ * player.speed + dz, player.speed);
     }
   }
+  hitBeasts();
   if (!ride || ride.water || ride.fly || knock.on || player.speed < 0.8) return;
   const four = !!ride.four;
   const vP = new THREE.Vector3(player.dirX * player.speed, 0, player.dirZ * player.speed);
@@ -1352,6 +1361,180 @@ function trafficHits() {
       if (Math.abs(dx) + Math.abs(dz) > hl + 4) continue;
       const along = dx * sn + dz * c, across = dx * c - dz * sn;
       if (Math.abs(along) < hl + 0.25 && Math.abs(across) < hw + 0.3) knockPerson(h, sn * t.speed + across * c * 2, c * t.speed - across * sn * 2, t.speed);
+    }
+  }
+}
+// ---- animals in the way of anything on wheels (see beasts.js) ----
+// Every animal that walks the ground, gathered (every few seconds: the hill herds and the desert's are made as
+// you come near) into one list of records, and each frame the ones near the boy.
+const beastMap = new Map();
+let beastAll = [], beastT = 0;
+const nearBeasts = [];
+// (pointing its own behaviour off toward where it ran, so it carries on that way)
+function fleeHook(a) {
+  if (a instanceof Goat) return (g, x, z) => { g.nap = 0; g.state = 'walk'; g.target = { x, z }; g.stuck = 0; };
+  if (a instanceof Dog) return (d, x, z) => { if (d.follower) return; d.state = 'wander'; d.target = { x, z }; d.stuck = 0; };
+  if (a instanceof Rabbit) return (r) => { r.flee = 2; };
+  return null;
+}
+function beastOf(a, kind, o = {}) {
+  let e = beastMap.get(a);
+  if (!e) {
+    if (!(o.pos ?? a.p) || !(o.root ?? a.root)) return null;
+    e = beastEntry(a, kind, { ...o, flee: fleeHook(a) });
+    beastMap.set(a, e);
+  }
+  return e;
+}
+function gatherBeasts() {
+  const raw = [];
+  for (const g of animals.goats) raw.push({ a: g, kind: g.species });
+  for (const h of animals.hens) raw.push({ a: h, kind: 'hen' });
+  for (const q of animals.peacocks) raw.push({ a: q, kind: 'peacock' });
+  for (const q of animals.rabbits) raw.push({ a: q, kind: 'rabbit' });
+  for (const q of animals.squirrels ?? []) raw.push({ a: q, kind: 'squirrel' });
+  for (const d of people.dogs) raw.push({ a: d, kind: 'dog' });
+  raw.push(...(wild.beasts?.() ?? []));
+  for (const h of herds?.herds ?? []) for (const a of h.animals) raw.push({ a, kind: a.species });
+  hillLife?.beasts?.(raw); desert?.beasts?.(raw);
+  for (const a of trackside?.animals ?? []) raw.push({ a, kind: a.species });
+  for (const H of hamlets?.hamlets ?? []) for (const a of H.animals) raw.push({ a, kind: a.species });
+  if (trackScene) {
+    for (const d of trackScene.dogs ?? []) raw.push({ a: d, kind: 'dog' });
+    for (const q of trackScene.peacocks ?? []) raw.push({ a: q, kind: 'peacock' });
+    for (const q of trackScene.elephants ?? []) raw.push({ a: q, kind: 'elephant' });
+  }
+  const list = [];
+  for (const { a, kind } of raw) { const e = beastOf(a, kind); if (e) list.push(e); }
+  for (const b of buffs?.list ?? []) { const e = beastOf(b, 'buffalo', { root: b.q.root, scale: b.scale }); if (e) { e.wet = true; list.push(e); } }
+  for (const c of village?.cowActors ?? []) { const e = beastOf(c, 'cow', { pos: c, root: c.g, fk: 'face', scale: 1, r: 0.55 }); if (e) list.push(e); }
+  beastAll = list;
+}
+function collectBeasts(dt) {
+  beastT -= dt;
+  if (beastT <= 0) { beastT = 3; gatherBeasts(); }
+  nearBeasts.length = 0;
+  for (const e of beastAll) {
+    if (!e.root.visible || (e.wet && e.a.inWater)) continue;
+    if (Math.abs(e.pos.x - player.x) + Math.abs(e.pos.z - player.z) < 150) nearBeasts.push(e);
+  }
+}
+// its cry, if it has one
+function beastCry(e, d) {
+  const v = clamp(1 - d / 60, 0.1, 1);
+  switch (e.kind) {
+    case 'dog': case 'jackal': audio.bark(v); break;
+    case 'cow': audio.moo(v); break;
+    case 'buffalo': audio.buffalo(v, !!e.small); break;
+    case 'goat': audio.bleat(v); break;
+    case 'sheep': audio.baa(v); break;
+    case 'camel': audio.camel(v); break;
+    case 'hen': audio.cluck(v); break;
+    case 'peacock': audio.peacock(v); break;
+    case 'elephant': audio.trumpet(d); break;
+    case 'rhino': case 'bear': audio.snort(d); break;
+    case 'monkey': audio.chatter(d); break;
+    case 'hyena': audio.cackle(d); break;
+    case 'wolf': audio.growl(d, 'wolf'); break;
+    case 'tiger': case 'lion': case 'lioness': case 'leopard': audio.growl(d, e.kind === 'leopard' ? 'leopard' : 'tiger'); break;
+    default: break;
+  }
+}
+const perched = (e) => e.root.position.y - groundHeight(e.pos.x, e.pos.z, e.root.position.y + 0.3) > 0.8; // (up a tree, on a roof)
+let beastToastT = 0;
+const BEAST_NAME = { hen: 'hen', cow: 'cow', buffalo: 'buffalo', goat: 'goat', sheep: 'sheep', dog: 'dog', cat: 'cat', camel: 'camel', donkey: 'donkey', deer: 'deer', peacock: 'peacock', rabbit: 'hare', monkey: 'monkey', zebra: 'zebra', elephant: 'elephant', rhino: 'rhino', giraffe: 'giraffe' };
+// one animal hit by something moving at `rel` along (nx, nz) (the way it is thrown), by a vehicle of mass mV
+// travelling along (fx, fz): what happens to the animal, and the speed the vehicle loses (-1: stopped dead)
+function strikeBeast(e, nx, nz, fx, fz, rel, mV, quiet) {
+  const d = Math.hypot(e.pos.x - player.x, e.pos.z - player.z);
+  if (e.heavy && mV < e.mass * 2) {
+    beastFx.brace(e, e.pos.x - nx, e.pos.z - nz, rel);
+    if (!quiet || d < 40) beastCry(e, d);
+    return -1;
+  }
+  const J = (1.3 * rel) / (1 / mV + 1 / e.mass), dvA = J / e.mass, dvV = J / mV;
+  if (e.small) {
+    // bowled over: thrown on ahead and to the side it was on, a roll or two, then up and away
+    const sp = Math.min(9, 1.5 + dvA * 0.6), up = Math.min(4.5, 1.6 + dvA * 0.18);
+    const hx = fx * 0.6 + nx * 0.6, hz = fz * 0.6 + nz * 0.6, hl = Math.hypot(hx, hz) || 1;
+    beastFx.knock(e, (hx / hl) * sp, (hz / hl) * sp, up);
+  } else beastFx.stagger(e, nx, nz, Math.min(2.4, 0.35 + dvA * 0.25));
+  if (d < 70) { beastCry(e, d); audio.crash(clamp((0.45 - d / 150) * Math.min(1, rel / 10), 0.04, 0.45), e.small ? 0.1 : 0.25); }
+  return dvV;
+}
+// the boy's vehicle (or his camel or elephant) against the animals round it
+function hitBeasts() {
+  if (!ride || ride.water || ride.fly || knock.on || player.speed < 0.05 || !nearBeasts.length) return;
+  const four = !!ride.four, mP = MASS[ride.name] ?? 300;
+  const c = Math.cos(player.facing), sn = Math.sin(player.facing);
+  const vx = player.dirX * player.speed, vz = player.dirZ * player.speed;
+  // its footprint: the four-wheelers' box, or a short one down a two-wheeler's (or an animal's) length
+  const [bx, bz, hw, hd] = ride.box ?? (ride.mount ? [0, 0, ride.rad * 0.7, ride.rad * 1.5] : [0, 0.1, 0.3, 0.95]);
+  const cx = player.x + bx * c + bz * sn, cz = player.z - bx * sn + bz * c;
+  for (const e of nearBeasts) {
+    if (beastFx.busy(e)) continue;
+    const dx = e.pos.x - cx, dz = e.pos.z - cz;
+    if (Math.abs(dx) + Math.abs(dz) > hw + hd + e.r + 1) continue;
+    const lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+    const qx = clamp(lx, -hw, hw), qz = clamp(lz, -hd, hd);
+    let nx, nz;
+    if (qx === lx && qz === lz) { nx = player.dirX; nz = player.dirZ; } // (right under it: on the way it's going)
+    else {
+      const ex = lx - qx, ez = lz - qz, el = Math.hypot(ex, ez);
+      if (el > e.r + 0.12) continue;
+      nx = (ex * c + ez * sn) / el; nz = (-ex * sn + ez * c) / el;
+    }
+    const rel = vx * nx + vz * nz;
+    if (rel < 0.1 || perched(e)) continue;
+    const side = lx >= 0 ? 1 : -1;
+    if (rel < 1.8 || ride.mount) {
+      // at a crawl: eased aside, out of the path, to whichever side it's on (a heavy one turns and steps over)
+      const need = (hw + e.r + 0.4 - Math.abs(lx)) * (e.heavy ? 0.5 : 1);
+      if (need > 0.02) beastFx.nudge(e, c * side * need, -sn * side * need);
+      if (e.heavy && !ride.mount) { if (four) drive.v *= 0.9; else player.speed *= 0.9; }
+      if (!e.cryT || performance.now() - e.cryT > 6000) { e.cryT = performance.now(); beastCry(e, Math.hypot(e.pos.x - player.x, e.pos.z - player.z)); }
+      continue;
+    }
+    const dv = strikeBeast(e, nx, nz, player.dirX, player.dirZ, rel, mP, false);
+    if (dv < 0) {
+      // like walking into a wall: a bump and you stop (a two-wheeler's rider goes over the handlebars)
+      if (crashCool > 0) continue;
+      crashCool = 0.5;
+      audio.crash(clamp(rel / 9, 0.2, 1), 0.6);
+      if (!four && rel > 4.5) { startKnock(vx * 0.4 - nx * 2, 3.2, vz * 0.4 - nz * 2); toast(`Ouch! Straight into the ${BEAST_NAME[e.kind] ?? e.kind} — thrown off!`); return; }
+      else { if (four) drive.v = -drive.v * 0.2; else player.speed = 0; queueToast(`Bump! The ${BEAST_NAME[e.kind] ?? e.kind} doesn't budge`); }
+      continue;
+    }
+    if (four) drive.v = Math.sign(drive.v) * Math.max(0, Math.abs(drive.v) - dv);
+    else player.speed = Math.max(0, player.speed - dv);
+    if (!four && dv > 3.5) { const nm = ride.name; startKnock(vx * 0.4, 3, vz * 0.4); toast('Crash! Off the ' + nm); return; }
+    else if (performance.now() - beastToastT > 5000) {
+      beastToastT = performance.now();
+      queueToast(e.small ? `Oops! You knocked over a ${BEAST_NAME[e.kind] ?? 'small animal'} — it's up and off, unhurt` : `Whoa! The ${BEAST_NAME[e.kind] ?? 'animal'} staggers aside — slow down near animals`);
+    }
+  }
+}
+// the road traffic against the animals: knocked or shoved aside at speed, eased out of the way at a crawl
+function trafficBeasts() {
+  if (!nearBeasts.length) return;
+  for (const t of people.travellers.list) {
+    if (t.kind === 'walker' || t.crash || t.taken || !t.holder.visible || (t.speed ?? 0) < 0.3) continue;
+    if (Math.abs(t.p.x - player.x) + Math.abs(t.p.z - player.z) > 150) continue;
+    const c = Math.cos(t.heading), sn = Math.sin(t.heading), hl = t.veh ? t.veh.len / 2 : t.kind === 'cart' ? 2.6 : 0.9, hw = t.veh ? t.veh.half : t.kind === 'cart' ? 0.9 : 0.35;
+    for (const e of nearBeasts) {
+      if (beastFx.busy(e)) continue;
+      const dx = e.pos.x - t.p.x, dz = e.pos.z - t.p.z;
+      if (Math.abs(dx) + Math.abs(dz) > hl + hw + 2) continue;
+      const along = dx * sn + dz * c, across = dx * c - dz * sn;
+      if (Math.abs(along) > hl + e.r || Math.abs(across) > hw + e.r || along < -hl * 0.5 || perched(e)) continue;
+      const side = across >= 0 ? 1 : -1;
+      if (t.speed < 2.5 || e.heavy) {
+        const need = hw + e.r + 0.4 - Math.abs(across);
+        if (need > 0.02) beastFx.nudge(e, c * side * need, -sn * side * need);
+        continue;
+      }
+      const nx = sn * 0.7 + c * side * 0.7, nz = c * 0.7 - sn * side * 0.7;
+      strikeBeast(e, nx, nz, sn, c, t.speed * 0.8, t.veh ? (t.kind === 'bus' ? 7000 : 1500) : t.kind === 'cart' ? 700 : 150, true);
     }
   }
 }
@@ -1471,15 +1654,31 @@ function updateDiyas(dt) {
     if (d.life <= 0 || Math.abs(d.z) > PLAY_RADIUS) { scene.remove(d.g); diyas.splice(i, 1); }
   }
 }
+// E on the river bank: a handful of puffed rice tossed out onto the water; the fish come racing for it, the water
+// boils with them and they leap. (Once every little while: the next E is for the rod.)
+const FEED_COOL = 12;
+let fedAt = -1e9;
 function feedFish() {
+  fedAt = performance.now() / 1000;
   const side = Math.sign(player.x - riverX(player.z)) || 1;
-  boy.greetT = 0.8;
-  for (let k = 0; k < 6; k++) setTimeout(() => {
-    const x = riverX(player.z) + side * (RIVER_HALF - 1.2 - Math.random() * 2.2), z = player.z + (Math.random() - 0.5) * 3;
-    for (let i = 0; i < 4; i++) { const a = Math.random() * 6.28; swim.splash.emit(x, WY() + 0.04, z, Math.cos(a) * 0.5, 0.9 + Math.random() * 0.6, Math.sin(a) * 0.5, 0.5, 0.04, 0.16, 0.8); }
-    audio.splash(0.16 + Math.random() * 0.12);
-  }, 500 + k * 420 + Math.random() * 200);
-  toast('The fish come up for the puffed rice');
+  // a few metres out from the bank, where it's deep enough for them
+  let u = clamp(Math.abs(player.x - riverX(player.z)) - 4, 6, RIVER_HALF - 3);
+  const z = player.z + (Math.random() - 0.5) * 1.5;
+  while (u > 4 && heightAt(riverX(z) + side * u, z) > WATER_Y - 0.35) u -= 1;
+  const x = riverX(z) + side * u;
+  boy.greetT = 1.2;
+  player.facing = Math.atan2(x - player.x, z - player.z); // (turned to the water, the arm swinging out)
+  // the rice in the air: a spray of little white flecks arcing out and pattering down
+  const hx = player.x + Math.sin(player.facing) * 0.3, hz = player.z + Math.cos(player.facing) * 0.3, hy = player.y + 1.2, T = 0.75;
+  for (let i = 0; i < 26; i++) {
+    const tx = x + (Math.random() - 0.5) * 1.6, tz = z + (Math.random() - 0.5) * 1.6;
+    swim.splash.emit(hx, hy, hz, (tx - hx) / T, (WY() - hy) / T + 2.6, (tz - hz) / T, T + 0.1, 0.03, 0.03, 0.95);
+  }
+  setTimeout(() => {
+    const n = fish.feed(x, z);
+    audio.splash(0.25);
+    toast(n ? 'Puffed rice on the water — the fish come racing up for it 🐟' : 'Puffed rice on the water… the fish are slow to find it today');
+  }, T * 1000);
 }
 function haveChai() {
   if (wallet() >= 10) { purse.spent += 10; toast('A hot cup of chai ☕ · ₹10'); }
@@ -1660,9 +1859,9 @@ function nearAct() {
   const rd = riverDist(px, pz);
   if (rd < RIVER_HALF + 2.6 && rd > RIVER_HALF - 2.5) {
     if (ATMO.glow > 0.3) return { ask: 'float a diya on the river', run: floatDiya };
-    // (on alternate visits: feed the fish, or sit down and catch one)
-    return nearAct.fishNext ? { ask: 'sit and fish (or E again later to feed them)', run: () => { nearAct.fishNext = false; startFishing(riverX(pz), pz, WY()); } }
-      : { ask: 'scatter puffed rice for the fish (E again: fish)', run: () => { nearAct.fishNext = true; feedFish(); } };
+    // feed the fish — or, while they're still at the last handful, sit down and catch one
+    return performance.now() / 1000 - fedAt > FEED_COOL ? { ask: 'scatter puffed rice for the fish', run: feedFish }
+      : { ask: 'sit and fish (more rice in a moment)', run: () => startFishing(riverX(pz), pz, WY()) };
   }
   return null;
 }
@@ -1935,7 +2134,14 @@ async function build() {
       const dx = x - b.x, dz = z - b.z, c = Math.cos(b.rot), sn = Math.sin(b.rot);
       return Math.abs(dx * c - dz * sn) < 6 && Math.abs(dx * sn + dz * c) < b.hd + 30;
     }),
-    obstacles: () => vehicles.filter((v) => v !== ride && !v.water && !v.crash).map((v) => { const sh = parkedShape(v); return { x: sh.x, z: sh.z, r: (v.box ? Math.max(v.box[2], v.box[3]) : v.rad) + 0.3 }; }),
+    // what's parked, as boxes (a tractor and trolley parked along the verge is long but narrow: as a circle it
+    // used to reach out into the lane and hold everything up)
+    obstacles: () => {
+      const o = vehicles.filter((v) => v !== ride && !v.water && !v.crash).map((v) => { const sh = parkedShape(v); return sh.kind === 'b' ? { x: sh.x, z: sh.z, rot: sh.rot, hw: sh.hw + 0.25, hd: sh.hd + 0.25, r: Math.max(sh.hw, sh.hd) + 0.25 } : { x: sh.x, z: sh.z, r: sh.r + 0.3 }; });
+      // and the boy's own four-wheeler, all of it (not just where he sits: nobody drives into the back of his bus)
+      if (ride?.box && !ride.water && !ride.fly) { const [lx, lz, hw, hd] = ride.box, r = player.facing; o.push({ x: player.x + lx * Math.cos(r) + lz * Math.sin(r), z: player.z - lx * Math.sin(r) + lz * Math.cos(r), rot: r, hw: hw + 0.25, hd: hd + 0.25, r: Math.max(hw, hd) + 0.25 }); }
+      return o;
+    },
     onCricket: (kind, text) => { if (!cricketOn) return; $('ck-msg').textContent = text; $('ck-msg').classList.remove('pop'); void $('ck-msg').offsetWidth; $('ck-msg').classList.add('pop'); if (kind === 'boundary' || kind === 'wicket' || kind === 'result') audio.tink(0.7); if (kind === 'stop') stopCricket(); },
     onStumps: (d) => { audio.tock(clamp(1 - d / 40, 0, 1)); setTimeout(() => audio.tock(clamp(1 - d / 40, 0, 1) * 0.7), 90); },
     onBat: (d) => { audio.tock(clamp(1 - d / 60, 0, 1)); if (d < 35 && Math.random() < 0.5) { const [hi, ro] = pick([['चौका!', 'Chauka!'], ['शाबाश!', 'Shaabaash!'], ['भागो!', 'Bhaago!']]); setTimeout(() => audio.say(hi, { roman: ro, pitch: 1.9, rate: 1.2, volume: 1 - d / 40 }), 250); } },
@@ -2339,6 +2545,61 @@ function lerpAngle(a, b, t) {
   return a + d * t;
 }
 
+// ---- a four-wheeler's whole body against walls ----
+// The probe circles down a vehicle's middle leave its corners and flanks bare (a house corner or a thin wall
+// could slide half a metre into a bus), so the body itself — its footprint box — is pushed out of whatever it
+// overlaps: the shortest way out of each box (separating axes) or circle, a few rounds till it comes free.
+const _mtv = { x: 0, z: 0, d: 0 };
+function boxMtv(cx, cz, c, s, hw, hd, o) {
+  if (o.kind === 'c') {
+    const dx = o.x - cx, dz = o.z - cz, lx = dx * c - dz * s, lz = dx * s + dz * c;
+    const qx = clamp(lx, -hw, hw), qz = clamp(lz, -hd, hd);
+    let nx, nz, d;
+    if (qx === lx && qz === lz) { // (its centre inside the body: out through the nearer side)
+      const px = hw - Math.abs(lx), pz = hd - Math.abs(lz);
+      if (px < pz) { nx = -Math.sign(lx || 1); nz = 0; d = px + o.r; } else { nx = 0; nz = -Math.sign(lz || 1); d = pz + o.r; }
+    } else {
+      const ex = lx - qx, ez = lz - qz, e = Math.hypot(ex, ez);
+      if (e >= o.r) return null;
+      nx = -ex / e; nz = -ez / e; d = o.r - e;
+    }
+    _mtv.x = (nx * c + nz * s) * d; _mtv.z = (-nx * s + nz * c) * d; _mtv.d = d;
+    return _mtv;
+  }
+  const cb = Math.cos(o.rot), sb = Math.sin(o.rot), tx = o.x - cx, tz = o.z - cz;
+  let best = Infinity, bx = 0, bz = 0;
+  for (let i = 0; i < 4; i++) {
+    const ux = i === 0 ? c : i === 1 ? s : i === 2 ? cb : sb, uz = i === 0 ? -s : i === 1 ? c : i === 2 ? -sb : cb;
+    const rA = hw * Math.abs(c * ux - s * uz) + hd * Math.abs(s * ux + c * uz);
+    const rB = o.hw * Math.abs(cb * ux - sb * uz) + o.hd * Math.abs(sb * ux + cb * uz);
+    const t = tx * ux + tz * uz, ov = rA + rB - Math.abs(t);
+    if (ov <= 0) return null;
+    if (ov < best) { best = ov; const sg = t > 0 ? -1 : 1; bx = ux * sg; bz = uz * sg; }
+  }
+  _mtv.x = bx * best; _mtv.z = bz * best; _mtv.d = best;
+  return _mtv;
+}
+// push the driver's spot p (the body facing `facing`) out of everything solid; returns how deep it still is
+function bodyResolve(p, facing, y, extras) {
+  const [bx, bz, hw, hd] = ride.box, c = Math.cos(facing), s = Math.sin(facing);
+  const ox = bx * c + bz * s, oz = -bx * s + bz * c, reach = Math.hypot(hw, hd) + 0.6;
+  let worst = 0;
+  for (let it = 0; it < 4; it++) {
+    let cx = p.x + ox, cz = p.z + oz;
+    worst = 0;
+    const hit = (o) => { const m = boxMtv(cx, cz, c, s, hw, hd, o); if (m && m.d > 0.002) { p.x += m.x; p.z += m.z; cx += m.x; cz += m.z; if (m.d > worst) worst = m.d; } };
+    forColliders(cx, cz, reach, (o) => {
+      if (o.height !== undefined && y > o.height) return;
+      if (o.minY !== undefined && y < o.minY) return;
+      hit(o);
+    });
+    for (const v of vehicles) if (v !== ride && !v.water && !v.crash && Math.abs(v.park.x - cx) + Math.abs(v.park.z - cz) < reach + 6) hit(parkedShape(v));
+    for (const o of extras) if (Math.abs(o.x - cx) + Math.abs(o.z - cz) < reach + 6) hit(o);
+    if (worst < 0.01) break;
+  }
+  return worst;
+}
+
 function updatePlayer(dt) {
   if (knock.on) { updateKnock(dt); return; }
   if (drv) { updateTrainDrive(dt); return; }
@@ -2364,6 +2625,7 @@ function updatePlayer(dt) {
   const riding = !!ride;
   const depthHere = wet(player.x, player.z) ? WY() - groundHeight(player.x, player.z, player.y) : -9;
   const four = riding && !!ride.four;
+  player.halfW = riding ? (ride.box ? ride.box[2] : 0.45) : 0.3; // (how wide he is, to the traffic)
   const wantNitro = riding && !ride.water && ride.nitro && (keys.KeyN || keys.Space) && (four ? f > 0 && drive.v > 0 : len > 0);
   if (wantNitro && nitro.fuel > 0.02 && !nitro.locked) {
     if (!nitro.on) { nitro.on = true; audio.whoosh(); }
@@ -2383,6 +2645,7 @@ function updatePlayer(dt) {
     const ahead = heightAt(player.x + (mx / len) * 0.8, player.z + (mz / len) * 0.8) - heightAt(player.x, player.z);
     target *= clamp(1 - Math.max(0, ahead / 0.8 - 0.25) * 0.8, 0.45, 1);
   }
+  const pos0x = player.x, pos0z = player.z, facing0 = player.facing; // (where it was, before this frame's turn)
   if (four) {
     // throttle / brake / reverse, and a bicycle-model turn: yaw rate = v / wheelbase * tan(steer angle)
     const top = boosting ? ride.boost : running ? ride.run : ride.walk;
@@ -2432,6 +2695,14 @@ function updatePlayer(dt) {
     const p = { x: player.x + player.dirX * player.speed * dt, z: player.z + player.dirZ * player.speed * dt };
     const rad = riding ? ride.rad : 0.28;
     const want = { x: p.x, z: p.z };
+    // On wheels (or on the camel or the elephant), animals aren't walls: they're bowled over, shoved or nudged aside
+    // (see hitBeasts) — all but the really heavy ones (an elephant, a rhino, a giraffe), which stop you. On foot,
+    // everything still stands in your way.
+    const onWheels = riding && !ride.water;
+    const pcol = people.colliders();
+    const heavies = [];
+    for (const c of wild.colliders()) if (!onWheels || c.heavy) { pushOut(p, rad, c); if (onWheels) heavies.push(c); }
+    if (trackScene) for (const c of trackScene.bodies()) if (!onWheels || c.r > 0.9) { pushOut(p, rad, c); if (onWheels) heavies.push(c); } // (the tame elephants; the calf gets shoved)
     if (riding && ride.probes) {
       const fx = Math.sin(player.facing), fz = Math.cos(player.facing);
       for (const o of ride.probes) {
@@ -2439,21 +2710,23 @@ function updatePlayer(dt) {
         const q0x = q.x, q0z = q.z;
         resolveCollisions(q, rad, player.y);
         for (const v of vehicles) if (v !== ride && !v.water && !v.crash) pushOut(q, rad, parkedShape(v));
-        for (const c of people.colliders()) if (!c.person) pushOut(q, rad, c);
+        for (const c of pcol) if (!c.person && !c.beast) pushOut(q, rad, c);
         p.x += q.x - q0x; p.z += q.z - q0z;
       }
     } else resolveCollisions(p, rad, player.y);
     for (const v of vehicles) if (v !== ride && !v.water && !v.crash) pushOut(p, rad, parkedShape(v));
     for (const b of crashes.bodies) if (b.state !== 'fly') pushOut(p, rad, { kind: 'c', x: b.p.x, z: b.p.z, r: b.radius });
     for (const c of farm.colliders()) pushOut(p, rad, c);
-    for (const c of wild.colliders()) pushOut(p, rad, c);
-    if (trackScene) for (const c of trackScene.bodies()) pushOut(p, rad, c);
     if (!(riding && ride.water)) {
-      for (const c of people.colliders()) if (!(c.person && riding)) pushOut(p, rad, c);
-      for (const c of animals.colliders()) pushOut(p, rad, c);
-      if (herds) for (const c of herds.colliders()) if (!(c.person && riding)) pushOut(p, rad, c); // (a herder in the way is knocked over, not a wall)
-      for (const src of [hillLife, desert]) if (src) for (const c of src.colliders()) if (!(c.person && riding)) pushOut(p, rad, c);
-      if (buffs) for (const c of buffs.colliders()) pushOut(p, rad, c);
+      for (const c of pcol) if (!(c.person && riding) && !(c.beast && riding)) pushOut(p, rad, c);
+      if (!riding) {
+        for (const c of animals.colliders()) pushOut(p, rad, c);
+        if (herds) for (const c of herds.colliders()) pushOut(p, rad, c);
+        for (const src of [hillLife, desert]) if (src) for (const c of src.colliders()) pushOut(p, rad, c);
+        if (buffs) for (const c of buffs.colliders()) pushOut(p, rad, c);
+        // (the village's own cows, grazing by the houses: no walking through them either)
+        for (const c of village?.cowActors ?? []) if (Math.abs(c.x - p.x) + Math.abs(c.z - p.z) < 3) pushOut(p, rad, { kind: 'c', x: c.x, z: c.z, r: 0.5 });
+      }
     }
     for (const b of train.boxes) pushOut(p, 0.3, b);
     for (const b of train.closedBoxes()) pushOut(p, rad, b);
@@ -2477,6 +2750,34 @@ function updatePlayer(dt) {
     }
     const d = Math.hypot(p.x, p.z);
     if (d > PLAY_RADIUS) { p.x *= PLAY_RADIUS / d; p.z *= PLAY_RADIUS / d; }
+    // a four-wheeler's whole body, stepped along its move a few tens of centimetres at a time (fast, it could
+    // otherwise jump clean through a thin wall in one frame)
+    let wedged = 0, bodyPush = 0;
+    if (four && ride.box) {
+      const extras = heavies;
+      for (const c of pcol) if (!c.person && !c.beast && Math.abs(c.x - p.x) + Math.abs(c.z - p.z) < 16) extras.push(c);
+      const sx = p.x - pos0x, sz = p.z - pos0z, n = Math.max(1, Math.min(6, Math.ceil(Math.hypot(sx, sz) / 0.3)));
+      const q = { x: pos0x, z: pos0z }, q0x = p.x, q0z = p.z;
+      for (let k = 0; k < n; k++) {
+        q.x += sx / n; q.z += sz / n;
+        const bx = q.x, bz = q.z;
+        wedged = bodyResolve(q, player.facing, player.y, extras);
+        bodyPush -= (q.x - bx) * player.dirX + (q.z - bz) * player.dirZ; // (how much of the move was pushed back)
+      }
+      p.x = q.x; p.z = q.z;
+      if (wedged > 0.05 || ((p.x !== q0x || p.z !== q0z) && blocked(p.x, p.z) && !blocked(pos0x, pos0z))) {
+        // jammed (turned into a gap it doesn't fit): back to where it was, facing the way it was
+        player.facing = facing0;
+        p.x = pos0x; p.z = pos0z;
+        drive.v *= 0.5;
+      }
+    }
+    // driven hard into a wall: a thump, and it bounces back a little rather than grinding against it
+    if (four && bodyPush > player.speed * dt * 0.6 && Math.abs(drive.v) > 5 && crashCool <= 0) {
+      crashCool = 0.5;
+      audio.crash(clamp(Math.abs(drive.v) / 20, 0.2, 0.8), 1);
+      drive.v = -drive.v * 0.15;
+    }
     // a four-wheeler that runs into something stops, it doesn't slide along at full speed
     if (four) {
       const moved = (p.x - player.x) * player.dirX + (p.z - player.z) * player.dirZ, meant = player.speed * dt;
@@ -3687,11 +3988,13 @@ function frame(now) {
   if (!started) yaw += dt * 0.04;
   mark('pre');
   collectHittables();
+  collectBeasts(dt);
   if (friends && started) friends.update(dt, time);
   mark('hittables');
   people.update(dt, player);
   mark('people');
   trafficHits();
+  trafficBeasts();
   site.update(dt, player);
   kites.update(dt, player);
   mela?.update(dt, player);
@@ -3786,6 +4089,7 @@ function frame(now) {
   shrineLife?.update(dt, player);
   trackside?.update(dt, player, !!ATMO.night);
   trackScene?.update(dt, player, !!ATMO.night, 2.6 / Math.max(scene.fog.density, 0.0012));
+  beastFx.update(dt); // (after every animal's own update: a knocked one's tumble overrides it)
   mark('herds/hamlets/shops');
   clouds.material.uniforms.uTime.value = time;
   sky.position.copy(camera.position);
@@ -3997,6 +4301,7 @@ window.__gaon = {
   takeNear: () => { const t = nearTraffic(); return t ? takeTraffic(t) : null; },
   vehicles,
   drive,
+  get ride() { return ride; }, get fish() { return fish; }, beasts: () => nearBeasts, allBeasts: () => beastAll, beastFx, // (testing)
   toggleRide: () => toggleRide(),
   audio,
   renderer,

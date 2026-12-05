@@ -1112,9 +1112,9 @@ export function buildWildlife(scene) {
   for (let i = 0; i < 9; i++) { const sh = new Goat(SHEEP[i % 4], 0.95 + R() * 0.12, { ...J.sheep }, R, null, 'sheep'); sheep.push(sh); if (i % 3 === 0) sheep.push(new Goat(SHEEP[(i + 1) % 4], 0.6, { ...J.sheep }, R, sh, 'sheep')); }
   const bears = [new Grazer({ ...J.bears }, R, 'bear', null, 1.05), new Grazer({ ...J.bears }, R, 'bear', null, 0.95), new Grazer({ ...J.bears }, R, 'bear', null, 0.55)];
   // and out on their own all through the forest: a small group every hundred metres or so
-  const roamers = [];
+  const roamers = [], roamKind = new Map();
   for (const h of J.roamers) {
-    const home = { x: h.x, z: h.z, r: h.r }, k = h.kind;
+    const home = { x: h.x, z: h.z, r: h.r }, k = h.kind, n0 = roamers.length;
     if (k === 'deer') { const lead = new Herbivore(home, R, 'deer', null, 1.05, R() < 0.5); roamers.push(lead, new Herbivore({ ...home }, R, 'deer', lead, 0.92), new Herbivore({ ...home }, R, 'deer', lead, 0.6)); }
     else if (k === 'zebra') { const lead = new Herbivore(home, R, 'zebra', null, 1); roamers.push(lead, new Herbivore({ ...home }, R, 'zebra', lead, 0.95)); }
     else if (k === 'sheep') for (let i = 0; i < 4; i++) roamers.push(new Goat(SHEEP[i % 4], i === 3 ? 0.6 : 1, { ...home }, R, null, 'sheep'));
@@ -1125,12 +1125,13 @@ export function buildWildlife(scene) {
     else if (k === 'jackal') { const lead = new Wolf(home, R, null, 0, 'jackal'); roamers.push(lead, new Wolf(home, R, lead, 1, 'jackal')); }
     else if (k === 'buffalo') { const lead = new Grazer(home, R, 'buffalo', null, 1.1); roamers.push(lead, new Grazer({ ...home }, R, 'buffalo', lead, 0.95), new Grazer({ ...home }, R, 'buffalo', lead, 0.62)); }
     else if (k === 'leopard') roamers.push(new Tiger({ ...home, area: 40 }, R, 'leopard'));
+    for (let i = n0; i < roamers.length; i++) roamKind.set(roamers[i], k);
   }
   const all = [...crocs, tiger, ...leopards, ...wolves, ...elephants, ...lions, ...hyenas, ...buffalo, ...rhinos, ...monkeys, ...snakes,
     ...deer, ...zebras, ...giraffes, ...jackals, jTiger, ...jElephants, ...rhinos2, ...owls, jBirds,
     ...lions2, ...jLeopards, ...buffaloJ, ...jPeacocks, ...jRabbits, jBirds2, ...sheep, ...bears, ...roamers, ...jElephants3, ...rhinos3, ...ambushers];
   for (const a of all) scene.add(a.root);
-  let night = false;
+  let night = false, beastList = null;
   return {
     crocs, tiger, leopards, wolves, elephants, lions, hyenas, buffalo, rhinos, monkeys, snakes, deer, zebras, giraffes, jackals, owls, jBirds, all,
     setNight(v) { night = v; },
@@ -1148,12 +1149,25 @@ export function buildWildlife(scene) {
         a.update(dt, boy, ev, night);
       }
     },
+    // everything on the ground that a vehicle can run into, and what it is (see beasts.js); made once
+    beasts() {
+      if (beastList) return beastList;
+      beastList = [];
+      const add = (a, kind) => { if (a?.p && a.root) beastList.push({ a, kind }); };
+      for (const e of [...elephants, ...jElephants, ...jElephants3]) add(e, 'elephant');
+      for (const m of monkeys) add(m, 'monkey');
+      for (const q of jPeacocks) add(q, 'peacock');
+      for (const q of jRabbits) add(q, 'rabbit');
+      for (const a of [tiger, jTiger, ...leopards, ...jLeopards, ...ambushers, ...wolves, ...lions, ...lions2, ...hyenas, ...jackals, ...buffalo, ...buffaloJ, ...rhinos, ...rhinos2, ...rhinos3, ...deer, ...zebras, ...giraffes, ...sheep, ...bears]) add(a, a.kind ?? a.species);
+      for (const a of roamers) add(a, a.kind ?? a.species ?? roamKind.get(a));
+      return beastList;
+    },
     colliders() {
-      return [...leopards.map((l) => ({ kind: 'c', x: l.p.x, z: l.p.z, r: 0.35 })), ...elephants.map((e) => ({ kind: 'c', x: e.p.x, z: e.p.z, r: 1.3 * e.scale })), ...crocs.map((c) => ({ kind: 'c', x: c.x, z: c.z, r: 0.5 })), { kind: 'c', x: tiger.p.x, z: tiger.p.z, r: 0.5 }, ...wolves.map((w) => ({ kind: 'c', x: w.p.x, z: w.p.z, r: 0.3 })),
-        ...[...lions, ...lions2].map((l) => ({ kind: 'c', x: l.p.x, z: l.p.z, r: 0.5 })), ...buffaloJ.map((g) => ({ kind: 'c', x: g.p.x, z: g.p.z, r: 0.8 * g.scale })), ...[...buffalo, ...rhinos, ...rhinos2].map((g) => ({ kind: 'c', x: g.p.x, z: g.p.z, r: 0.8 * g.scale })),
-        ...[...jElephants, ...jElephants3].map((e) => ({ kind: 'c', x: e.p.x, z: e.p.z, r: 1.3 * e.scale })), { kind: 'c', x: jTiger.p.x, z: jTiger.p.z, r: 0.5 },
-        ...rhinos3.map((g) => ({ kind: 'c', x: g.p.x, z: g.p.z, r: 0.8 * g.scale })), ...ambushers.map((t) => ({ kind: 'c', x: t.p.x, z: t.p.z, r: 0.6 })),
-        ...[...zebras, ...giraffes].map((g) => ({ kind: 'c', x: g.p.x, z: g.p.z, r: g.spec.rad * g.scale }))];
+      return [...leopards.map((l) => ({ kind: 'c', x: l.p.x, z: l.p.z, r: 0.35 })), ...elephants.map((e) => ({ kind: 'c', x: e.p.x, z: e.p.z, r: 1.3 * e.scale, heavy: e.scale >= 0.7 })), ...crocs.map((c) => ({ kind: 'c', x: c.x, z: c.z, r: 0.5 })), { kind: 'c', x: tiger.p.x, z: tiger.p.z, r: 0.5 }, ...wolves.map((w) => ({ kind: 'c', x: w.p.x, z: w.p.z, r: 0.3 })),
+        ...[...lions, ...lions2].map((l) => ({ kind: 'c', x: l.p.x, z: l.p.z, r: 0.5 })), ...buffaloJ.map((g) => ({ kind: 'c', x: g.p.x, z: g.p.z, r: 0.8 * g.scale })), ...[...buffalo, ...rhinos, ...rhinos2].map((g) => ({ kind: 'c', x: g.p.x, z: g.p.z, r: 0.8 * g.scale, heavy: g.kind === 'rhino' && g.scale >= 0.7 })),
+        ...[...jElephants, ...jElephants3].map((e) => ({ kind: 'c', x: e.p.x, z: e.p.z, r: 1.3 * e.scale, heavy: e.scale >= 0.7 })), { kind: 'c', x: jTiger.p.x, z: jTiger.p.z, r: 0.5 },
+        ...rhinos3.map((g) => ({ kind: 'c', x: g.p.x, z: g.p.z, r: 0.8 * g.scale, heavy: g.scale >= 0.7 })), ...ambushers.map((t) => ({ kind: 'c', x: t.p.x, z: t.p.z, r: 0.6 })),
+        ...[...zebras, ...giraffes].map((g) => ({ kind: 'c', x: g.p.x, z: g.p.z, r: g.spec.rad * g.scale, heavy: g.kind === 'giraffe' && g.scale >= 0.7 }))];
     },
     nearest(x, z) {
       let m = Infinity, kind = null;

@@ -1388,7 +1388,7 @@ export function buildPeople(scene, village, hooks = {}) {
       return o;
     },
     colliders() {
-      return [...villagers.filter((v) => !(v.person.fallT > 0) && !v.person.gone).map((v) => ({ kind: 'c', x: v.p.x, z: v.p.z, r: 0.28, person: true })), ...dogs.map((d) => ({ kind: 'c', x: d.p.x, z: d.p.z, r: 0.3 })), ...travellers.colliders()];
+      return [...villagers.filter((v) => !(v.person.fallT > 0) && !v.person.gone).map((v) => ({ kind: 'c', x: v.p.x, z: v.p.z, r: 0.28, person: true })), ...dogs.map((d) => ({ kind: 'c', x: d.p.x, z: d.p.z, r: 0.3, beast: true })), ...travellers.colliders()];
     },
   };
 }
@@ -2120,8 +2120,15 @@ function buildTravellers(scene, hooks) {
         t.loop.at(t.s + (t.kind === 'cart' ? 3.5 : big ? t.veh.len / 2 + 3 : t.motor ? 4 : 1.6), ahead);
         // (looking ahead along its own line: if it has pulled over or out, that's where it's going)
         if (t.lat) { ahead.x += Math.cos(t.heading) * t.lat; ahead.z -= Math.sin(t.heading) * t.lat; }
-        // the boy standing in the road: wait for him a moment (and toot), then go round him
-        const boyBlock = !(t.squeezeT > 0) && Math.hypot(boy.x - ahead.x, boy.z - ahead.z) < (t.kind === 'cart' ? 2.4 : big ? 3.2 : t.motor ? 2.6 : 1.8);
+        // the boy standing in the road: wait for him a moment (and toot), then go round him. (Only if he's really
+        // in its path — standing on the verge beside the lane, as he does at the start, he holds nobody up.)
+        const boyBlock = !(t.squeezeT > 0) && (() => {
+          const hx = Math.sin(t.heading), hz = Math.cos(t.heading), bdx = boy.x - t.p.x, bdz = boy.z - t.p.z;
+          const along = bdx * hx + bdz * hz, side = Math.abs(bdx * hz - bdz * hx);
+          const half = t.veh ? t.veh.half : t.kind === 'cart' ? 0.9 : t.kind === 'walker' ? 0.3 : 0.4;
+          const look = sizeOf(t) + (t.kind === 'walker' ? 1.3 : t.kind === 'cart' ? 2.4 : big ? 3.4 : t.motor ? 2.6 : 1.8);
+          return along > 0 && along < look && side < half + (boy.halfW ?? 0.3) + 0.35;
+        })();
         // (people on foot just wait a couple of seconds, then step round him)
         if (t.kind === 'walker') t.boyWait = boyBlock ? (t.boyWait ?? 0) + dt : 0;
         let blocked = boyBlock && !(t.kind === 'walker' && t.boyWait > 2);
@@ -2162,8 +2169,12 @@ function buildTravellers(scene, hooks) {
           }
           if (!squeezing) for (const ob of obstacles) {
             const dx = ob.x - t.p.x, dz = ob.z - t.p.z;
+            if (Math.abs(dx) + Math.abs(dz) > reach + ob.r * 2 + 4) continue;
             const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
-            if (along > 0 && along < reach + ob.r && side < (t.veh ? t.veh.half : 0.6) + ob.r) { blocked = true; blocker = ob; }
+            // (its half-size along our way and across it: a box turned to suit, or a circle)
+            let ea = ob.r, es = ob.r;
+            if (ob.hw !== undefined) { const da = ob.rot - t.heading, ca = Math.abs(Math.cos(da)), sa = Math.abs(Math.sin(da)); es = ob.hw * ca + ob.hd * sa; ea = ob.hw * sa + ob.hd * ca; }
+            if (along > 0 && along - ea < reach && side < (t.veh ? t.veh.half : 0.6) + es) { blocked = true; blocker = ob; }
           }
           // held up by something that isn't moving off: after a couple of seconds, pull out to the side away
           // from it and creep past (whatever it is, a stopped bus, a parked scooter, a jam at a crossing)
