@@ -47,8 +47,8 @@ function thana(B) {
   const sign = new THREE.MeshStandardMaterial({ roughness: 0.6, map: canvasTex(1024, 192, (c, w, h) => {
     c.fillStyle = '#1d3f8f'; c.fillRect(0, 0, w, h); c.strokeStyle = '#f2f2ee'; c.lineWidth = 8; c.strokeRect(8, 8, w - 16, h - 16);
     c.fillStyle = '#f2f2ee'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = 'bold 64px "Noto Sans Devanagari", Arial'; c.fillText(`पुलिस थाना ${B.hi}`, w / 2, h * 0.36);
-    c.font = 'bold 50px Arial'; c.fillText(`POLICE STATION · ${B.name.toUpperCase()}`, w / 2, h * 0.74);
+    c.font = 'bold 72px Arial'; c.fillText('POLICE STATION', w / 2, h * 0.36);
+    c.font = 'bold 54px Arial'; c.fillText(B.name.toUpperCase(), w / 2, h * 0.74);
   }) });
   add(new THREE.PlaneGeometry(6.4, 1.2), sign, 0, 4.75, 2.32);
   // the wireless mast on the roof

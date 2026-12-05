@@ -30,7 +30,7 @@ const damp = (dt, r) => 1 - Math.exp(-dt * r);
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function buildFriends(scene, ctx) {
-  // ctx: { player, boy, camera, ride(), onFoot(), toast(text), say(hi, roman, female), heightAt }
+  // ctx: { player, boy, camera, ride(), onFoot(), toast(text), say(text, female), heightAt }
   const friends = [];
   let marking = false, target = null, held = 0, used = false, nameI = 0;
   // the marker: a gold ring on the ground and an arrow over the head
@@ -89,7 +89,7 @@ export function buildFriends(scene, ctx) {
     const f = { person, orig, name, female, x: t.x, z: t.z, face: person.root.rotation.y, mode: 'walk', seat: null, speed: 0, wave: 1.2 };
     friends.push(f);
     ctx.toast(`${name} is your friend now! ${female ? 'She' : 'He'} will come along wherever you go 🤝`);
-    ctx.say(female ? ['चलो, मैं भी चलती हूँ!', 'Chalo, main bhi chalti hoon!'] : ['चलो दोस्त, मैं भी चलता हूँ!', 'Chalo dost, main bhi chalta hoon!'], female);
+    ctx.say(female ? 'Come on, I’ll come too!' : 'Come on, friend, I’ll come along!', female);
   }
   function farewell(f) {
     unseat(f);
@@ -98,7 +98,7 @@ export function buildFriends(scene, ctx) {
     f.orig.gone = false; f.orig.root.visible = true;
     friends.splice(friends.indexOf(f), 1);
     ctx.toast(`${f.name} waves goodbye and heads back home 👋`);
-    ctx.say(['फिर मिलेंगे!', 'Phir milenge!'], f.female);
+    ctx.say('See you again!', f.female);
   }
   // into a seat in whatever the boy is riding (parented to the boy, so they move, lean and bump with it)
   function seatIn(f, k, v) {

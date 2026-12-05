@@ -27,7 +27,7 @@ function ambulanceSide() {
     redCross(g, w * 0.2, h * 0.36, 170);
     g.fillStyle = '#d4161c'; g.font = 'bold 150px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('108', w * 0.6, h * 0.34);
     g.fillStyle = '#1a3c8a'; g.font = 'bold 54px Arial'; g.fillText('AMBULANCE', w * 0.6, h * 0.53);
-    g.font = 'bold 34px "Kohinoor Devanagari", Arial'; g.fillStyle = '#d4161c'; g.fillText('आपातकालीन सेवा', w * 0.6, h * 0.92);
+    g.font = 'bold 34px Arial'; g.fillStyle = '#d4161c'; g.fillText('EMERGENCY SERVICE', w * 0.6, h * 0.92);
   });
 }
 // the fire tender's lockers: red roller shutters with their ribs, a white stripe, 101 and FIRE & RESCUE
@@ -132,7 +132,7 @@ export class Ambulance extends EmergencyVehicle {
     this.kind = 'ambulance';
     this.wheelR = 0.38;
     this.L = { saddle: V(0, 1.02, 0.85), bar: V(0, 1.4, 1.25) };
-    this.build({ len: 5.1, wid: 1.95, cabZ: 1.4, offX: 0.45, wheelR: 0.38, wheelX: 0.86, axles: [1.75, -1.55], roofY: 2.12, lampY: 0.9, plate: 'HR 26 GA 108' });
+    this.build({ len: 5.1, wid: 1.95, cabZ: 1.4, offX: 0.45, wheelR: 0.38, wheelX: 0.86, axles: [1.75, -1.55], roofY: 2.12, lampY: 0.9, plate: 'ZM 26 GA 108' });
     const add = this.add;
     const white = new THREE.MeshPhysicalMaterial({ color: '#f6f6f2', roughness: 0.3, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.2 });
     const black = std('#151515', { roughness: 0.6 }), trim = std('#2a2a2a', { roughness: 0.8 });
@@ -174,7 +174,7 @@ export class FireTruck extends EmergencyVehicle {
     this.kind = 'firetruck';
     this.wheelR = 0.5;
     this.L = { saddle: V(0, 1.42, 2.25), bar: V(0, 1.85, 2.68) };
-    this.build({ len: 7.4, wid: 2.35, cabZ: 2.4, offX: 0.55, wheelR: 0.5, wheelX: 0.98, axles: [2.55, -2.1], roofY: 2.75, lampY: 1.05, plate: 'HR 26 FS 101' });
+    this.build({ len: 7.4, wid: 2.35, cabZ: 2.4, offX: 0.55, wheelR: 0.5, wheelX: 0.98, axles: [2.55, -2.1], roofY: 2.75, lampY: 1.05, plate: 'ZM 26 FS 101' });
     const add = this.add;
     const red = new THREE.MeshPhysicalMaterial({ color: '#c4161c', roughness: 0.32, metalness: 0.15, clearcoat: 0.7, clearcoatRoughness: 0.2 });
     const black = std('#151515', { roughness: 0.6 }), trim = std('#2a2a2a', { roughness: 0.8 }), chrome = std('#d4d8dc', { metalness: 0.95, roughness: 0.18 });
@@ -188,7 +188,7 @@ export class FireTruck extends EmergencyVehicle {
     for (const sx of [-1, 1]) { const d = add(new THREE.PlaneGeometry(4.5, 1.7), lockers, sx * 1.181, 1.9, -1.25); d.rotation.y = sx * Math.PI / 2; if (sx < 0) d.scale.x = -1; }
     // a white stripe and FIRE on the cab, the big windscreen, side windows
     for (const sx of [-1, 1]) {
-      const s = add(new THREE.PlaneGeometry(2.25, 0.4), new THREE.MeshStandardMaterial({ map: canvasTex(512, 96, (g2, w, h) => { g2.fillStyle = '#f4f4f0'; g2.fillRect(0, 0, w, h); g2.fillStyle = '#c4161c'; g2.font = 'bold 66px Arial'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('अग्निशमन  FIRE', w / 2, h / 2 + 3); }), roughness: 0.5 }), sx * 1.181, 1.35, 2.5);
+      const s = add(new THREE.PlaneGeometry(2.25, 0.4), new THREE.MeshStandardMaterial({ map: canvasTex(512, 96, (g2, w, h) => { g2.fillStyle = '#f4f4f0'; g2.fillRect(0, 0, w, h); g2.fillStyle = '#c4161c'; g2.font = 'bold 66px Arial'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.fillText('FIRE SERVICE', w / 2, h / 2 + 3); }), roughness: 0.5 }), sx * 1.181, 1.35, 2.5);
       s.rotation.y = sx * Math.PI / 2; if (sx < 0) s.scale.x = -1;
       const w = add(new THREE.PlaneGeometry(1.4, 0.7), glass, sx * 1.18, 2.3, 2.6); w.rotation.y = sx * Math.PI / 2;
       add(RB(0.1, 0.35, 0.2, 0.03), black, sx * 1.32, 2.2, 3.4); // mirrors

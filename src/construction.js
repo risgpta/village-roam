@@ -53,8 +53,8 @@ function signTexture() {
   x.fillStyle = '#f2c21a'; x.fillRect(0, 0, 512, 192);
   x.strokeStyle = '#1a1a1a'; x.lineWidth = 10; x.strokeRect(6, 6, 500, 180);
   x.fillStyle = '#1a1a1a'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.font = 'bold 50px "Tiro Devanagari Hindi", "Kohinoor Devanagari", sans-serif';
-  x.fillText('निर्माण कार्य जारी है', 256, 70);
+  x.font = 'bold 50px Arial, sans-serif';
+  x.fillText('CONSTRUCTION SITE', 256, 70);
   x.font = 'bold 32px sans-serif';
   x.fillText('WORK IN PROGRESS', 256, 140);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
@@ -492,7 +492,7 @@ export function buildConstruction(scene, site, hooks = {}) {
         G.worldToLocal(P_.setY(Y));
         if (Math.abs(P_.x) < 9 && P_.z > -7 && P_.z < 9 && clock - lastShout > 25) {
           lastShout = clock;
-          hooks.say?.(...(Math.random() < 0.5 ? ['अरे बेटा, ध्यान से! यहाँ काम चल रहा है', 'Arey beta, dhyaan se! Yahan kaam chal raha hai'] : ['ईंटों से दूर रहना, चोट लग जाएगी', 'Inton se door rehna, chot lag jaayegi']));
+          hooks.say?.(Math.random() < 0.5 ? 'Careful, kid! There’s work going on here' : 'Keep away from the bricks, you’ll get hurt');
         }
       }
     },

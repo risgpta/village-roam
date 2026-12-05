@@ -1010,8 +1010,8 @@ export class Ambience {
       pitch: [[0, 330 * p], [0.3, 380 * p], [1, 320 * p]], f1: [[0, 560], [0.3, 720], [1, 600]], f2: [[0, 1750], [0.3, 1900], [1, 1800]], f3: [[0, 2900], [1, 2900]] });
   }
   // No synthetic voices: what someone says is handed on as a line of text (a caption), and they act it out.
-  say(text, { volume = 1, roman = null } = {}) {
-    if (volume > 0.3) this.onSay?.(text, roman);
+  say(text, { volume = 1 } = {}) {
+    if (volume > 0.3) this.onSay?.(text);
   }
 
   env(node, peak, a, d, t0) {

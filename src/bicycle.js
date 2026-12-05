@@ -332,7 +332,7 @@ export class Moped {
     const speedo = add(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 14).rotateX(-0.6), mats.frame, this.fork); speedo.position.copy(fl(V(0, M.bar.y + 0.06, M.bar.z + 0.03)));
     const dial = add(new THREE.CircleGeometry(0.04, 14), new THREE.MeshStandardMaterial({ color: '#f2efe6', roughness: 0.4 }), this.fork); dial.position.copy(fl(V(0, M.bar.y + 0.085, M.bar.z + 0.01))); dial.rotation.x = -Math.PI / 2 + 0.6;
     const plateC = document.createElement('canvas'); plateC.width = 128; plateC.height = 48;
-    { const pg = plateC.getContext('2d'); pg.fillStyle = '#f2f0e6'; pg.fillRect(0, 0, 128, 48); pg.strokeStyle = '#111'; pg.lineWidth = 3; pg.strokeRect(2, 2, 124, 44); pg.fillStyle = '#111'; pg.font = 'bold 20px Arial'; pg.textAlign = 'center'; pg.fillText('UP 32 K 4417', 64, 31); }
+    { const pg = plateC.getContext('2d'); pg.fillStyle = '#f2f0e6'; pg.fillRect(0, 0, 128, 48); pg.strokeStyle = '#111'; pg.lineWidth = 3; pg.strokeRect(2, 2, 124, 44); pg.fillStyle = '#111'; pg.font = 'bold 20px Arial'; pg.textAlign = 'center'; pg.fillText('XKR 4417', 64, 31); }
     const plateT = new THREE.CanvasTexture(plateC); plateT.colorSpace = THREE.SRGBColorSpace;
     const plate = add(new THREE.PlaneGeometry(0.16, 0.06), new THREE.MeshStandardMaterial({ map: plateT, roughness: 0.5 })); plate.position.set(0, 0.52, -0.83); plate.rotation.y = Math.PI;
     this.exhaust = new THREE.Vector3(0.17, 0.27, -0.8);

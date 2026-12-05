@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Gaon — a village walk</title>
-    <meta name="description" content="A peaceful Indian village you can explore in your browser: ride the trains, drive the village bus, play gully cricket with the kids, find hidden postcards. No download, no sign-up." />
+    <meta name="description" content="A peaceful country village in Marigold Vale you can explore in your browser: ride the trains, drive the village bus, play street cricket with the kids, find hidden postcards. No download, no sign-up." />
     <meta name="theme-color" content="#1d1a16" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="./favicon-32.png" type="image/png" sizes="32x32" />
@@ -13,20 +13,20 @@
     <link rel="canonical" href="https://risgpta.github.io/village-roam/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Gaon" />
-    <meta property="og:title" content="Gaon — a peaceful Indian village in your browser" />
-    <meta property="og:description" content="Wander a living Indian village: steam trains, canal country, gully cricket, chai at the stall, hidden postcards to find. Free, no download." />
+    <meta property="og:title" content="Gaon — a peaceful village in your browser" />
+    <meta property="og:description" content="Wander a living country village: steam trains, canal country, street cricket, tea at the stall, hidden postcards to find. Free, no download." />
     <meta property="og:url" content="https://risgpta.github.io/village-roam/" />
     <meta property="og:image" content="https://risgpta.github.io/village-roam/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A steam train crossing fields beside a village at golden hour" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Gaon — a peaceful Indian village in your browser" />
-    <meta name="twitter:description" content="Steam trains, canal country, gully cricket, chai, hidden postcards. Free, no download." />
+    <meta name="twitter:title" content="Gaon — a peaceful village in your browser" />
+    <meta name="twitter:description" content="Steam trains, canal country, street cricket, tea at the stall, hidden postcards. Free, no download." />
     <meta name="twitter:image" content="https://risgpta.github.io/village-roam/og.jpg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Tiro+Devanagari+Hindi&family=Inter:wght@400;500&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Inter:wght@400;500&display=swap" rel="stylesheet" />
     <style>
       :root { --ink: #fbf3e4; --muted: rgba(251, 243, 228, 0.72); --accent: #f2b544; }
       * { box-sizing: border-box; }
@@ -72,7 +72,7 @@
       .orn span { width: 56px; height: 1px; background: linear-gradient(90deg, transparent, rgba(242, 181, 68, 0.55)); }
       .orn span:last-child { transform: scaleX(-1); }
       .orn i { width: 6px; height: 6px; transform: rotate(45deg); background: var(--accent); opacity: .85; }
-      .hi { font-family: 'Tiro Devanagari Hindi', serif; font-size: 64px; line-height: 1; color: var(--accent); }
+      .sub { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 22px; letter-spacing: 0.12em; color: var(--accent); margin: -4px 0 6px; }
       h1 { font-family: 'Cormorant Garamond', serif; font-weight: 500; font-size: 44px; margin: 14px 0 10px; letter-spacing: 0.04em; }
       .card p { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 21px; color: var(--muted); line-height: 1.5; margin: 0 auto; max-width: 460px; text-wrap: balance; }
       #start {
@@ -120,7 +120,7 @@
       #bigmap.show { opacity: 1; visibility: visible; }
       .bm-card { padding: 12px 14px 14px; border-radius: 18px; background: rgba(24, 19, 14, 0.82); border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 20px 60px rgba(0,0,0,0.45); }
       .bm-head { display: flex; align-items: center; gap: 12px; padding: 0 4px 10px; }
-      .bm-title { font-family: 'Tiro Devanagari Hindi', 'Cormorant Garamond', serif; font-size: 20px; color: var(--accent); }
+      .bm-title { font-family: 'Cormorant Garamond', serif; font-size: 20px; color: var(--accent); }
       .bm-hint { margin-left: auto; font-size: 12px; color: var(--muted); }
       #bm-close { background: rgba(255,255,255,0.1); border: 0; color: var(--ink); width: 28px; height: 28px; border-radius: 99px; cursor: pointer; }
       #bm-canvas { display: block; width: min(78vh, 86vw - 250px); height: min(78vh, 86vw - 250px); border-radius: 12px; cursor: grab; touch-action: none; }
@@ -149,7 +149,7 @@
       #boathud { position: absolute; right: 18px; bottom: 60px; width: 230px; padding: 12px 16px 13px; border-radius: 16px; background: rgba(36, 26, 16, 0.55); backdrop-filter: blur(10px); border: 1px solid rgba(255, 228, 180, 0.18); color: var(--ink); opacity: 0; transform: translateY(8px); transition: opacity .35s, transform .35s; pointer-events: none; }
       #boathud.show { opacity: 1; transform: none; }
       .bh-top { font: 600 11px Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-      .bh-top b { font: 400 17px 'Tiro Devanagari Hindi', serif; letter-spacing: 0; text-transform: none; color: var(--accent); margin-right: 6px; }
+      .bh-top b { font: 400 17px 'Cormorant Garamond', serif; letter-spacing: 0; text-transform: none; color: var(--accent); margin-right: 6px; }
       .bh-mid { display: flex; align-items: center; gap: 10px; margin: 6px 0 4px; }
       #bh-oars { width: 92px; height: 42px; flex: none; }
       #bh-oarL, #bh-oarR { transition: transform .12s ease-out; }
@@ -212,7 +212,7 @@
       body.cine #hud .hint, body.cine #minimap { opacity: 0; }
       #lockhint { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 13px; color: var(--muted); opacity: 0; transition: opacity .6s; }
       body.started:not(.locked) #lockhint { opacity: 0.85; }
-      @media (max-width: 600px) { .hi { font-size: 48px; } h1 { font-size: 34px; } .hint { display: none; } }
+      @media (max-width: 600px) { .sub { font-size: 18px; } h1 { font-size: 34px; } .hint { display: none; } }
       /* ---- cleaner HUD ---- */
       /* the weather switches, the postcard counter */
       #wxbar { position: absolute; top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: rgba(18, 14, 10, 0.45); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.12); pointer-events: auto; }
@@ -244,7 +244,7 @@
       .al-card { width: min(980px, 94vw); max-height: 88vh; overflow: auto; border-radius: 18px; padding: 18px 20px 22px; background: #f6ecd8; color: #2a1d0c; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
       .al-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 12px; }
       .al-title { font: 500 28px 'Cormorant Garamond', serif; }
-      .al-title b { font-family: 'Tiro Devanagari Hindi', serif; color: #a8352a; font-weight: 400; margin-right: 8px; }
+      .al-title b { font-family: 'Cormorant Garamond', serif; color: #a8352a; font-weight: 400; margin-right: 8px; }
       #pc-sub { font-size: 12.5px; color: #6a5a44; flex: 1; }
       #al-close { border: 0; background: #2a1d0c; color: #f6ecd8; border-radius: 999px; width: 30px; height: 30px; cursor: pointer; }
       #pc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
@@ -253,7 +253,6 @@
       .pc-card:nth-child(2n).got { transform: rotate(0.7deg); }
       .pc-img { height: 96px; border-radius: 4px; background: #d8ccb4 center/cover; display: grid; place-items: center; font: 600 36px 'Cormorant Garamond', serif; color: rgba(42,29,12,0.35); }
       .pc-t { font: 600 13px Inter, sans-serif; margin-top: 7px; }
-      .pc-hi { font: 15px 'Tiro Devanagari Hindi', serif; color: #a8352a; }
       .pc-hint { font-size: 11.5px; color: #6a5a44; margin-top: 3px; line-height: 1.35; }
       /* gully cricket */
       #cricket { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); display: none; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
@@ -281,7 +280,7 @@
       #help.show { opacity: 1; visibility: visible; }
       .hp-card { width: min(720px, calc(100vw - 32px)); max-height: min(82vh, 760px); display: flex; flex-direction: column; border-radius: 18px; background: rgba(24, 19, 14, 0.92); border: 1px solid rgba(255,255,255,0.14); box-shadow: 0 24px 70px rgba(0,0,0,0.5); overflow: hidden; }
       .hp-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px 10px; }
-      .hp-title { font-family: 'Tiro Devanagari Hindi', 'Cormorant Garamond', serif; font-size: 21px; color: var(--accent); }
+      .hp-title { font-family: 'Cormorant Garamond', serif; font-size: 21px; color: var(--accent); }
       .hp-sub { font-size: 12px; color: var(--muted); }
       #hp-close { margin-left: auto; background: rgba(255,255,255,0.1); border: 0; color: var(--ink); width: 30px; height: 30px; border-radius: 99px; cursor: pointer; font-size: 14px; }
       .hp-tabs { display: flex; gap: 4px; padding: 0 14px 10px; overflow-x: auto; border-bottom: 1px solid rgba(255,255,255,0.1); scrollbar-width: none; }
@@ -297,7 +296,6 @@
       #help kbd { background: rgba(255,255,255,0.9); color: #1d1a16; border: 0; border-radius: 5px; padding: 1px 6px; font-size: 10.5px; font-weight: 700; margin-right: 2px; }
       #help .place { padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
       #help .place b { font-weight: 600; font-size: 13.5px; }
-      #help .place .hi { font-family: 'Tiro Devanagari Hindi', serif; color: var(--accent); margin-left: 6px; font-size: 13px; }
       #help .place p { margin: 3px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
       #help .tip { font-size: 12.5px; color: var(--muted); margin: 10px 0 0; line-height: 1.55; }
       @media (max-width: 600px) { #help .row { grid-template-columns: 1fr; gap: 2px; } }
@@ -351,8 +349,7 @@
       #toast { font-size: 28px; }
       #caption { position: absolute; left: 50%; bottom: 112px; transform: translate(-50%, 6px); display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 16px 7px; border-radius: 14px; background: rgba(18, 14, 10, 0.42); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 0; transition: opacity .5s, transform .5s; white-space: nowrap; pointer-events: none; }
       #caption.show { opacity: 1; transform: translate(-50%, 0); }
-      #caption .cap-hi { font-family: 'Tiro Devanagari Hindi', serif; font-size: 17px; }
-      #caption .cap-ro { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 15px; color: var(--muted); }
+      #caption .cap-line { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 19px; }
       body.cine #caption { bottom: 12vh; }
       #minimap, .btns, .hint, #place { transition: opacity 1.6s; }
       body.sitting #minimap, body.sitting .btns, body.sitting .hint, body.sitting #place { opacity: 0; }
@@ -361,10 +358,10 @@
   <body>
     <div id="overlay">
       <div class="card">
-        <div class="hi">गाँव</div>
         <h1>Gaon</h1>
+        <div class="sub">a village in Marigold Vale</div>
         <div class="orn" aria-hidden="true"><span></span><i></i><span></span></div>
-        <p>A quiet walk through an Indian village — wind in the neem trees, a river slipping past, a train far off in the hills, nowhere to be.</p>
+        <p>A quiet walk through a country village — wind in the neem trees, a river slipping past, a train far off in the hills, nowhere to be.</p>
         <div class="gate">
           <button id="start" disabled>Preparing the village…</button>
           <div id="loadbar" aria-hidden="true">
@@ -398,7 +395,7 @@
           <button id="set-reset">Back to the defaults</button>
         </div>
       </div>
-      <div id="album"><div class="al-card"><div class="al-head"><span class="al-title"><b>डाक</b>Postcards</span><span id="pc-sub"></span><button id="al-close" title="Close (O)">✕</button></div><div id="pc-grid"></div></div></div>
+      <div id="album"><div class="al-card"><div class="al-head"><span class="al-title">Postcards</span><span id="pc-sub"></span><button id="al-close" title="Close (O)">✕</button></div><div id="pc-grid"></div></div></div>
       <div id="prompt"></div>
       <div id="speedlines"></div>
       <div id="minimap">
@@ -407,12 +404,12 @@
       </div>
       <div id="bigmap">
         <div class="bm-card">
-          <div class="bm-head"><span class="bm-title">गाँव — the area map</span><span class="bm-tabs" id="bm-tabs"><button data-mode="places"><kbd>1</kbd> 📍 Places</button><button data-mode="trains"><kbd>2</kbd> 🚂 Trains</button><button data-mode="roads"><kbd>3</kbd> 🚌 Buses &amp; jeeps</button></span><span class="bm-hint">scroll to zoom · drag to move · <kbd>Tab</kbd> / <kbd>Esc</kbd> to close</span><span class="bm-tools"><button id="bm-in" title="Zoom in">+</button><button id="bm-out" title="Zoom out">−</button><button id="bm-me" title="Centre on me">⌖</button><button id="bm-all" title="Show the whole map">⤢</button></span><button id="bm-close">✕</button></div>
+          <div class="bm-head"><span class="bm-title">Marigold Vale — the area map</span><span class="bm-tabs" id="bm-tabs"><button data-mode="places"><kbd>1</kbd> 📍 Places</button><button data-mode="trains"><kbd>2</kbd> 🚂 Trains</button><button data-mode="roads"><kbd>3</kbd> 🚌 Buses &amp; jeeps</button></span><span class="bm-hint">scroll to zoom · drag to move · <kbd>Tab</kbd> / <kbd>Esc</kbd> to close</span><span class="bm-tools"><button id="bm-in" title="Zoom in">+</button><button id="bm-out" title="Zoom out">−</button><button id="bm-me" title="Centre on me">⌖</button><button id="bm-all" title="Show the whole map">⤢</button></span><button id="bm-close">✕</button></div>
           <div class="bm-body"><canvas id="bm-canvas" width="1100" height="1100"></canvas><div id="bm-list"></div></div>
         </div>
       </div>
       <div id="boathud">
-        <div class="bh-top"><b>नाव</b> Rowing boat</div>
+        <div class="bh-top">Rowing boat</div>
         <div class="bh-mid">
           <svg id="bh-oars" viewBox="0 0 120 54" aria-hidden="true">
             <path d="M18 27 C 36 8, 84 8, 102 27 C 84 46, 36 46, 18 27 Z" fill="rgba(255,236,200,0.14)" stroke="rgba(255,236,200,0.55)" stroke-width="1.5"/>
@@ -435,7 +432,7 @@
       </div>
       <div id="tunnel">IN THE TUNNEL…</div>
       <div id="flyhud">
-        <div class="fh-top"><span id="fh-title">✈ VT-GAON</span><span id="fh-ap">AUTOPILOT</span></div>
+        <div class="fh-top"><span id="fh-title">✈ MV-GAON</span><span id="fh-ap">AUTOPILOT</span></div>
         <div class="fh-main">
           <div class="fh-ai"><div id="fh-hz"></div><div class="fh-plane"></div></div>
           <div class="fh-nums">
@@ -451,7 +448,7 @@
       <div class="hint glass" id="hintchip"><kbd>H</kbd>controls</div>
       <div id="help">
         <div class="hp-card" role="dialog" aria-label="Help">
-          <div class="hp-head"><div><div class="hp-title">गाँव — how to get about</div><div class="hp-sub"><kbd>H</kbd> or <kbd>Esc</kbd> to close</div></div><button id="hp-close" title="Close">✕</button></div>
+          <div class="hp-head"><div><div class="hp-title">Marigold Vale — how to get about</div><div class="hp-sub"><kbd>H</kbd> or <kbd>Esc</kbd> to close</div></div><button id="hp-close" title="Close">✕</button></div>
           <div class="hp-tabs"><button data-tab="walk" class="on">On foot</button><button data-tab="drive">Driving</button><button data-tab="trains">Trains &amp; flying</button><button data-tab="places">Places to go</button><button data-tab="todo">Things to do</button><button data-tab="world">Time &amp; weather</button></div>
           <div class="hp-body">
             <div class="hp-pane on" data-pane="walk">
@@ -470,7 +467,7 @@
 <div class="row"><span><kbd>K</kbd></span><span>copy a link to this exact spot (the view, the hour, the weather) to share</span></div>
 <h3>Looking</h3>
 <div class="row"><span><kbd>C</kbd></span><span>camera: follow · close-up · wide · cinematic · bird's-eye</span></div>
-<div class="row"><span><kbd>F</kbd></span><span>strike a match: light the chulha at the chai stall (then <kbd>E</kbd> makes chai), the diyas at the temple and the ghat, the lamps by the doors, the winter alaav — or burn a heap of leaves, a haystack, or the stubble on the harvested field by the road (it spreads with the wind; rain puts it out)</span></div>
+<div class="row"><span><kbd>F</kbd></span><span>strike a match: light the stove at the tea stall (then <kbd>E</kbd> makes tea), the little lamps at the temple and the river steps, the lamps by the doors, the winter bonfire — or burn a heap of leaves, a haystack, or the stubble on the harvested field by the road (it spreads with the wind; rain puts it out)</span></div>
 <div class="row"><span>ride animals</span><span>a camel at Marudhar, the temple elephant at Thennoor, a bullock cart by the road where you start — walk up and press <kbd>E</kbd></span></div>
 <div class="row"><span>⚙ Settings</span><span>picture quality, mouse sensitivity, invert Y, field of view (the button at the bottom right)</span></div>
 <div class="row"><span><kbd>Tab</kbd></span><span>the full map: <kbd>1</kbd> places, <kbd>2</kbd> every train live, <kbd>3</kbd> the buses and jeeps live (the shrine bus too). Click one in the list to follow it.</span></div>
@@ -492,7 +489,7 @@
 <div class="row"><span><kbd>B</kbd></span><span>horn: people step aside and traffic ahead pulls over to let you by</span></div>
 <div class="row"><span><kbd>L</kbd></span><span>headlights on and off (they come on by themselves if you get in after dark)</span></div>
 <div class="row"><span><kbd>V</kbd></span><span>inside view · driver's view · outside</span></div>
-<div class="row"><span>🚑 · 🚒</span><span>the 108 ambulance waits outside the hospital in Chhota Gaon, the 101 fire tender by the village water tank: <kbd>B</kbd> sets the siren going and the traffic pulls over</span></div>
+<div class="row"><span>🚑 · 🚒</span><span>the ambulance waits outside the hospital in Chhota Gaon, the fire tender by the village water tank: <kbd>B</kbd> sets the siren going and the traffic pulls over</span></div>
 <div class="row"><span>🚏 bus stops</span><span>stop the minibus or e-rickshaw at one and riders climb in; drop them at their village for the fare</span></div>
 <h3>The boat</h3>
 <div class="row"><span><kbd>W</kbd> <kbd>A</kbd> <kbd>D</kbd></span><span>row; <kbd>E</kbd> near the bank to step out</span></div>
@@ -519,54 +516,54 @@
             <div class="hp-pane" data-pane="places">
 <p class="tip">Everything here is marked on the map (<kbd>Tab</kbd>), and signposts at the crossroads point the way. Roads link every village; buses and jeeps run between them.</p>
 <h3>Gaon and close by</h3>
-<div class="place"><b>Gaon</b><span class="hi">गाँव</span><p>The home village: the chaupal square under the old banyan, the temple and its bell, the well, the chai stall, the haat (market), the school, the cricket ground, mud houses with Warli paintings.</p></div>
-<div class="place"><b>The mela</b><span class="hi">मेला</span><p>The village fair, out past the edge of the village: a giant wheel, a merry-go-round, swings and stalls of sweets and bangles. At night its lights come on.</p></div>
-<div class="place"><b>The ghat and the river</b><span class="hi">घाट</span><p>Stone steps down to the water, the rowing boat, the footbridge, buffaloes wallowing below the ghat.</p></div>
-<div class="place"><b>Paar Gaon</b><span class="hi">पार गाँव</span><p>The little hamlet across the river, over the footbridge.</p></div>
-<div class="place"><b>Chhota Gaon</b><span class="hi">छोटा गाँव</span><p>A small village up the road, with the post office and the hospital.</p></div>
-<div class="place"><b>The charagah</b><span class="hi">चारागाह</span><p>The grazing meadow, where the shepherds bring their sheep, goats and cows.</p></div>
+<div class="place"><b>Gaon</b><p>The home village: the square under the old banyan, the temple and its bell, the well, the tea stall, the market, the school, the cricket ground, mud houses painted with white stick figures.</p></div>
+<div class="place"><b>The village fair</b><p>Out past the edge of the village: a giant wheel, a merry-go-round, swings and stalls of sweets and bangles. At night its lights come on.</p></div>
+<div class="place"><b>The river steps</b><p>Stone steps down to the water, the rowing boat, the footbridge, buffaloes wallowing below the steps.</p></div>
+<div class="place"><b>Paar Gaon</b><p>The little hamlet across the river, over the footbridge.</p></div>
+<div class="place"><b>Chhota Gaon</b><p>A small village up the road, with the post office and the hospital.</p></div>
+<div class="place"><b>The grazing ground</b><p>The meadow where the shepherds bring their sheep, goats and cows.</p></div>
 <h3>Other villages</h3>
-<div class="place"><b>Marudhar</b><span class="hi">मारुधर</span><p>A Rajasthani village of sandstone and blue houses round a stepwell, over the road bridge.</p></div>
-<div class="place"><b>Banglagram</b><span class="hi">बांग्लाग्राम</span><p>A Bengali village of curved-roof huts round a pond.</p></div>
-<div class="place"><b>Thennoor</b><span class="hi">तेन्नूर</span><p>A Tamil village with tiled roofs, verandahs and a gopuram temple.</p></div>
-<div class="place"><b>Vitthalwadi</b><span class="hi">विट्ठलवाड़ी</span><p>A Maharashtrian village of basalt and tile, with its wada and Vitthal temple.</p></div>
-<div class="place"><b>Pahadi Gaon</b><span class="hi">पहाड़ी गाँव</span><p>A hill village of stone and slate, with apple trees.</p></div>
-<div class="place"><b>Bamboo Hill</b><span class="hi">बाँस पहाड़ी</span><p>Bamboo stilt houses of the North-East and a terraced tea garden.</p></div>
-<div class="place"><b>Noorpur and Mariapur</b><span class="hi">नूरपुर · मरियापुर</span><p>A Muslim village round its masjid, and a Christian village round its church — both by the railway.</p></div>
-<div class="place"><b>Khetpura and Rannvas</b><span class="hi">खेतपुरा · रणवास</span><p>By the ring railway: Punjabi farmers in Khetpura; Kutchi herders, goats and a camel in Rannvas.</p></div>
-<div class="place"><b>Dhaniyapur, Nadipar, Pathargaon</b><span class="hi">धनियापुर · नदीपार · पत्थरगाँव</span><p>The far villages: Bihari mud houses, Bengali huts by the little river, a stone hill village.</p></div>
+<div class="place"><b>Marudhar</b><p>A village of sandstone and blue-washed houses round a stepwell, over the road bridge.</p></div>
+<div class="place"><b>Banglagram</b><p>A village of curved-roof huts round a pond.</p></div>
+<div class="place"><b>Thennoor</b><p>A village with tiled roofs, verandahs and a temple under a tall carved tower.</p></div>
+<div class="place"><b>Vitthalwadi</b><p>A village of basalt and tile, with its old courtyard mansion and a temple with a tower of lamps.</p></div>
+<div class="place"><b>Pahadi Gaon</b><p>A hill village of stone and slate, with apple trees.</p></div>
+<div class="place"><b>Bamboo Hill</b><p>Bamboo houses on stilts and a terraced tea garden.</p></div>
+<div class="place"><b>Noorpur and Mariapur</b><p>A Muslim village round its mosque, and a Christian village round its church — both by the railway.</p></div>
+<div class="place"><b>Khetpura and Rannvas</b><p>By the ring railway: farmers among the wheat in Khetpura; herders, goats and a camel among the round huts of Rannvas.</p></div>
+<div class="place"><b>Dhaniyapur, Nadipar, Pathargaon</b><p>The far villages: mud houses with tiled roofs, thatched huts by the little river, a stone hill village.</p></div>
 <h3>Out in the country</h3>
-<div class="place"><b>The hilltop shrine and Shikhar</b><span class="hi">शिखर</span><p>The stone stairway climbs the great mountain to the summit temple. Two orange Mandir Seva buses, saffron flags on the roof, run between the village bus stop and the summit temple; follow the dashed saffron line and the 🛕 badges on the map.</p></div>
-<div class="place"><b>Jharna — the waterfall</b><span class="hi">झरना</span><p>A tall waterfall far out in the hills, its stream running down a gorge to the river.</p></div>
-<div class="place"><b>The airstrip</b><span class="hi">हवाई पट्टी</span><p>Out in the open country: the plane, the helicopter and the hangar.</p></div>
-<div class="place"><b>Sonpur station and the railway</b><span class="hi">सोनपुर</span><p>Trains run between the stations; the ring line circles the whole land, through tunnels and over the viaduct across the Ghati valley.</p></div>
-<div class="place"><b>The wild</b><span class="hi">जंगल</span><p>Beyond the ring: the jungle with lions, hyenas, monkeys and snakes; rhinos in the Gainda hills; tigers, leopards, wolves and elephants in the far hills; crocodiles on the far river banks. Keep your distance!</p></div>
+<div class="place"><b>The hilltop shrine and the summit</b><p>The stone stairway climbs the great mountain to the summit temple. Two orange Temple Service buses, saffron flags on the roof, run between the village bus stop and the summit temple; follow the dashed saffron line and the 🛕 badges on the map.</p></div>
+<div class="place"><b>The waterfall</b><p>A tall waterfall far out in the hills, its stream running down a gorge to the river.</p></div>
+<div class="place"><b>The airstrip</b><p>Out in the open country: the plane, the helicopter and the hangar.</p></div>
+<div class="place"><b>Golden Hollow station and the Marigold Vale Railway</b><p>Trains run between the stations; the ring line circles the whole land, through tunnels and over the viaduct across the deep valley.</p></div>
+<div class="place"><b>The wild</b><p>Beyond the ring: the jungle with lions, hyenas, monkeys and snakes; rhinos in the Rhino hills; tigers, leopards, wolves and elephants in the far hills; crocodiles on the far river banks. Keep your distance!</p></div>
             </div>
             <div class="hp-pane" data-pane="todo">
 <h3>Small things to do</h3>
-<div class="row"><span>chai stall</span><span>a cup of chai (<kbd>E</kbd>) on the bench with the regulars; <kbd>W</kbd> to get up</span></div>
-<div class="row"><span>gully cricket</span><span>at the cricket ground, <kbd>E</kbd> to join the kids: bat first (<kbd>Space</kbd> to swing as the ball pitches, <kbd>A</kbd> <kbd>D</kbd> to place it), then bowl and defend your score; <kbd>X</kbd> swaps, <kbd>E</kbd> stops</span></div>
+<div class="row"><span>tea stall</span><span>a cup of tea (<kbd>E</kbd>) on the bench with the regulars; <kbd>W</kbd> to get up</span></div>
+<div class="row"><span>street cricket</span><span>at the cricket ground, <kbd>E</kbd> to join the kids: bat first (<kbd>Space</kbd> to swing as the ball pitches, <kbd>A</kbd> <kbd>D</kbd> to place it), then bowl and defend your score; <kbd>X</kbd> swaps, <kbd>E</kbd> stops</span></div>
 <div class="row"><span>postcards</span><span>find all 18 (<kbd>O</kbd> for the album and the hints)</span></div>
-<div class="row"><span>the police</span><span>three thanas — by Gaon, Noorpur and Naharpur — each with a police jeep you can drive (<kbd>B</kbd> for siren and lights)</span></div>
+<div class="row"><span>the police</span><span>three police stations — by Gaon, Noorpur and Naharpur — each with a police jeep you can drive (<kbd>B</kbd> for siren and lights)</span></div>
 <div class="row"><span>the temple</span><span>ring the bell (<kbd>E</kbd>)</span></div>
 <div class="row"><span>the brown dog</span><span>pat it (<kbd>E</kbd>) — it follows you about</span></div>
-<div class="row"><span>the river bank</span><span>scatter puffed rice for the fish, then <kbd>E</kbd> again to sit and fish; at dusk, float a diya (<kbd>E</kbd>)</span></div>
+<div class="row"><span>the river bank</span><span>scatter puffed rice for the fish, then <kbd>E</kbd> again to sit and fish; at dusk, float a little lamp (<kbd>E</kbd>)</span></div>
 <div class="row"><span>the canal</span><span>out east past Noorpur: sit on the bank and fish (<kbd>E</kbd>) — rohu, catla, magur… (walk off to stop)</span></div>
 <div class="row"><span>the hand pump</span><span>pump some cold water (<kbd>E</kbd>)</span></div>
-<div class="row"><span>the cows</span><span>feed one a roti (<kbd>E</kbd>)</span></div>
-<div class="row"><span>the tame elephant</span><span>by the ring line, with her mahout: offer her a banana (<kbd>E</kbd>) for a blessing</span></div>
+<div class="row"><span>the cows</span><span>feed one some bread (<kbd>E</kbd>)</span></div>
+<div class="row"><span>the tame elephant</span><span>by the ring line, with her keeper: offer her a banana (<kbd>E</kbd>) for a blessing</span></div>
 <div class="row"><span>anywhere</span><span>sit a while (<kbd>Q</kbd>), save a postcard (<kbd>P</kbd>)</span></div>
 <div class="row"><span>the shops</span><span>every village has a little shop or two: buy something (<kbd>E</kbd>) — biscuits, samosas, jalebi, an ice lolly</span></div>
 <h3>Things to watch</h3>
 <div class="row"><span>the kites</span><span>the kite fights on the meadow</span></div>
 <div class="row"><span>the cricket</span><span>the match by the school</span></div>
-<div class="row"><span>the goods trains</span><span>three maal gaadis — coal and stone wagons, grain vans, a tank wagon — dropping and picking up loads; porters carry the sacks</span></div>
-<div class="row"><span>village life</span><span>farmers in the fields round every village, dhobis beating clothes at the ghats, postmen cycling their rounds, the police on patrol</span></div>
-<div class="row"><span>the far north line</span><span>the Uttar Rani runs from Dhaniyapur (a bay beside the outer line's station) to Kheri Kalan; a new road and bus run alongside, over a new river bridge</span></div>
+<div class="row"><span>the goods trains</span><span>three goods trains — coal and stone wagons, grain vans, a tank wagon — dropping and picking up loads; porters carry the sacks</span></div>
+<div class="row"><span>village life</span><span>farmers in the fields round every village, washermen beating clothes at the river steps, postmen cycling their rounds, the police on patrol</span></div>
+<div class="row"><span>the far north line</span><span>the Northern Queen runs from Greenleaf (a bay beside the outer line's station, by Dhaniyapur) to Sunnymead by Kheri Kalan; a new road and bus run alongside, over a new river bridge</span></div>
 <div class="row"><span>the herds</span><span>shepherds bringing the flocks out to graze and home at dusk</span></div>
 <div class="row"><span>the trains</span><span>from the lineside, or ride one at a window seat — groves, hamlets, peacocks, dogs racing the train, elephants</span></div>
 <div class="row"><span>the canal country</span><span>Naharpur and Kheri Kalan, out east: fields of wheat, mustard, sugarcane and sunflowers, cyclists along the canal bank, a little shrine by the canal (ring its bell, <kbd>E</kbd>)</span></div>
-<div class="row"><span>the Naharpur branch</span><span>the Nahar Shuttle runs from the bay at Nahar Road (beside Purab Junction on the ring) out to Naharpur; or take the Naharpur bus from the village, by road through Marudhar</span></div>
+<div class="row"><span>the canal branch</span><span>the Canal Shuttle runs from the bay at Lockgate Road (beside Sunrise Junction on the ring) out to Lockgate, by Naharpur; or take the Naharpur bus from the village, by road through Marudhar</span></div>
             </div>
             <div class="hp-pane" data-pane="world">
 <h3>Time, weather and seasons</h3>

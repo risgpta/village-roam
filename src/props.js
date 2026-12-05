@@ -362,10 +362,8 @@ function signCanvas() {
   g.fillStyle = '#b8322b'; g.fillRect(0, 0, 256, 6); g.fillRect(0, 58, 256, 6);
   g.fillStyle = '#7a1f12';
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = 'bold 34px "Tiro Devanagari Hindi", "Kohinoor Devanagari", "Devanagari Sangam MN", serif';
-  g.fillText('चाय', 78, 34);
-  g.font = 'bold 26px Georgia, serif';
-  g.fillText('CHAI', 182, 34);
+  g.font = 'bold 34px Georgia, serif';
+  g.fillText('TEA STALL', 128, 34, 236);
   return c;
 }
 function teaStall(R) {
@@ -437,7 +435,7 @@ function teaStall(R) {
 
 
 // ---------------- Chhota Gaon, the school and the garden ----------------
-function boardCanvas(hi, en, { bg = '#b8322b', fg = '#fff6e0', w = 512, h = 96, icon = null } = {}) {
+function boardCanvas(en, { bg = '#b8322b', fg = '#fff6e0', w = 512, h = 96, icon = null } = {}) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
@@ -452,10 +450,8 @@ function boardCanvas(hi, en, { bg = '#b8322b', fg = '#fff6e0', w = 512, h = 96, 
     g.fillRect(m - a, h / 2 - b, a * 2, b * 2); g.fillRect(m - b, h / 2 - a, b * 2, a * 2);
     g.fillStyle = fg; x0 = h - 10;
   }
-  g.font = `bold ${Math.round(h * 0.42)}px "Tiro Devanagari Hindi", "Kohinoor Devanagari", "Devanagari Sangam MN", serif`;
-  g.fillText(hi, x0 + (w - x0) * 0.3, h / 2 + 2);
-  g.font = `bold ${Math.round(h * 0.3)}px Georgia, serif`;
-  g.fillText(en, x0 + (w - x0) * 0.72, h / 2 + 2);
+  g.font = `bold ${Math.round(h * 0.4)}px Georgia, serif`;
+  g.fillText(en, x0 + (w - x0) * 0.5, h / 2 + 2, w - x0 - 28);
   return c;
 }
 const signMat = (c) => new THREE.MeshStandardMaterial({ map: toTexture(c), roughness: 0.8 });
@@ -1201,7 +1197,7 @@ function teaGarden() {
 
 
 // ---------------- road signs: green arrow boards at every junction, welcome boards at each village ----------------
-function signCanvasFor(hi, en, km, warn = false, flip = false) {
+function signCanvasFor(en, km, warn = false, flip = false) {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 112;
   const g = c.getContext('2d');
@@ -1216,10 +1212,8 @@ function signCanvasFor(hi, en, km, warn = false, flip = false) {
   g.textBaseline = 'middle';
   const x0 = flip ? 90 : 24;
   g.textAlign = 'left';
-  g.font = 'bold 34px "Tiro Devanagari Hindi", "Kohinoor Devanagari", "Devanagari Sangam MN", sans-serif';
-  g.fillText(hi, x0, 36);
-  g.font = 'bold 28px Inter, Arial, sans-serif';
-  g.fillText(en, x0, 80);
+  g.font = 'bold 36px Inter, Arial, sans-serif';
+  g.fillText(en, x0, 58, km ? 300 : 410);
   if (km) {
     g.textAlign = 'right';
     g.font = 'bold 34px Inter, Arial, sans-serif';
@@ -1228,15 +1222,15 @@ function signCanvasFor(hi, en, km, warn = false, flip = false) {
   return c;
 }
 const signTexCache = new Map();
-function signMats(hi, en, km, warn) {
-  const k = hi + en + km + warn;
-  if (!signTexCache.has(k)) signTexCache.set(k, [false, true].map((f) => new THREE.MeshStandardMaterial({ map: toTexture(signCanvasFor(hi, en, km, warn, f)), roughness: 0.55 })));
+function signMats(en, km, warn) {
+  const k = en + km + warn;
+  if (!signTexCache.has(k)) signTexCache.set(k, [false, true].map((f) => new THREE.MeshStandardMaterial({ map: toTexture(signCanvasFor(en, km, warn, f)), roughness: 0.55 })));
   return signTexCache.get(k);
 }
 const pathLen = (pts) => { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z); return L; };
 const P2 = (x, z) => ({ x, z });
 function signPost(x, z, entries) {
-  // entries: { hi, en, path: [points…] (first = the sign), warn } — each board points toward path[1]
+  // entries: { en, path: [points…] (first = the sign), warn } — each board points toward path[1]
   const g = new THREE.Group();
   const y0 = heightAt(x, z);
   g.position.set(x, y0, z);
@@ -1249,7 +1243,7 @@ function signPost(x, z, entries) {
     const next = e.path.find((q, k) => k > 0 && Math.hypot(q.x - x, q.z - z) > 14) || e.path[e.path.length - 1];
     const dx = next.x - x, dz = next.z - z, l = Math.hypot(dx, dz) || 1;
     const km = e.warn ? '' : `${(pathLen(e.path) / 1000).toFixed(1)} km`;
-    const [front, back] = signMats(e.hi, e.en, km, e.warn);
+    const [front, back] = signMats(e.en, km, e.warn);
     const holder = new THREE.Group();
     holder.position.y = 1.2 + i * 0.55 + 0.25;
     holder.rotation.y = Math.atan2(-dz / l, dx / l);
@@ -1264,7 +1258,7 @@ function signPost(x, z, entries) {
   colliders.push({ kind: 'c', x, z, r: 0.12 });
   return g;
 }
-function welcomeBoard(x, z, rot, hi, en) {
+function welcomeBoard(x, z, rot, en) {
   const g = new THREE.Group();
   g.position.set(x, heightAt(x, z), z);
   g.rotation.y = rot;
@@ -1274,9 +1268,8 @@ function welcomeBoard(x, z, rot, hi, en) {
   x2.fillStyle = '#f2e6c8'; x2.fillRect(0, 0, 512, 160);
   x2.strokeStyle = '#b8322b'; x2.lineWidth = 10; x2.strokeRect(8, 8, 496, 144);
   x2.fillStyle = '#b8322b'; x2.textAlign = 'center'; x2.textBaseline = 'middle';
-  x2.font = 'bold 26px Inter, Arial, sans-serif'; x2.fillText('स्वागत है  ·  WELCOME TO', 256, 38);
-  x2.font = 'bold 46px "Tiro Devanagari Hindi", "Kohinoor Devanagari", sans-serif'; x2.fillText(hi, 256, 88);
-  x2.font = 'bold 26px Georgia, serif'; x2.fillStyle = '#5a2a1a'; x2.fillText(en, 256, 130);
+  x2.font = 'bold 28px Inter, Arial, sans-serif'; x2.fillText('WELCOME TO', 256, 44);
+  x2.font = 'bold 54px Georgia, serif'; x2.fillStyle = '#5a2a1a'; x2.fillText(en, 256, 104, 460);
   const tex = toTexture(c);
   for (const sx of [-1, 1]) mesh(cyl(0.08, 0.09, 2.6, 8), M.woodDark, sx * 1.3, 1.3, 0, g);
   const front = mesh(new THREE.PlaneGeometry(2.6, 0.82), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }), 0, 2.05, 0.03, g);
@@ -1303,11 +1296,11 @@ function roadSigns() {
   const toMH = [...westRing, ...p([[-356, 0], [-511, -40], [-629, -79], [MH.x + 16, MH.z]])];
   const toHill = main(-150, HILLTOP.z);
   const V = {
-    NV: ['छोटा गाँव', 'Chhota Gaon'], RV: ['मारुधर', 'Marudhar'], EH: ['पार गाँव', 'Paar Gaon'], TV: ['तेन्नूर', 'Thennoor'], BV: ['बांग्लाग्राम', 'Banglagram'],
-    NE: ['बाँस पहाड़ी', 'Bamboo Hill'], MH: ['विट्ठलवाड़ी', 'Vitthalwadi'], G: ['गाँव', 'Gaon'], HILL: ['पहाड़ी मंदिर', 'Hilltop shrine'],
-    NP: ['नूरपुर', 'Noorpur'], MP: ['मरियापुर', 'Mariapur'], PG: ['पहाड़ी गाँव', 'Pahadi Gaon'], PEAK: ['शिखर मंदिर', 'Shikhar summit'],
+    NV: 'Chhota Gaon', RV: 'Marudhar', EH: 'Paar Gaon', TV: 'Thennoor', BV: 'Banglagram',
+    NE: 'Bamboo Hill', MH: 'Vitthalwadi', G: 'Gaon', HILL: 'Hilltop shrine',
+    NP: 'Noorpur', MP: 'Mariapur', PG: 'Pahadi Gaon', PEAK: 'Summit temple',
   };
-  const E = (key, path, extra = {}) => ({ hi: V[key][0], en: V[key][1], path, ...extra });
+  const E = (key, path, extra = {}) => ({ en: V[key], path, ...extra });
   const signs = [];
   const add = (x, z, entries) => signs.push([x, z, entries.map((e) => ({ ...e, path: [P2(x, z), ...e.path] }))]);
   // the village centre: everything, with the road you'd take
@@ -1330,11 +1323,11 @@ function roadSigns() {
   add(HILLTOP.x + 5, HILLTOP.z - 9, [E('PEAK', STAIRS.pts.map((q) => P2(q.x, q.z)))]);
   add(roadX(HILLTOP.z + 8) + 3.2, HILLTOP.z + 8, [E('PEAK', [P2(HILLTOP.x, HILLTOP.z), ...STAIRS.pts.map((q) => P2(q.x, q.z))]), E('G', main(HILLTOP.z + 8, 10))]);
   // warnings on the wild tracks
-  add(CROSSING.x - 9, CROSSING.z - 12, [{ hi: '⚠ बाघ क्षेत्र', en: 'Tiger country', path: p([[-90, -142]]), warn: true }]);
-  add(RV.x + 18, RV.z + 14, [{ hi: '⚠ भेड़िये', en: 'Wolf hills', path: p([[449, 286]]), warn: true }]);
+  add(CROSSING.x - 9, CROSSING.z - 12, [{ en: '⚠ Tiger country', path: p([[-90, -142]]), warn: true }]);
+  add(RV.x + 18, RV.z + 14, [{ en: '⚠ Wolf hills', path: p([[449, 286]]), warn: true }]);
   for (const [x, z, entries] of signs) g.add(signPost(x, z, entries));
   // welcome boards at each village's entrance, facing the road in
-  const welcome = (x, z, toward, key) => g.add(welcomeBoard(x, z, Math.atan2(toward.x - x, toward.z - z), ...V[key]));
+  const welcome = (x, z, toward, key) => g.add(welcomeBoard(x, z, Math.atan2(toward.x - x, toward.z - z), V[key]));
   welcome(NV.x + 18, NV.z - 4, P2(NV.x + 30, NV.z), 'NV');
   welcome(RV.x - 28, RV.z - 4, P2(RV.x - 40, RV.z), 'RV');
   welcome(BV.x - 26, BV.z + 4, P2(BV.x - 40, BV.z), 'BV');
@@ -1532,7 +1525,7 @@ function masjid() {
   mesh(box(3.2, 0.6, 2.0), marble, 0, 0.7, 6, g);
   mesh(box(2.8, 0.05, 1.6), std('#3a7a82', { roughness: 0.15, metalness: 0.2 }), 0, 0.98, 6, g);
   for (let i = -2; i <= 2; i++) mesh(cyl(0.025, 0.025, 0.18, 6).rotateX(Math.PI / 2), M.metal, i * 0.55, 0.85, 7.05, g);
-  const sign = mesh(box(4.2, 0.7, 0.06), signMat(boardCanvas('नूरपुर मस्जिद', 'NOORPUR MASJID', { bg: '#1f7a52' })), 0, 5.2, hz + 4.12, g);
+  const sign = mesh(box(4.2, 0.7, 0.06), signMat(boardCanvas('NOORPUR MOSQUE', { bg: '#1f7a52' })), 0, 5.2, hz + 4.12, g);
   sign.userData.dynamic = true;
   // a low front wall with a gate opening toward the chowk
   for (const sx of [-1, 1]) mesh(box(5.2, 0.8, 0.25), white, sx * 4.4, 0.8, 9.8, g);
@@ -1552,7 +1545,7 @@ function kabristan(K) {
   for (const sx of [-1, 1]) { mesh(box(0.5, 2.0, 0.5), green, sx * 1.1, 1.0, K.hd, g); mesh(new THREE.ConeGeometry(0.3, 0.5, 8), wall, sx * 1.1, 2.25, K.hd, g); }
   const arch = new THREE.Shape(); arch.moveTo(-1.35, 0); arch.quadraticCurveTo(0, 1.2, 1.35, 0); arch.lineTo(1.35, 0.25); arch.quadraticCurveTo(0, 1.45, -1.35, 0.25); arch.closePath();
   mesh(new THREE.ExtrudeGeometry(arch, { depth: 0.25, bevelEnabled: false }), green, 0, 2.0, K.hd - 0.12, g);
-  const board = mesh(box(2.4, 0.42, 0.05), signMat(boardCanvas('क़ब्रिस्तान', 'KABRISTAN', { bg: '#1f7a52' })), 0, 2.75, K.hd + 0.05, g);
+  const board = mesh(box(2.4, 0.42, 0.05), signMat(boardCanvas('GRAVEYARD', { bg: '#1f7a52' })), 0, 2.75, K.hd + 0.05, g);
   board.userData.dynamic = true;
   const earth = std('#7a6248', { roughness: 1 }), lime = std('#e8e2d4'), marble = std('#efece6', { roughness: 0.4 });
   const chadar = std('#1f8a4c', { roughness: 0.9 }), marigold = std('#f29a1a', { roughness: 0.8 }), stoneM = std('#9a958a');
@@ -1675,7 +1668,7 @@ function church() {
     mesh(box(0.1, 0.8, 0.1), cream, 0, H + 6.5, 0, t);
     mesh(box(0.45, 0.1, 0.1), cream, 0, H + 6.65, 0, t);
   }
-  const sign = mesh(box(3.6, 0.5, 0.05), signMat(boardCanvas('संत मरियम चर्च', "ST. MARY'S CHURCH", { bg: '#3a6aa8' })), 0, 4.75, fz + 0.36, g);
+  const sign = mesh(box(3.6, 0.5, 0.05), signMat(boardCanvas("ST. MARY'S CHURCH", { bg: '#3a6aa8' })), 0, 4.75, fz + 0.36, g);
   sign.userData.dynamic = true;
   return g;
 }
@@ -1734,14 +1727,14 @@ function busShelter(stop) {
   mesh(box(2.9, 1.8, 0.05), blue, 0, 1.25, -0.82, g);
   mesh(box(2.4, 0.06, 0.42), M.plankA, 0, 0.5, -0.5, g);
   for (const sx of [-1, 1]) mesh(box(0.06, 0.5, 0.06), steel, sx * 1.1, 0.25, -0.5, g);
-  const sign = mesh(box(3.0, 0.42, 0.05), signMat(boardCanvas(stop.hi, stop.en, { bg: '#2a6aa8' })), 0, 2.2, 0.76, g);
+  const sign = mesh(box(3.0, 0.42, 0.05), signMat(boardCanvas(stop.en, { bg: '#2a6aa8' })), 0, 2.2, 0.76, g);
   sign.userData.dynamic = true;
   // a round "BUS" stop sign on a pole
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x2 = c.getContext('2d');
   x2.fillStyle = '#c4241c'; x2.beginPath(); x2.arc(64, 64, 62, 0, 7); x2.fill();
   x2.fillStyle = '#fff'; x2.beginPath(); x2.arc(64, 64, 48, 0, 7); x2.fill();
-  x2.fillStyle = '#1a3a8a'; x2.font = 'bold 30px Arial'; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.fillText('BUS', 64, 52); x2.font = 'bold 22px "Kohinoor Devanagari", sans-serif'; x2.fillText('बस', 64, 84);
+  x2.fillStyle = '#1a3a8a'; x2.font = 'bold 30px Arial'; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.fillText('BUS', 64, 54); x2.font = 'bold 20px Arial'; x2.fillText('STOP', 64, 82);
   mesh(cyl(0.04, 0.04, 2.6, 8), steel, 1.9, 1.3, 0.6, g);
   const disc = mesh(new THREE.CircleGeometry(0.32, 24), new THREE.MeshStandardMaterial({ map: toTexture(c), roughness: 0.6, side: THREE.DoubleSide }), 1.9, 2.5, 0.65, g);
   disc.userData.dynamic = true;
@@ -1811,7 +1804,7 @@ function stairway() {
     gate.rotation.y = Math.atan2(p.dx, p.dz);
     for (const sx of [-1, 1]) { mesh(box(0.6, 3.6, 0.6), M.saffron, sx * (S.W + 0.4), 1.8, 0, gate); mesh(new THREE.SphereGeometry(0.35, 10, 8), M.gold, sx * (S.W + 0.4), 3.8, 0, gate); }
     mesh(box(S.W * 2 + 1.6, 0.5, 0.7), M.saffron, 0, 3.7, 0, gate);
-    const c = boardCanvas('शिखर मंदिर · ' + S.N + ' सीढ़ियाँ', 'SHIKHAR · ' + S.N + ' STEPS', { bg: '#c0561c' });
+    const c = boardCanvas('SUMMIT TEMPLE · ' + S.N + ' STEPS', { bg: '#c0561c' });
     const b = mesh(box(3.2, 0.5, 0.05), signMat(c), 0, 4.3, 0.36, gate); b.userData.dynamic = true;
     const b2 = mesh(box(3.2, 0.5, 0.05), signMat(c), 0, 4.3, -0.36, gate); b2.rotation.y = Math.PI; b2.userData.dynamic = true;
     for (let i = 0; i < 3; i++) mesh(lathe([[0.001, 0], [0.14, 0.01], [0.12, 0.08], [0.08, 0.2], [0.001, 0.22]], 12), M.gold, (i - 1) * 0.7, 3.15, 0, gate);
@@ -1882,7 +1875,7 @@ function summitShrine() {
   // a stone marker with the height, benches facing the view
   const mark = new THREE.Group(); mark.position.set(Math.cos(openA + 0.6) * 6, 0.35, Math.sin(openA + 0.6) * 6); g.add(mark);
   mesh(box(0.8, 1.0, 0.4), M.stone, 0, 0.5, 0, mark);
-  const mc = boardCanvas('शिखर', `SHIKHAR · ${Math.round(P.y)} m`, { bg: '#5a5650' });
+  const mc = boardCanvas(`SUMMIT · ${Math.round(P.y)} m`, { bg: '#5a5650' });
   const mm = mesh(box(0.78, 0.4, 0.02), signMat(mc), 0, 0.75, 0.21, mark); mm.userData.dynamic = true;
   mark.rotation.y = -openA - 0.6 - Math.PI / 2;
   for (const a of [openA + 2.2, openA - 2.2, openA + Math.PI]) {
@@ -2032,13 +2025,13 @@ export function buildVillage() {
   {
     const po = layout.postOffice, hp = layout.hospital, S = layout.school, G = layout.garden;
     place(pucca({ w: 6.4, d: 5.2, h: 3.0, wall: '#e8c77a', band: '#8c3f24', trim: '#b8322b', pillars: 3, windows: 2, door: '#7a2b22',
-      sign: boardCanvas('डाकघर', 'POST OFFICE') }), po.x, po.z, po.rot, 0);
+      sign: boardCanvas('POST OFFICE') }), po.x, po.z, po.rot, 0);
     place(postBox(), po.box.x, po.box.z, po.rot);
     place(pucca({ w: 10.4, d: 6.4, h: 3.2, wall: '#f1ede4', band: '#2f7a8a', trim: '#2f7a8a', pillars: 5, windows: 4, door: '#2f5f8f', tank: true,
-      sign: boardCanvas('अस्पताल', 'HOSPITAL', { bg: '#1f6f8a', icon: 'cross' }) }), hp.x, hp.z, hp.rot, 0);
+      sign: boardCanvas('HOSPITAL', { bg: '#1f6f8a', icon: 'cross' }) }), hp.x, hp.z, hp.rot, 0);
     place(benchG(1.9), hp.bench.x, hp.bench.z, hp.rot + Math.PI);
     place(pucca({ w: 14, d: 6, h: 3.1, wall: '#e9c46a', band: '#9a3b22', trim: '#9a3b22', pillars: 6, windows: 4, door: '#2e6b4a',
-      sign: boardCanvas('पाठशाला', 'VILLAGE SCHOOL', { bg: '#2e6b4a' }) }), S.x + 1, S.z, S.rot, 0);
+      sign: boardCanvas('VILLAGE SCHOOL', { bg: '#2e6b4a' }) }), S.x + 1, S.z, S.rot, 0);
     place(flagPole(), S.flag.x, S.flag.z, 0);
     const lw = (o, lx, lz) => localToWorld(o, lx, lz);
     const sw = lw(S, -5, 12); place(swingSet(), sw.x, sw.z, S.rot + Math.PI / 2);

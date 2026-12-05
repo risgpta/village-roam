@@ -2209,7 +2209,7 @@ function buildTravellers(scene, hooks) {
     holder.add(person.root);
     if (r.post) {
       // the mail bag strapped on behind, and a satchel on the hip
-      const bagT = new THREE.CanvasTexture((() => { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#c4241c'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#f2d23a'; g.font = 'bold 18px Arial'; g.textAlign = 'center'; g.fillText('INDIA POST', 64, 28); g.font = '16px Arial'; g.fillText('डाक', 64, 50); return c; })());
+      const bagT = new THREE.CanvasTexture((() => { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#c4241c'; g.fillRect(0, 0, 128, 64); g.fillStyle = '#f2d23a'; g.font = 'bold 18px Arial'; g.textAlign = 'center'; g.fillText('POST', 64, 28); g.font = '16px Arial'; g.fillText('MAIL', 64, 50); return c; })());
       bagT.colorSpace = THREE.SRGBColorSpace;
       part(new THREE.BoxGeometry(0.36, 0.28, 0.42), new THREE.MeshStandardMaterial({ map: bagT, roughness: 0.8 }), bike.root, 0, 0.98, -0.5);
       part(new THREE.BoxGeometry(0.22, 0.24, 0.08), mat('#6a4a2a'), person.torso, 0.18, 0.12, 0.02);
@@ -2284,32 +2284,32 @@ function buildTravellers(scene, hooks) {
     list.push({ kind: 'walker', holder: person.root, person, carry: w.carry, loop, s: (w.frac !== undefined ? w.frac : (wi * 0.618 + 0.37) % 1) * loop.total, v: w.kid ? 1.6 : 1.1 + Math.random() * 0.2, speed: 1, heading: 0, p: { x: 0, z: 0 }, nightHide });
   }
   // what the map calls each bus and jeep
-  const JEEP_RUN = { jeepA: 'Gaon – Thennoor', jeepB: 'Gaon – Bamboo hill', outer: 'the outer road', rann: 'the Rann road', khet: 'the khet road', jeepK: 'Gaon – Kheri Kalan', west: 'the west road', dk: 'Dhaniyapur – Kheri Kalan', seem: 'the Seemant road' };
+  const JEEP_RUN = { jeepA: 'Gaon – Thennoor', jeepB: 'Gaon – Bamboo hill', outer: 'the outer road', rann: 'the Rannvas road', khet: 'the farm road', jeepK: 'Gaon – Kheri Kalan', west: 'the west road', dk: 'Dhaniyapur – Kheri Kalan', seem: 'the frontier road' };
   const title = (w) => w.toLowerCase().split('-').map((x) => x[0].toUpperCase() + x.slice(1)).join(' – ');
-  const trafficName = (tr) => tr.Kind === VillageBus ? `Bus · ${title(tr.opt.dest?.[1] ?? 'GAON')}` : tr.Kind === Jeep ? `Jeep · ${JEEP_RUN[tr.route] ?? 'country roads'}` : 'Car';
+  const trafficName = (tr) => tr.Kind === VillageBus ? `Bus · ${title(tr.opt.dest ?? 'GAON')}` : tr.Kind === Jeep ? `Jeep · ${JEEP_RUN[tr.route] ?? 'country roads'}` : 'Car';
   // buses and jeeps: a driver at the wheel and passengers aboard, pausing at each end of the run
   const traffic = [
-    { Kind: VillageBus, opt: { color: '#b8322b', band: '#e8e2d0', dest: ['गाँव – मारुधर – बंगलाग्राम', 'GAON-MARUDHAR'] }, route: 'busA', v: 7.5, s0: 0 },
-    { Kind: VillageBus, opt: { color: '#2e6aa8', band: '#f2e6c8', dest: ['गाँव – छोटा गाँव – विट्ठलवाडी', 'GAON-VITTHALWADI'] }, route: 'busB', v: 7, s0: 200 },
+    { Kind: VillageBus, opt: { color: '#b8322b', band: '#e8e2d0', dest: 'GAON-MARUDHAR' }, route: 'busA', v: 7.5, s0: 0 },
+    { Kind: VillageBus, opt: { color: '#2e6aa8', band: '#f2e6c8', dest: 'GAON-VITTHALWADI' }, route: 'busB', v: 7, s0: 200 },
     { Kind: Jeep, opt: { color: '#f2efe6' }, route: 'jeepA', v: 9, s0: 50 },
     { Kind: Jeep, opt: { color: '#4a5a3a' }, route: 'jeepB', v: 9.5, s0: 120 },
     // out to the far villages, unhurried
     ...(routes.outer ? [{ Kind: Jeep, opt: { color: '#2e4a6a' }, route: 'outer', v: 8, s0: 900 }] : []),
     ...(routes.rann ? [{ Kind: Jeep, opt: { color: '#8a2a22' }, route: 'rann', v: 8, s0: 200 }] : []),
     // cars, another jeep and a bus out on the far roads
-    ...(routes.outer ? [{ Kind: TrafficCar, opt: { color: '#e8e6e0' }, route: 'outer', v: 10, frac: 0.5 }, { Kind: VillageBus, opt: { color: '#2e7a4a', band: '#f2e6c8', dest: ['धनियापुर – नदीपार – पत्थरगाँव', 'DHANIYAPUR-NADIPAR'] }, route: 'outer', v: 7, frac: 0.15 }] : []),
+    ...(routes.outer ? [{ Kind: TrafficCar, opt: { color: '#e8e6e0' }, route: 'outer', v: 10, frac: 0.5 }, { Kind: VillageBus, opt: { color: '#2e7a4a', band: '#f2e6c8', dest: 'DHANIYAPUR-NADIPAR' }, route: 'outer', v: 7, frac: 0.15 }] : []),
     ...(routes.khet ? [{ Kind: TrafficCar, opt: { color: '#c0392b' }, route: 'khet', v: 10, frac: 0.6 }, { Kind: Jeep, opt: { color: '#3a5a8a' }, route: 'khet', v: 8.5, frac: 0.2 }] : []),
     // the long runs out to the canal country: a bus to Naharpur, a jeep to Kheri Kalan, a car on the high road
-    ...(routes.busN ? [{ Kind: VillageBus, opt: { color: '#1f7a7a', band: '#f4e6b8', dest: ['गाँव – मारुधर – नहरपुर', 'GAON-NAHARPUR'] }, route: 'busN', v: 7.5, frac: 0.3 }] : []),
+    ...(routes.busN ? [{ Kind: VillageBus, opt: { color: '#1f7a7a', band: '#f4e6b8', dest: 'GAON-NAHARPUR' }, route: 'busN', v: 7.5, frac: 0.3 }] : []),
     ...(routes.jeepK ? [{ Kind: Jeep, opt: { color: '#b0402a' }, route: 'jeepK', v: 8.5, frac: 0.55 }] : []),
     ...(routes.nahar ? [{ Kind: TrafficCar, opt: { color: '#f2efe6' }, route: 'nahar', v: 10, frac: 0.2 }] : []),
     { Kind: TrafficCar, opt: { color: '#2a5aa8' }, route: 'ne', v: 9.5, frac: 0.4 },
     { Kind: Jeep, opt: { color: '#c9a95e' }, route: 'west', v: 8.5, frac: 0.7 },
     // the far north road: a bus between the two villages, a jeep
-    ...(routes.dk ? [{ Kind: VillageBus, opt: { color: '#5a3a7a', band: '#f2e2c0', dest: ['धनियापुर – खेड़ी कलां', 'DHANIYAPUR-KHERI'] }, route: 'dk', v: 7.5, frac: 0.25 }, { Kind: Jeep, opt: { color: '#e8e2d0' }, route: 'dk', v: 8.5, frac: 0.7 }] : []),
+    ...(routes.dk ? [{ Kind: VillageBus, opt: { color: '#5a3a7a', band: '#f2e2c0', dest: 'DHANIYAPUR-KHERI' }, route: 'dk', v: 7.5, frac: 0.25 }, { Kind: Jeep, opt: { color: '#e8e2d0' }, route: 'dk', v: 8.5, frac: 0.7 }] : []),
     // the Seemant road: a bus through the three big villages, a jeep, two cars
     ...(routes.seem ? [
-      { Kind: VillageBus, opt: { color: '#c46a1a', band: '#f6e2b0', dest: ['रणवास – सीतापुर – रामपुर – देवगढ़', 'RANNVAS-DEVGARH'] }, route: 'seem', v: 7.5, frac: 0.1 },
+      { Kind: VillageBus, opt: { color: '#c46a1a', band: '#f6e2b0', dest: 'RANNVAS-DEVGARH' }, route: 'seem', v: 7.5, frac: 0.1 },
       { Kind: Jeep, opt: { color: '#6a4a2a' }, route: 'seem', v: 8.5, frac: 0.45 },
       { Kind: TrafficCar, opt: { color: '#e8e6e0' }, route: 'seem', v: 10, frac: 0.7 },
       { Kind: TrafficCar, opt: { color: '#8a2a2a' }, route: 'seem', v: 9.5, frac: 0.9 },
@@ -2319,7 +2319,7 @@ function buildTravellers(scene, hooks) {
     // the shrine shuttle runs from morning to night
     // (two of them: one leaves the village bus stop as the other leaves the summit, so there's always one on the
     // hill road; saffron flags on the roof and a marigold garland across the front)
-    ...[0, 0.5].map((frac) => ({ Kind: VillageBus, opt: { color: '#e07a1e', band: '#fff2d0', dest: ['शिखर मंदिर – गाँव', 'SHIKHAR MANDIR'], name: ['मंदिर सेवा', 'MANDIR SEVA'] }, route: 'shrine', v: 9, frac, stopWait: 22, allNight: true, shrine: true, icon: '🛕', label: 'Mandir Seva — the shrine bus' })),
+    ...[0, 0.5].map((frac) => ({ Kind: VillageBus, opt: { color: '#e07a1e', band: '#fff2d0', dest: 'SUMMIT TEMPLE', name: 'TEMPLE SERVICE' }, route: 'shrine', v: 9, frac, stopWait: 22, allNight: true, shrine: true, icon: '🛕', label: 'Temple Service — the shrine bus' })),
   ];
   for (const tr of traffic) {
     const holder = new THREE.Group();
@@ -2697,7 +2697,7 @@ function buildPlay(scene, village, hooks) {
     if (m === 'bowl') { const p = lw(...spots.bowl); H.boy.x = p.x; H.boy.z = p.z; H.boy.face = face(p, batPt.x, batPt.z); H.boy.anim = 'idle'; bat.visible = true; boyBat.visible = false; }
     if (!m) { bat.visible = true; boyBat.visible = false; }
   };
-  H.start = () => { H.runs = H.balls = H.wkts = H.kRuns = H.kBalls = H.kWkts = 0; setMode('bat'); say('Gully cricket! You bat first — Space to swing', 'start'); };
+  H.start = () => { H.runs = H.balls = H.wkts = H.kRuns = H.kBalls = H.kWkts = 0; setMode('bat'); say('Street cricket! You bat first — Space to swing', 'start'); };
   H.stop = () => { setMode(null); };
   H.swap = () => { setMode(H.mode === 'bat' ? 'bowl' : 'bat'); say(H.mode === 'bat' ? 'You take the bat' : 'You take the ball', 'innings'); };
   H.action = () => {

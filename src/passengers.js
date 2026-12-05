@@ -104,7 +104,7 @@ export function buildPassengers(scene, hooks = {}) {
             const choices = stops.filter((q) => q !== s);
             const dest = choices[Math.floor(Math.random() * choices.length)];
             aboard.push({ person: w.person, bus: B, seat, dest: dest.idx, from: s.idx, state: 'move', path: pathIn(B, seat) });
-            events.push({ type: 'board', dest: dest.en, destHi: dest.hi, veh: B.kind });
+            events.push({ type: 'board', dest: dest.en, veh: B.kind });
             continue;
           }
           const sp = Math.min(1.5, l * 3);

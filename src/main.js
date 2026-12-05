@@ -473,14 +473,13 @@ const audio = new Ambience();
 boy.onStep = (run) => audio.footstep(run);
 // what people call out appears as a quiet caption (there are no spoken voices)
 let captionT = 0, captionTimer;
-audio.onSay = (hi, roman) => {
+audio.onSay = (text) => {
   const now = performance.now();
   if (!started || now - captionT < 1800) return;
   captionT = now;
   const el = $('caption');
   el.innerHTML = '';
-  const a = document.createElement('span'); a.className = 'cap-hi'; a.textContent = hi; el.append(a);
-  if (roman) { const b = document.createElement('span'); b.className = 'cap-ro'; b.textContent = roman; el.append(b); }
+  const a = document.createElement('span'); a.className = 'cap-line'; a.textContent = text; el.append(a);
   el.classList.add('show');
   clearTimeout(captionTimer);
   captionTimer = setTimeout(() => el.classList.remove('show'), 2600);
@@ -582,8 +581,8 @@ const vehicles = [
     if (v.canal) for (const [k, name, mk] of [[2.4, 'bicycle', () => paint(new Bicycle(), 'frame', '#2e6b4a')], [3.6, 'scooter', () => new Scooter('#e8b020')], [-2.4, 'moped', () => paint(new Moped(), 'paint', '#c4241c')], [-3.6, 'bicycle', () => new Bicycle()]])
       add(name, mk(), cx + Math.cos(a) * k, cz + Math.sin(a) * k, -v.th);
   }
-  // an auto and an e-rickshaw waiting for fares at Naharpur station
-  { const h = TRACKS.flatMap((T) => T.halts).find((o) => o.name === 'Naharpur' && o.yard); if (h) { const Y = h.yard; add('auto', new AutoRickshaw(), Y.x + 5, Y.z + 4, 0.6); add('erick', Object.assign(new ERickshaw(), { fare0: 10, fareK: 2 }), Y.x - 5, Y.z + 4, -0.6); } }
+  // an auto and an e-rickshaw waiting for fares at Lockgate station (by Naharpur)
+  { const h = TRACKS.flatMap((T) => T.halts).find((o) => o.name === 'Lockgate' && o.yard); if (h) { const Y = h.yard; add('auto', new AutoRickshaw(), Y.x + 5, Y.z + 4, 0.6); add('erick', Object.assign(new ERickshaw(), { fare0: 10, fareK: 2 }), Y.x - 5, Y.z + 4, -0.6); } }
   // by the roadside, wherever the verge is clear
   for (const [name, mk, z, side] of [
     ['auto', () => new AutoRickshaw({ body: '#1a1a1a', top: '#f0c419' }), -42, 1],
@@ -911,7 +910,7 @@ TAKE_TPL.car = { walk: 12, run: 18, boost: 28, accel: 0.9, reach: 3.0, rad: 0.82
 TAKE_TPL.tonga = { walk: 3.6, run: 6.5, boost: 6.5, accel: 0.7, reach: 3.2, rad: 0.85, lean: 0.03, flame: false, sound: 'cart',
   four: true, wb: 2.4, rev: 1.2, probes: [3.1, 1.6, 0, -1.1], exit: [-1.2, 0.3], box: [0, 1.05, 0.88, 2.45],
   shapeOver: { half: [0.88, 1.0, 2.4], com: [0, 0.9, 1.05], mass: 520 },
-  off: 'Down from the tonga', help: [['W', 'trot on'], ['Shift', 'canter'], ['S', 'whoa · back'], ['A D', 'steer'], ['V', 'view'], ['E', 'get down'], ['B', 'bell']], ask: 'drive the tonga' };
+  off: 'Down from the horse cart', help: [['W', 'trot on'], ['Shift', 'canter'], ['S', 'whoa · back'], ['A D', 'steer'], ['V', 'view'], ['E', 'get down'], ['B', 'bell']], ask: 'drive the horse cart' };
 // tractors: slow and strong, a deep diesel thump, and with a trolley behind a long load to steer round the bends
 function tractorTpl(veh) {
   const fr = 1.55 + 0.62, bk = (veh.trolley ? -5.4 : -1.4) + 0.62, ps = [fr - 0.3, 0.6, -0.8];
@@ -939,7 +938,7 @@ vehicles.push({ ...TAKE_TPL.cart, name: 'cart', obj: new TakenVehicle(makeBulloc
 }
 // and a tonga waiting a little further along, its horse swishing its tail
 vehicles.push({ ...TAKE_TPL.tonga, name: 'tonga', obj: new TakenVehicle(makeTonga('#7a4a2a', '#2a2a2a')), park: { x: roadX(startZ - 34) - 4.6, z: startZ - 34, rot: Math.PI },
-  on: 'Up on the tonga — W to trot, Shift to canter, S to whoa', off: 'Down from the tonga', ask: 'drive the tonga' });
+  on: 'Up on the horse cart — W to trot, Shift to canter, S to whoa', off: 'Down from the horse cart', ask: 'drive the horse cart' });
 // the police jeep at each thana, ready to drive (B: siren and lights, and the traffic makes way)
 for (const B of layout.police ?? []) {
   vehicles.push({ ...TAKE_TPL.jeep, name: 'police', obj: new TakenVehicle(new PoliceJeep()), park: { x: B.jeep.x, z: B.jeep.z, rot: B.jeep.rot }, siren: true, sound: 'jeep',
@@ -947,17 +946,17 @@ for (const B of layout.police ?? []) {
     help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['Shift', 'faster'], ['B', 'siren on / off'], ['V', 'inside view'], ['L', 'lights'], ['E', 'get out']] });
 }
 clearRoads(); // (everything is parked now: off the roads with it)
-const TAKE_NAME = { bicycle: 'bicycle', moped: 'motorbike', scooter: 'scooter', bus: 'bus', jeep: 'jeep', cart: 'bullock cart', car: 'car', tonga: 'tonga', tractor: 'tractor' };
+const TAKE_NAME = { bicycle: 'bicycle', moped: 'motorbike', scooter: 'scooter', bus: 'bus', jeep: 'jeep', cart: 'bullock cart', car: 'car', tonga: 'horse cart', tractor: 'tractor' };
 const TAKE_SHOUT = {
-  bicycle: [['अरे! मेरी साइकिल!', 'Arey! Meri cycle!'], ['ओ भाई, साइकिल वापस लाना!', 'O bhai, cycle vaapas laana!']],
-  moped: [['अरे! मेरी गाड़ी!', 'Arey! Meri gaadi!'], ['ओए! धीरे चलाना!', 'Oye! Dheere chalaana!']],
-  scooter: [['अरे! मेरा स्कूटर!', 'Arey! Mera scooter!'], ['संभाल के चलाना बेटा!', 'Sambhaal ke chalaana beta!']],
-  bus: [['अरे! बस कहाँ ले जा रहे हो?', 'Arey! Bus kahaan le ja rahe ho?'], ['सवारियाँ बैठी हैं, ध्यान से!', 'Savaariyaan baithi hain, dhyaan se!']],
-  jeep: [['ओ! मेरी जीप!', 'O! Meri jeep!'], ['अरे रुको! जीप मेरी है!', 'Arey ruko! Jeep meri hai!']],
-  car: [['अरे! मेरी गाड़ी!', 'Arey! Meri gaadi!'], ['रुको! गाड़ी मेरी है!', 'Ruko! Gaadi meri hai!']],
-  cart: [['अरे! मेरे बैल!', 'Arey! Mere bail!'], ['धीरे हाँकना, बैल थके हैं!', 'Dheere haankna, bail thake hain!']],
-  tonga: [['अरे! मेरा ताँगा!', 'Arey! Mera taanga!'], ['घोड़ा तेज़ है, संभाल के!', 'Ghoda tez hai, sambhaal ke!']],
-  tractor: [['अरे! मेरा ट्रैक्टर!', 'Arey! Mera tractor!'], ['ट्रॉली भरी है, धीरे!', 'Trolley bhari hai, dheere!']],
+  bicycle: ['Hey! My bicycle!', 'Bring my bike back, friend!'],
+  moped: ['Hey! My motorbike!', 'Oi! Ride it slowly!'],
+  scooter: ['Hey! My scooter!', 'Ride carefully, kid!'],
+  bus: ['Hey! Where are you taking the bus?', 'There are passengers on board, careful!'],
+  jeep: ['Oh! My jeep!', 'Hey, stop! That jeep is mine!'],
+  car: ['Hey! My car!', 'Stop! That car is mine!'],
+  cart: ['Hey! My bullocks!', 'Drive them gently, the bullocks are tired!'],
+  tonga: ['Hey! My horse cart!', 'The horse is quick, careful!'],
+  tractor: ['Hey! My tractor!', 'The trolley is loaded, go slowly!'],
 };
 const robbed = [];
 const takeKind = (t) => (t.kind === 'bike' ? t.bike.kind : t.veh?.kind === 'car' ? 'car' : t.tonga ? 'tonga' : t.tractor ? 'tractor' : t.kind);
@@ -1016,8 +1015,8 @@ function takeTraffic(t) {
   vehicles.push(v);
   parkVehicle(v, v.park.x, v.park.z, v.park.rot);
   robbed.push(r);
-  const [hi, ro] = pick(TAKE_SHOUT[kind]);
-  setTimeout(() => audio.say(hi, { roman: ro, pitch: 1.0 + Math.random() * 0.3, rate: 1.15 }), 350);
+  const line = pick(TAKE_SHOUT[kind]);
+  setTimeout(() => audio.say(line, { pitch: 1.0 + Math.random() * 0.3, rate: 1.15 }), 350);
   return v;
 }
 function giveBack(r, nearOwner) {
@@ -1040,8 +1039,7 @@ function giveBack(r, nearOwner) {
     for (let ds = -20; ds <= 20; ds += 0.5) { t.loop.at(t.s + ds, q); const d = Math.hypot(q.x - v.park.x, q.z - v.park.z); if (d < bd) { bd = d; bs = t.s + ds; } }
     t.s = bs;
     t.heading = v.park.rot;
-    const [hi, ro] = pick([['धन्यवाद बेटा!', 'Dhanyavaad beta!'], ['शाबाश, वापस ले आए!', 'Shaabaash, vaapas le aaye!'], ['चलो, अब मैं चलूँ', 'Chalo, ab main chaloon']]);
-    audio.say(hi, { roman: ro, pitch: 1.1, rate: 1.1 });
+    audio.say(pick(['Thank you, kid!', 'Well done, you brought it back!', 'Right, I’ll be on my way']), { pitch: 1.1, rate: 1.1 });
     toast(`You gave the ${TAKE_NAME[takeKind(t)]} back`);
   }
   t.taken = false; t.holder.visible = true; t.speed = 0;
@@ -1126,7 +1124,7 @@ function startKnock(vx, vy, vz) {
   scare.shake = Math.max(scare.shake, 1);
   $('ridehud').classList.remove('show');
   audio.setRide(null, 0, false, false); audio.setReverse(false);
-  setTimeout(() => audio.say(pick(['अरे बाप रे!', 'आह!', 'उफ़!']), { roman: 'Arre!', pitch: 1.7, rate: 1.1 }), 150);
+  setTimeout(() => audio.say(pick(['Oh no!', 'Ow!', 'Ouch!']), { pitch: 1.7, rate: 1.1 }), 150);
 }
 function updateKnock(dt) {
   const p = { x: player.x + knock.vx * dt, z: player.z + knock.vz * dt };
@@ -1202,7 +1200,7 @@ function knockTraveller(t, dv, spin) {
     rb.v.copy(vb.v);
     rb.kick(dv.clone().multiplyScalar(1.15).add(new THREE.Vector3(0, 1.2, 0)), spin.clone().multiplyScalar(0.8));
     parts.push(rb);
-    setTimeout(() => audio.say(pick(['अरे! देख के चलाओ!', 'अरे भाई!', 'हे भगवान!', 'ओ हो!']), { roman: 'Arre!', pitch: 1.2, rate: 1.1, volume: 0.9 }), 400);
+    setTimeout(() => audio.say(pick(['Hey! Watch where you’re going!', 'Hey, mate!', 'Good heavens!', 'Oh dear!']), { pitch: 1.2, rate: 1.1, volume: 0.9 }), 400);
   }
 }
 let crashCool = 0;
@@ -1291,7 +1289,7 @@ function crashCheck(dt) {
       // slow: shoved aside — a quick stumble out of the vehicle's path, to whichever side they're on
       const fx = player.dirX, fz = player.dirZ, side = (h.x - player.x) * fz - (h.z - player.z) * fx >= 0 ? 1 : -1, need = (ride.box ? ride.box[2] : 0.5) + 1.4;
       h.person.dodge(fz * side * need, -fx * side * need, 2.5);
-      if (!h.person._shoveT || performance.now() - h.person._shoveT > 2500) { h.person._shoveT = performance.now(); const [hi, ro] = pick([['अरे अरे!', 'Arre arre!'], ['संभल के!', 'Sambhal ke!']]); audio.say(hi, { roman: ro, pitch: h.person.female ? 1.5 : 0.95, rate: 1.15 }); }
+      if (!h.person._shoveT || performance.now() - h.person._shoveT > 2500) { h.person._shoveT = performance.now(); audio.say(pick(['Hey, hey!', 'Careful!']), { pitch: h.person.female ? 1.5 : 0.95, rate: 1.15 }); }
       continue;
     }
     knockPerson(h, player.dirX * player.speed + (h.x - player.x) * 0.5, player.dirZ * player.speed + (h.z - player.z) * 0.5, player.speed);
@@ -1546,11 +1544,10 @@ function knockPerson(h, dx, dz, speed) {
   if (!Number.isFinite(d) || !Number.isFinite(dx) || !Number.isFinite(dz)) return;
   if (!h.person.knockDown(dx, dz, Number.isFinite(speed) ? speed / 8 : 1)) return;
   audio.crash(clamp(0.5 - d / 120, 0.08, 0.4), 0.15);
-  const [hi, ro] = pick([['अरे!', 'Arre!'], ['आह!', 'Aah!'], ['बचाओ!', 'Bachao!'], ['अरे बाप रे!', 'Arre baap re!']]);
-  if (d < 60) audio.say(hi, { roman: ro, pitch: h.person.female ? 1.6 : 0.95, rate: 1.15, volume: clamp(1 - d / 60, 0.3, 1) });
+  if (d < 60) audio.say(pick(['Hey!', 'Ow!', 'Help!', 'Oh no!']), { pitch: h.person.female ? 1.6 : 0.95, rate: 1.15, volume: clamp(1 - d / 60, 0.3, 1) });
   if (performance.now() - personToastT > 4000 && d < 40) { personToastT = performance.now(); queueToast(ride ? 'Oops! You knocked someone down — slow down near people!' : 'Someone got knocked down!'); }
   // they mutter at the boy as they get up
-  if (d < 40) setTimeout(() => { const [h2, r2] = pick([['देख के चलाओ!', 'Dekh ke chalao!'], ['अंधे हो क्या?', 'Andhe ho kya?'], ['धीरे चलाओ बेटा!', 'Dheere chalao beta!']]); audio.say(h2, { roman: r2, pitch: h.person.female ? 1.5 : 0.9, rate: 1.1 }); }, 3800);
+  if (d < 40) setTimeout(() => { audio.say(pick(['Watch where you’re going!', 'Are you blind?', 'Slow down, kid!']), { pitch: h.person.female ? 1.5 : 0.9, rate: 1.1 }); }, 3800);
 }
 
 // swimming
@@ -1643,7 +1640,7 @@ function floatDiya() {
   diyas.push({ g, fl, z: player.z, off: side * (RIVER_HALF - 0.6), want: side * RIVER_HALF * (0.15 + Math.random() * 0.45), ph: Math.random() * 6, life: 300 });
   boy.greetT = 2.2;
   audio.splash(0.12);
-  toast('A diya, set afloat 🪔');
+  toast('A little lamp, set afloat 🪔');
 }
 function updateDiyas(dt) {
   for (let i = diyas.length - 1; i >= 0; i--) {
@@ -1682,8 +1679,8 @@ function feedFish() {
   }, T * 1000);
 }
 function haveChai() {
-  if (wallet() >= 10) { purse.spent += 10; toast('A hot cup of chai ☕ · ₹10'); }
-  else toast('“Pay me later, beta” — a hot cup of chai ☕');
+  if (wallet() >= 10) { purse.spent += 10; toast('A hot cup of tea ☕ · ₹10'); }
+  else toast('“Pay me later, kid” — a hot cup of tea ☕');
   audio.tink(0.5);
   // up onto the customers' bench, between the two regulars, facing the stall
   const seat = localToWorld(TEA, 0, 2.55);
@@ -1831,27 +1828,27 @@ function nearAct() {
   if (ele) return { ask: 'offer the elephant a banana', run: () => { ele.bless = 3.2; audio.trumpet(4); boy.greetT = 2.5; toast('She takes the banana, lifts her trunk and touches your head — a blessing! 🐘'); } };
   // Naharpur's shrine: ring its bell
   const SH = trackScene?.shrine;
-  if (SH && Math.hypot(px - SH.front.x, pz - SH.front.z) < 4.5) return { ask: 'ring the shrine bell', run: () => { audio.bell(0.9); boy.greetT = 2.4; toast('The bell rings out over the canal; the pujari smiles 🔔'); } };
+  if (SH && Math.hypot(px - SH.front.x, pz - SH.front.z) < 4.5) return { ask: 'ring the shrine bell', run: () => { audio.bell(0.9); boy.greetT = 2.4; toast('The bell rings out over the canal; the priest smiles 🔔'); } };
   // the hand pump
   const P = layout.pump;
   if (P && Math.hypot(px - P.x, pz - P.z) < 2.6) return { ask: 'pump some water', run: () => pumpWater(P) };
   // a cow: offer her a roti
   const cow = layout.cows.find((c) => Math.hypot(c.x - px, c.z - pz) < 3.2);
-  if (cow) return { ask: 'feed the cow a roti', run: () => { audio.moo(0.9); boy.greetT = 1.5; toast('She takes the roti gently from your hand, and lows 🐄'); } };
+  if (cow) return { ask: 'feed the cow some bread', run: () => { audio.moo(0.9); boy.greetT = 1.5; toast('She takes the bread gently from your hand, and lows 🐄'); } };
   // a shop: something sweet
   const shop = layout.shops?.find((S) => Math.hypot(S.x - px, S.z - pz) < 5.5);
   if (shop) {
-    const what = ['a packet of Parle-G', 'two hot samosas', 'a jalebi, dripping syrup', 'an orange ice lolly', 'a bottle of cold Gold Spot', 'a handful of toffees'][Math.floor((shop.x * 7 + shop.z) % 6 + 6) % 6];
-    return { ask: `buy ${what} · ₹20`, run: () => { if (wallet() >= 20) { purse.spent += 20; toast(`${what[0].toUpperCase() + what.slice(1)} 🍬 · ₹20`); } else toast(`“Take it, beta — pay next time” · ${what} 🍬`); audio.tink(0.5); boy.greetT = 1; } };
+    const what = ['a packet of glucose biscuits', 'two hot samosas', 'a jalebi, dripping syrup', 'an orange ice lolly', 'a bottle of cold orange soda', 'a handful of toffees'][Math.floor((shop.x * 7 + shop.z) % 6 + 6) % 6];
+    return { ask: `buy ${what} · ₹20`, run: () => { if (wallet() >= 20) { purse.spent += 20; toast(`${what[0].toUpperCase() + what.slice(1)} 🍬 · ₹20`); } else toast(`“Take it, kid — pay next time” · ${what} 🍬`); audio.tink(0.5); boy.greetT = 1; } };
   }
   // fishing: from the canal's bank
   { const n = CANAL.path.near(px, pz); if (n && n.d > CANAL.half + 0.6 && n.d < CANAL.half + 3.4) { const q = CANAL.path.at(n.s); return { ask: 'sit and fish in the canal', run: () => startFishing(q.x, q.z, CANAL.level) }; } }
-  if (cricket && Math.hypot(px - CRICKET.x, pz - CRICKET.z) < 16 && !ATMO.night && !ATMO.rainy) return { ask: 'play gully cricket with the kids', run: startCricket };
+  if (cricket && Math.hypot(px - CRICKET.x, pz - CRICKET.z) < 16 && !ATMO.night && !ATMO.rainy) return { ask: 'play street cricket with the kids', run: startCricket };
   if (Math.hypot(px - TEA.x, pz - TEA.z) < 6.5) {
     const T = village?.tea;
-    if (T && !T.lit) return { ask: 'have a cup of chai (light the chulha first: F)', run: () => toast('The chulha is cold — strike a match (F) by it to light it 🔥') };
+    if (T && !T.lit) return { ask: 'have a cup of tea (light the stove first: F)', run: () => toast('The stove is cold — strike a match (F) by it to light it 🔥') };
     if (T && T.boil > 0) return null;
-    return { ask: wallet() >= 10 ? 'make a pan of chai · ₹10' : 'make a pan of chai', run: () => { if (!T) { haveChai(); return; } T.boil = 10; audio.tink(0.4); toast('Milk, tea leaves, a bit of ginger and sugar go in the pan — it comes to the boil…'); } };
+    return { ask: wallet() >= 10 ? 'make a pan of tea · ₹10' : 'make a pan of tea', run: () => { if (!T) { haveChai(); return; } T.boil = 10; audio.tink(0.4); toast('Milk, tea leaves, a bit of ginger and sugar go in the pan — it comes to the boil…'); } };
   }
   const T = layout.temple;
   if (T && Math.hypot(px - T.x, pz - T.z) < 8) return { ask: 'ring the temple bell', run: () => { audio.bell(1); boy.greetT = 2.4; toast('The bell rings out over the village 🔔'); } };
@@ -1859,7 +1856,7 @@ function nearAct() {
   if (dog) return { ask: 'pat the dog', run: () => { dog.bark(); audio.bark(0.35); boy.greetT = 1; toast('The dog leans in, tail going'); } };
   const rd = riverDist(px, pz);
   if (rd < RIVER_HALF + 2.6 && rd > RIVER_HALF - 2.5) {
-    if (ATMO.glow > 0.3) return { ask: 'float a diya on the river', run: floatDiya };
+    if (ATMO.glow > 0.3) return { ask: 'float a little lamp on the river', run: floatDiya };
     // feed the fish — or, while they're still at the last handful, sit down and catch one
     return performance.now() / 1000 - fedAt > FEED_COOL ? { ask: 'scatter puffed rice for the fish', run: feedFish }
       : { ask: 'sit and fish (more rice in a moment)', run: () => startFishing(riverX(pz), pz, WY()) };
@@ -2086,7 +2083,7 @@ async function build() {
   lap('railway');
   stations = buildStations(scene, train, {
     sonpur: layout.sonpur,
-    villageFor: (h) => h.village ?? (h.name.startsWith('Noorpur') ? NP : h.name === 'Mariapur' ? MP : null),
+    villageFor: (h) => h.village ?? (h.name === 'Lantern Junction' ? NP : h.name === 'Chapel Green' ? MP : null),
     homeVillage: { x: -6, z: -4 },
     onArrive: (st, n) => {
       const d = Math.hypot(player.x - st.h.yard.x, player.z - st.h.yard.z);
@@ -2114,7 +2111,7 @@ async function build() {
     ride: () => ride,
     onFoot: () => !ride && !drv && !pax && !joy && !knock.on,
     toast: (t) => toast(t),
-    say: ([hi, ro], female) => audio.say(hi, { roman: ro, pitch: female ? 1.55 : 0.95, rate: 1.1 }),
+    say: (text, female) => audio.say(text, { pitch: female ? 1.55 : 0.95, rate: 1.1 }),
   });
   people = buildPeople(scene, village, {
     started: () => started,
@@ -2146,7 +2143,7 @@ async function build() {
     },
     onCricket: (kind, text) => { if (!cricketOn) return; $('ck-msg').textContent = text; $('ck-msg').classList.remove('pop'); void $('ck-msg').offsetWidth; $('ck-msg').classList.add('pop'); if (kind === 'boundary' || kind === 'wicket' || kind === 'result') audio.tink(0.7); if (kind === 'stop') stopCricket(); },
     onStumps: (d) => { audio.tock(clamp(1 - d / 40, 0, 1)); setTimeout(() => audio.tock(clamp(1 - d / 40, 0, 1) * 0.7), 90); },
-    onBat: (d) => { audio.tock(clamp(1 - d / 60, 0, 1)); if (d < 35 && Math.random() < 0.5) { const [hi, ro] = pick([['चौका!', 'Chauka!'], ['शाबाश!', 'Shaabaash!'], ['भागो!', 'Bhaago!']]); setTimeout(() => audio.say(hi, { roman: ro, pitch: 1.9, rate: 1.2, volume: 1 - d / 40 }), 250); } },
+    onBat: (d) => { audio.tock(clamp(1 - d / 60, 0, 1)); if (d < 35 && Math.random() < 0.5) { const line = pick(['Four!', 'Well played!', 'Run!']); setTimeout(() => audio.say(line, { pitch: 1.9, rate: 1.2, volume: 1 - d / 40 }), 250); } },
   });
   workers = buildWorkers(scene, { onThwack: (d) => audio.tock(clamp(1 - d / 60, 0, 1) * 0.5) });
   fire = buildFire(scene, village, { onStrike: () => audio.matchStrike(), onSound: (roar, crackle) => audio.setFire(roar, crackle) });
@@ -2164,16 +2161,16 @@ async function build() {
   lap('people');
   passengers = buildPassengers(scene);
   {
-    const say = (hi, ro, d, pitch) => { if (d < 45) audio.say(hi, { roman: ro, pitch, rate: 1.1, volume: clamp(1 - d / 50, 0.2, 1) }); };
+    const say = (text, _, d, pitch) => { if (d < 45) audio.say(text, { pitch, rate: 1.1, volume: clamp(1 - d / 50, 0.2, 1) }); };
   lap('passengers');
     site = buildConstruction(scene, layout.build, {
       tink: (v) => audio.tink(v), thud: (v) => audio.tock(v * 0.5),
-      say: (hi, ro) => say(hi, ro, 0, 0.8),
+      say: (text) => say(text, null, 0, 0.8),
     });
-    kites = buildKites(scene, layout.kites, { say: (hi, ro, d) => say(hi, ro, d, 1.9) });
+    kites = buildKites(scene, layout.kites, { say: (text, _, d) => say(text, null, d, 1.9) });
     airstrip = AS ? buildAirstrip(scene, AS, groundHeight) : null;
     helipad = AS?.pad ? buildHelipad(scene, AS.pad, groundHeight) : null;
-    mela = buildMela(scene, layout.mela, { say: (hi, ro, d, pitch = 1) => say(hi, ro, d, pitch), pop: () => {} });
+    mela = buildMela(scene, layout.mela, { say: (text, _, d, pitch = 1) => say(text, null, d, pitch), pop: () => {} });
   }
   lap('site/kites/airstrip/mela');
   farm = buildFarm(scene);
@@ -2194,7 +2191,7 @@ async function build() {
   birds.onChirp = (v) => audio.sparrow(v);
   lap('lanterns/birds');
   herds = buildHerds(scene, layout.pasture, {
-    say: (hi, ro, d, pitch) => { if (d < 45) audio.say(hi, { roman: ro, pitch, rate: 1.05, volume: clamp(1 - d / 50, 0.2, 1) }); },
+    say: (text, _, d, pitch) => { if (d < 45) audio.say(text, { pitch, rate: 1.05, volume: clamp(1 - d / 50, 0.2, 1) }); },
     moo: (v) => audio.moo(v), cowbell: (v) => audio.cowbell(v), bleat: (v) => (Math.random() < 0.5 ? audio.baa(v) : audio.bleat(v)),
   });
   buffs = buildBuffaloes(scene, {
@@ -2204,7 +2201,7 @@ async function build() {
   lap('herds/buffaloes');
   {
     const hk = {
-      say: (hi, ro, d, pitch) => { if (d < 45) audio.say(hi, { roman: ro, pitch, rate: 1.05, volume: clamp(1 - d / 50, 0.2, 1) }); },
+      say: (text, _, d, pitch) => { if (d < 45) audio.say(text, { pitch, rate: 1.05, volume: clamp(1 - d / 50, 0.2, 1) }); },
       moo: (v) => audio.moo(v), cowbell: (v) => audio.cowbell(v), bleat: (v) => (Math.random() < 0.5 ? audio.baa(v) : audio.bleat(v)),
       camel: (v) => audio.camel(v), bark: (v) => audio.bark(v),
     };
@@ -2972,7 +2969,7 @@ function updatePlayer(dt) {
   if (ride && !ride.water) {
     $('rh-speed').textContent = Math.round(player.speed * 3.6);
     setDial(player.speed * 3.6, (ride.boost || ride.run || 10) * 3.6);
-    $('rh-name').textContent = { auto: 'Auto rickshaw', car: 'Little car', minibus: 'Gaon minibus', erick: 'E-rickshaw', bus: 'Village bus', jeep: 'Jeep', moped: 'Motorbike', cart: 'Bullock cart', tonga: 'Tonga', tractor: 'Tractor', firetruck: 'Fire tender 101', ambulance: 'Ambulance 108', police: 'Police jeep' }[ride.name] ?? ride.name[0].toUpperCase() + ride.name.slice(1);
+    $('rh-name').textContent = { auto: 'Auto rickshaw', car: 'Little car', minibus: 'Gaon minibus', erick: 'E-rickshaw', bus: 'Village bus', jeep: 'Jeep', moped: 'Motorbike', cart: 'Bullock cart', tonga: 'Horse cart', tractor: 'Tractor', firetruck: 'Fire tender 101', ambulance: 'Ambulance 108', police: 'Police jeep' }[ride.name] ?? ride.name[0].toUpperCase() + ride.name.slice(1);
     hud.classList.toggle('four', !!ride.four);
     hud.classList.toggle('bus', !!ride.obj.seats);
     if (ride.four) {
@@ -3240,7 +3237,7 @@ function planeEvent(e) {
     const gy = groundHeight(F.pos.x, F.pos.z);
     F.q.setFromEuler(new THREE.Euler(e.why === 'nose' ? 0.3 : 0.1, F.heading, e.why === 'wing' ? 0.35 : (Math.random() - 0.5) * 0.3, 'YXZ'));
     F.pos.y = e.why === 'water' ? WY() - 0.9 : gy - 0.3;
-    setTimeout(() => audio.say('अरे बाप रे!', { roman: 'Arre baap re!', pitch: 1.7, rate: 1.1 }), 400);
+    setTimeout(() => audio.say('Oh no!', { pitch: 1.7, rate: 1.1 }), 400);
   }
 }
 // after a crash the mechanics fix the plane and park it back at the airstrip, the boy beside it
@@ -3346,7 +3343,7 @@ function updateFlight(dt) {
   $('ridehud').classList.remove('show');
   document.body.classList.remove('nitro');
   const hud = $('flyhud');
-  $('fh-title').textContent = '✈ VT-GAON'; $('fh-ap').textContent = 'AUTOPILOT';
+  $('fh-title').textContent = '✈ MV-GAON'; $('fh-ap').textContent = 'AUTOPILOT';
   $('fh-brk').style.display = $('fh-smk').style.display = '';
   hud.classList.toggle('show', started && !F.crashed);
   const gy = groundHeight(F.pos.x, F.pos.z);
@@ -3455,7 +3452,7 @@ function updateHeli(dt) {
   $('ridehud').classList.remove('show');
   document.body.classList.remove('nitro');
   const hud = $('flyhud');
-  $('fh-title').textContent = '🚁 VT-HELI'; $('fh-ap').textContent = 'HOVER ASSIST';
+  $('fh-title').textContent = '🚁 MV-HELI'; $('fh-ap').textContent = 'HOVER ASSIST';
   $('fh-brk').style.display = $('fh-smk').style.display = 'none';
   hud.classList.toggle('show', started && !F.crashed);
   $('fh-spd').textContent = Math.round(hs * 3.6);
@@ -3682,26 +3679,24 @@ function nearest(list, x, z) {
   return m;
 }
 
-// ---------------- village voices: namaste as you pass, the chaiwala and the market calling out ----------------
+// ---------------- village voices: hello as you pass, the tea seller and the market calling out ----------------
 const voiceState = { chai: 4, market: 6, greetCool: 0 };
-const CHAI_CALLS = [['चाय! गरम चाय!', 'Chai! Garam chai!'], ['चाय पी लो!', 'Chai pi lo!'], ['आइए, कड़क चाय!', 'Aaiye, kadak chai!'], ['गरमा गरम चाय!', 'Garma garam chai!'], ['एक कप चाय, बस दस रुपये!', 'Ek cup chai, bas das rupaye!']];
-const MARKET_CALLS = [['आलू ले लो, प्याज़ ले लो!', 'Aaloo le lo, pyaaz le lo!'], ['ताज़ी सब्ज़ी!', 'Taazi sabzi!'], ['आम, केले, मीठे संतरे!', 'Aam, kele, meethe santre!'], ['गरम जलेबी!', 'Garam jalebi!'], ['सस्ता, बढ़िया!', 'Sasta, badhiya!'], ['मटके ले लो!', 'Matke le lo!']];
+const CHAI_CALLS = ['Tea! Hot tea!', 'Have some tea!', 'Come on in, strong tea!', 'Piping hot tea!', 'A cup of tea, just ten rupees!'];
+const MARKET_CALLS = ['Potatoes, onions, get them here!', 'Fresh vegetables!', 'Mangoes, bananas, sweet oranges!', 'Hot jalebis!', 'Cheap and good!', 'Clay pots, buy a pot!'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 function villageVoices(dt) {
   voiceState.chai -= dt; voiceState.market -= dt; voiceState.greetCool -= dt;
   const dTea = Math.hypot(player.x - TEA.x, player.z - TEA.z);
   if (dTea < 32 && voiceState.chai < 0) {
     voiceState.chai = 9 + Math.random() * 3;
-    const [hi, ro] = pick(CHAI_CALLS);
-    audio.say(hi, { roman: ro, pitch: 0.85, rate: 1.05, volume: 1 - dTea / 34 });
+    audio.say(pick(CHAI_CALLS), { pitch: 0.85, rate: 1.05, volume: 1 - dTea / 34 });
   }
   const dMk = Math.hypot(player.x - MARKET.x, player.z - MARKET.z);
   if (dMk < 30 && voiceState.market < 0) {
     voiceState.market = 6 + Math.random() * 5;
-    const [hi, ro] = pick(MARKET_CALLS);
-    audio.say(hi, { roman: ro, pitch: 0.8 + Math.random() * 0.6, rate: 1.1, volume: 1 - dMk / 32 });
+    audio.say(pick(MARKET_CALLS), { pitch: 0.8 + Math.random() * 0.6, rate: 1.1, volume: 1 - dMk / 32 });
   }
-  // namaste: anyone the boy walks past greets him (once a minute each), and he greets them back
+  // hello: anyone the boy walks past greets him (once a minute each), and he greets them back
   if ((ride && player.speed > 6) || pax) return;
   for (const v of people.villagers) {
     if (!v.person.root.visible) continue;
@@ -3711,9 +3706,9 @@ function villageVoices(dt) {
       v.greetT = 2.4;
       voiceState.greetCool = 3;
       boy.greetT = ride ? 0 : 2.0;
-      audio.say('नमस्ते', { roman: 'Namaste', pitch: v.person.female ? 1.25 : 0.8, rate: 0.95 });
-      setTimeout(() => audio.say('नमस्ते', { roman: 'Namaste', pitch: 1.7, rate: 1.05 }), 900);
-      if (!ride) toast('Namaste 🙏');
+      audio.say('Hello!', { pitch: v.person.female ? 1.25 : 0.8, rate: 0.95 });
+      setTimeout(() => audio.say('Hello!', { pitch: 1.7, rate: 1.05 }), 900);
+      if (!ride) toast('Hello 🙏');
       break;
     }
   }
@@ -4068,7 +4063,7 @@ function frame(now) {
   if (started) {
     map.live = liveMarks(); map.cards = postcards?.marks();
     // the first time the boy is near one of the shrine buses, say what it is
-    if (!shrineBusSeen) for (const m of map.live) if (m.icon === '🛕' && Math.hypot(m.x - player.x, m.z - player.z) < 28) { shrineBusSeen = true; toast('🛕 Mandir Seva — the shrine bus, up the hill road to the summit temple and back. Track it on the map: Tab, then 3.'); break; }
+    if (!shrineBusSeen) for (const m of map.live) if (m.icon === '🛕' && Math.hypot(m.x - player.x, m.z - player.z) < 28) { shrineBusSeen = true; toast('🛕 Temple Service — the shrine bus, up the hill road to the summit temple and back. Track it on the map: Tab, then 3.'); break; }
   }
   if (started) map.update(player, yaw, vehicles.map((v) => ({ name: v.name, x: v === ride ? player.x : v.park.x, z: v === ride ? player.z : v.park.z, ridden: v === ride })), mapTrains());
   mark('map');
@@ -4088,7 +4083,7 @@ function frame(now) {
   // a pan of chai on the boil at the stall: when it's ready, up onto the bench with a glass
   if (village?.tea?.boil > 0) {
     village.tea.boil -= dt;
-    if (village.tea.boil <= 0) { if (Math.hypot(player.x - TEA.x, player.z - TEA.z) < 9 && !ride && !sit.on) haveChai(); else toast('The chai is ready at the stall ☕'); }
+    if (village.tea.boil <= 0) { if (Math.hypot(player.x - TEA.x, player.z - TEA.z) < 9 && !ride && !sit.on) haveChai(); else toast('The tea is ready at the stall ☕'); }
   }
   if (started) postcards?.update(dt, player, time, !!ride);
   shops?.update(dt, player);
@@ -4225,8 +4220,8 @@ function postcard() {
   g.fillText((currentRegion || 'Gaon').split(' — ')[0], 4 * u, h - 6.4 * u);
   g.font = `${2.1 * u}px Inter, sans-serif`; g.fillStyle = 'rgba(251,243,228,0.78)';
   g.fillText(`${SEASONS[season].name.split(' — ')[0]} · ${clockText(clock.hour)} · ${ATMO.weather === 'clear' ? ATMO.name : ATMO.weatherName}`, 4 * u, h - 3.2 * u);
-  g.textAlign = 'right'; g.fillStyle = '#f2b544'; g.font = `${4.4 * u}px 'Tiro Devanagari Hindi', serif`;
-  g.fillText('गाँव', w - 4 * u, h - 4 * u);
+  g.textAlign = 'right'; g.fillStyle = '#f2b544'; g.font = `italic ${4.4 * u}px 'Cormorant Garamond', serif`;
+  g.fillText('Gaon · Marigold Vale', w - 4 * u, h - 4 * u);
   c.toBlob((b) => {
     if (!b) return;
     const a = document.createElement('a');
@@ -4246,8 +4241,8 @@ function busEvents(evs) {
     if (e.type === 'door' && e.veh !== 'erick') { audio.busDoor(); setTimeout(() => { audio.cycleBell(0.9); setTimeout(() => audio.cycleBell(0.9), 260); }, 300); }
     if (e.type === 'alight') {
       queueToast(`${e.n} got off at ${e.stop} · +₹${e.paid}`);
-      const [hi, ro] = e.stop === 'Noorpur' ? ['शुक्रिया भाईजान', 'Shukriya bhaijaan'] : e.stop === 'Mariapur' ? ['थैंक यू, गॉड ब्लेस', 'Thank you, God bless'] : pick([['धन्यवाद भैया', 'Dhanyavaad bhaiya'], ['जीते रहो बेटा', 'Jeete raho beta']]);
-      setTimeout(() => audio.say(hi, { roman: ro, pitch: 1.0, rate: 1.05, volume: 0.9 }), 500);
+      const line = e.stop === 'Noorpur' ? 'Thank you, brother' : e.stop === 'Mariapur' ? 'Thank you, God bless' : pick(['Thanks, driver', 'Bless you, kid']);
+      setTimeout(() => audio.say(line, { pitch: 1.0, rate: 1.05, volume: 0.9 }), 500);
     }
     if (e.type === 'empty') queueToast(e.full ? (e.veh === 'erick' ? 'The e-rickshaw is full — 4 riders max' : 'The bus is full') + ' — drop someone off first' : `Nobody waiting at ${e.stop} right now`);
   }
@@ -4255,7 +4250,7 @@ function busEvents(evs) {
     const names = [...new Set(boarded.map((b) => b.dest))];
     queueToast(`${boarded.length === 1 ? 'A passenger' : boarded.length + ' passengers'} aboard — for ${names.join(', ')}`);
     const b = boarded[0];
-    audio.say(`भैया, ${b.destHi} चलोगे?`, { roman: `Bhaiya, ${b.dest} chaloge`, pitch: 0.9 + Math.random() * 0.5, rate: 1.05, volume: 0.9 });
+    audio.say(`Going to ${b.dest}, driver?`, { pitch: 0.9 + Math.random() * 0.5, rate: 1.05, volume: 0.9 });
   }
 }
 

@@ -85,8 +85,8 @@ export function updateHerd(h, dt, player, night, hooks) {
   h.callT -= dt;
   if (h.callT <= 0) {
     h.callT = (L.moving ? 12 : 30) + h.R() * 15;
-    const calls = { cow: [['हो… हो… गैया!', 'Ho… ho… gaiya!']], goat: [['हट… हट!', 'Hat… hat!'], ['चलो चलो!', 'Chalo chalo!']], sheep: [['हुर्र्र… चल!', 'Hurrr… chal!']], camel: [['हुर्र… ऊँट!', 'Hurr… oont!']] }[h.kind];
-    if (dH < 40 && !night && calls) { const [hi, ro] = calls[Math.floor(h.R() * calls.length)]; hooks.say?.(hi, ro, dH, man.female ? 1.5 : 0.85); }
+    const calls = { cow: ['Ho… ho… come on, cows!'], goat: ['Hup… hup!', 'Come on, come on!'], sheep: ['Hurrr… move along!'], camel: ['Hurr… walk on, camel!'] }[h.kind];
+    if (dH < 40 && !night && calls) { const line = calls[Math.floor(h.R() * calls.length)]; hooks.say?.(line, null, dH, man.female ? 1.5 : 0.85); }
   }
   h.soundT -= dt;
   if (h.soundT <= 0) {
