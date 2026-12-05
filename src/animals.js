@@ -174,17 +174,17 @@ export function quadruped(o) {
     const knee = new THREE.Group();
     { const [y, z] = end(l0, a0); knee.position.set(0, y, z); }
     hip.add(knee);
-    part(new THREE.SphereGeometry(legR * (front ? 1.45 : 1.6), 10, 8), coat, knee);
+    part(new THREE.SphereGeometry(legR * (front ? 1.3 : 1.42), 10, 8), coat, knee);
     // forearm / gaskin: muscled at the top, slimming to the knee / hock
     part(limb(legR * (front ? 1.45 : 1.3), legR * 0.86, l1, 12).rotateX(a1), coat, knee);
     const ankle = new THREE.Group();
     { const [y, z] = end(l1, a1); ankle.position.set(0, y, z); }
     knee.add(ankle);
-    part(new THREE.SphereGeometry(legR * 0.98, 10, 8).scale(1, 1.15, 1.1), sock, ankle);
+    part(new THREE.SphereGeometry(legR * 0.9, 10, 8).scale(1, 1.15, 1.1), sock, ankle);
     // cannon: slim and straight, a little knob at the fetlock, then the pastern
     part(limb(legR * 0.8, legR * 0.72, l2, 10).rotateX(a2), sock, ankle);
     const [fy0, fz0] = end(l2, a2);
-    part(new THREE.SphereGeometry(legR * 0.85, 8, 6), sock, ankle, 0, fy0, fz0);
+    part(new THREE.SphereGeometry(legR * 0.8, 8, 6), sock, ankle, 0, fy0, fz0);
     part(limb(legR * 0.74, legR * 0.7, l3, 10).rotateX(a3), sock, ankle, 0, fy0, fz0);
     const [py, pz] = end(l3, a3);
     const fy = fy0 + py, fz = fz0 + pz;
@@ -247,15 +247,24 @@ export function headShape({ len, w, h, muzzleW = w * 0.62, muzzleH = h * 0.6, dr
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pts.length / 3) * 2), 2));
+  // (real uvs, round the head and along it, so the coat's hair runs over the face too instead of one flat colour)
+  const uv = new Float32Array((pts.length / 3) * 2);
+  for (let i = 0; i <= rings; i++) for (let j = 0; j <= seg; j++) { const k = (i * (seg + 1) + j) * 2; uv[k] = j / seg; uv[k + 1] = (i / rings) * len * 2.2; }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   part(geo, coat, g);
-  if (noseM) part(ellipsoid(muzzleW * 0.7, muzzleH * 0.55, len * 0.06, 12, 8), wetNose(noseM), g, 0, -drop * h * 0.85 + muzzleH * 0.15, -len * 0.25 + len * 0.99);
+  if (noseM) {
+    // the nose pad, moist, with its two nostrils
+    const py = -drop * h * 0.85 + muzzleH * 0.15, pz = -len * 0.25 + len * 0.99;
+    part(ellipsoid(muzzleW * 0.7, muzzleH * 0.55, len * 0.06, 12, 8), wetNose(noseM), g, 0, py, pz);
+    for (const sx of [-1, 1]) { const n = part(ellipsoid(muzzleW * 0.17, muzzleH * 0.13, len * 0.025, 8, 6), NOSTRIL_M, g, sx * muzzleW * 0.33, py - muzzleH * 0.06, pz + len * 0.045); n.rotation.z = sx * 0.5; }
+  }
   void nose;
   g.userData.tip = new THREE.Vector3(0, -drop * h * 0.9, len * 0.75);
   return g;
 }
 
 // eyes: dark, wet and glossy, each catching a bright little highlight; a soft lid of skin over the top
+const NOSTRIL_M = new THREE.MeshStandardMaterial({ color: '#0e0a08', roughness: 0.6 });
 const EYE_M = new THREE.MeshPhysicalMaterial({ color: '#1a120c', roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.03, sheen: 0 });
 const LID_M = new THREE.MeshStandardMaterial({ color: '#2a201a', roughness: 0.7 });
 export function eyes(head, x, y, z, s = 0.012) {
@@ -263,6 +272,9 @@ export function eyes(head, x, y, z, s = 0.012) {
     part(new THREE.SphereGeometry(s, 14, 10), EYE_M, head, sx * x, y, z);
     const lid = part(new THREE.SphereGeometry(s * 1.12, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.42), LID_M, head, sx * x, y + s * 0.08, z);
     lid.rotation.x = -0.25;
+    // and a lower lid, so the eye is an almond set in the face rather than a bead stuck on it
+    const lo = part(new THREE.SphereGeometry(s * 1.1, 12, 4, 0, Math.PI * 2, Math.PI * 0.68, Math.PI * 0.32), LID_M, head, sx * x, y, z);
+    lo.rotation.x = 0.2;
   }
 }
 // a moist nose: whatever colour it is, it shines
@@ -420,9 +432,11 @@ export function makeCow(color) {
   h.add(hs);
   for (const sx of [-1, 1]) {
     part(taperTube([[0, 0, 0], [sx * 0.06, 0.07, -0.01], [sx * 0.09, 0.17, 0.02], [sx * 0.07, 0.25, 0.06]], 0.03, 0.008), horn, hs, sx * 0.07, 0.1, -0.06);
-    const ear = part(ellipsoid(0.1, 0.022, 0.045), body, hs, sx * 0.15, 0.04, -0.07);
-    ear.rotation.z = sx * -0.45;
-    for (const ny of [0]) part(new THREE.SphereGeometry(0.012, 8, 6), dark, hs, sx * 0.03, -0.12 + ny, 0.37); // nostrils
+    // ears: a long leaf held out sideways and a little down, pink and hairy inside
+    const ear = part(ellipsoid(0.095, 0.016, 0.042), body, hs, sx * 0.15, 0.04, -0.07);
+    ear.rotation.set(0.25, 0, sx * -0.4);
+    const ein = part(ellipsoid(0.075, 0.008, 0.03), pink, hs, sx * 0.152, 0.032, -0.064);
+    ein.rotation.set(0.25, 0, sx * -0.4);
   }
   eyes(hs, 0.1, 0.05, 0.03, 0.018);
   const tail = q.tail;
