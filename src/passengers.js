@@ -97,7 +97,7 @@ export function buildPassengers(scene, hooks = {}) {
             const B = w.bus;
             const seat = freeSeat(B);
             s.waiting.splice(s.waiting.indexOf(w), 1);
-            if (seat < 0) { scene.remove(w.person.root); continue; }
+            if (seat < 0) { w.person.dispose(); continue; }
             B.root.attach(w.person.root);
             w.person.seatH = 0;
             w.person.prop('bundle', false);
@@ -132,7 +132,7 @@ export function buildPassengers(scene, hooks = {}) {
         const st = stops[a.dest];
         a.person.root.position.y = heightAt(a.person.root.position.x, a.person.root.position.z);
         a.person.seatH = 0.55;
-        if (Math.hypot(st.x - a.person.root.position.x, st.z - a.person.root.position.z) > 30) { scene.remove(a.person.root); continue; }
+        if (Math.hypot(st.x - a.person.root.position.x, st.z - a.person.root.position.z) > 30) { a.person.dispose(); continue; }
         walkers.push({ person: a.person, stop: st, to: spotFor(st, st.waiting.length + walkers.length) });
         continue;
       }
@@ -150,7 +150,7 @@ export function buildPassengers(scene, hooks = {}) {
       if (l < 0.3) {
         walkers.splice(i, 1);
         if (w.stop.waiting.length < 3 && Math.random() < 0.5) { w.person.root.rotation.y = w.stop.rot; w.stop.waiting.push({ person: w.person, home: w.to, state: 'wait', delay: 0 }); }
-        else scene.remove(w.person.root);
+        else w.person.dispose();
         continue;
       }
       r.x += (dx / l) * 1.3 * dt; r.z += (dz / l) * 1.3 * dt; r.y = heightAt(r.x, r.z);

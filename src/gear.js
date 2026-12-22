@@ -92,6 +92,16 @@ export function makeLantern() {
 }
 
 // ---------------- holding gear ----------------
+// (the people's own: made once, for each colour of umbrella, and handed out as copies sharing its shapes)
+const COPIES = new Map();
+function copyOf(key, make) {
+  if (!COPIES.has(key)) COPIES.set(key, make());
+  const src = COPIES.get(key), g = new THREE.Group();
+  for (const c of src.children) g.add(c.clone());
+  g.userData.glowPoint = src.userData.glowPoint;
+  return g;
+}
+
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
 
 // Rig must expose root, arms[0].{shoulder, elbow, hand}, k (scale) and head.
@@ -107,10 +117,16 @@ export class Gear {
   }
   set(mode) {
     this.mode = mode;
-    if (mode === 'umbrella' && !this.umbrella) { this.umbrella = makeUmbrella(); this.rig.root.add(this.umbrella); }
-    if (mode === 'lantern' && !this.lantern) { this.lantern = makeLantern(); this.rig.root.add(this.lantern); }
+    if (this.rig.absent) return; // (someone far off, with no body for now: it's put in their hand when they have one)
+    if (mode === 'umbrella' && !this.umbrella) { const c = (this.col ??= UMBRELLA_COLS[umbrellaCount++ % UMBRELLA_COLS.length]); this.umbrella = copyOf(c, () => makeUmbrella(c)); this.rig.root.add(this.umbrella); }
+    if (mode === 'lantern' && !this.lantern) { this.lantern = copyOf('lantern', makeLantern); this.rig.root.add(this.lantern); }
     if (this.umbrella) this.umbrella.visible = mode === 'umbrella';
     if (this.lantern) this.lantern.visible = mode === 'lantern';
+  }
+  wake() { if (this.mode !== 'none') this.set(this.mode); }
+  sleep() {
+    this.umbrella?.removeFromParent(); this.lantern?.removeFromParent();
+    this.umbrella = this.lantern = null; this.lastX = null;
   }
   // Override the left arm pose (call after the rig has posed itself, before rendering)
   pose(blend = 1) {
