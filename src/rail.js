@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { cullBeyond } from './perf.js';
 import { streetLight } from './lights.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './merge.js';
 import { TRACK, TRACK3, TRACK5, TRACK6, TRACK7, TRACK8, OUTER_LOOP, TRACKS, RING, TRACK_Y, riverX, RIVER_HALF, WATER_Y, CROSSING, CROSSING3, heightAt, colliders, roadX, BORE_HALF, ROAD_X } from './world.js';
 import { toTexture } from './textures.js';
 import { lathe, boulder } from './shapes.js';

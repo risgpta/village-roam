@@ -10,7 +10,7 @@
 // Everything is merged by material, chunk by chunk, so the whole fort is a handful of draw calls; the walls,
 // the steps and the floors are real colliders and walkable surfaces.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './merge.js';
 import { FORT, FORT_ROAD, heightAt, colliders, surfaces } from './world.js';
 import { rng } from './noise.js';
 import { boulder } from './shapes.js';

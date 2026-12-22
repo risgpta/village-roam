@@ -7,8 +7,8 @@ import { Moped } from './bicycle.js';
 import { Scooter, VillageBus, Jeep, TrafficCar, RowBoat, poseRower, PoliceJeep, makeTractor } from './vehicles.js';
 import { Bicycle, poseRider } from './bicycle.js';
 import { makeCow, makeHorse } from './animals.js';
-import { lathe, limb, limbZ, ellipsoid, muscle, folds, fixSeam } from './shapes.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lathe as lathe0, limb as limb0, limbZ, ellipsoid as ellipsoid0, muscle as muscle0, folds, fixSeam } from './shapes.js';
+import { mergeGeometries } from './merge.js';
 import { Dog, consolidate } from './animals.js';
 import { Gear } from './gear.js';
 import { wheelRig, groundPose, settleWheels } from './suspension.js';
@@ -17,6 +17,26 @@ import { wheelRig, groundPose, settleWheels } from './suspension.js';
 // a few hundred instead of ~15,000, far less memory, and the renderer draws one person after another without
 // switching between them
 const MATS = new Map();
+// Every person is built from the same few dozen shapes (a thigh, a sleeve, an eyelid…), and ~1,600 people are
+// built at load: each shape is made once for its sizes and handed out as a copy after that (a plain copy of
+// the arrays, far quicker than making it again). Copies, so a caller can still bend or move its own.
+const SHAPES = new Map();
+let _hid = 0;
+const _hids = new WeakMap();
+const shapeKey = (k, v) => (v && typeof v === 'object' && v.surf ? 'H' + (_hids.get(v) ?? (_hids.set(v, ++_hid), _hid)) : v);
+const memoShape = (tag, fn) => (...a) => {
+  if (DRY) return dryGeo(); // (a person of a kind already made: see buildHuman)
+  const key = tag + JSON.stringify(a, shapeKey);
+  let g = SHAPES.get(key);
+  if (!g) { if (SHAPES.size > 4000) SHAPES.clear(); SHAPES.set(key, (g = fn(...a))); }
+  const c = new THREE.BufferGeometry().copy(g);
+  if (g.parameters) { c.parameters = g.parameters; c.type = g.type; } // (fixSeam reads a lathe's or sphere's parameters)
+  return c;
+};
+// (drop them once the world is built: anyone made later just makes their shapes afresh)
+export const dropShapeCache = () => SHAPES.clear();
+const lathe = memoShape('la', lathe0), limb = memoShape('li', limb0), ellipsoid = memoShape('el', ellipsoid0), muscle = memoShape('mu', muscle0);
+const sphereGeo = memoShape('sp', (...a) => new THREE.SphereGeometry(...a)), torusGeo = memoShape('to', (...a) => new THREE.TorusGeometry(...a));
 const hex = (c) => (typeof c === 'string' ? c.toLowerCase() : '#' + new THREE.Color(c).getHexString());
 function sharedMat(tag, Kind, p) {
   const key = tag + JSON.stringify(p);
@@ -32,7 +52,7 @@ function part(geo, m, parent, x = 0, y = 0, z = 0) {
   parent.add(o);
   return o;
 }
-const cyl = (a, b, h, s = 10) => new THREE.CylinderGeometry(a, b, h, s);
+const cyl = memoShape('cy', (a, b, h, s = 10) => new THREE.CylinderGeometry(a, b, h, s));
 const ss = (x) => x * x * (3 - 2 * x);
 const _fallAxis = new THREE.Vector3();
 const damp = (dt, r) => 1 - Math.exp(-dt * r);
@@ -221,7 +241,8 @@ function headGeo(fine, cols = 72, rows = 60) {
 
 // A ridge laid on the face (brows, a moustache): pts are [x, y] along it, each with a width and a height; the
 // cross-section is a lens standing out of the skin, half sunk into it, its ends closing to nothing.
-function ridge(H, pts, lift = 0.0004, ring = 8, tilt = null) {
+const ridge = memoShape('ri', ridge0);
+function ridge0(H, pts, lift = 0.0004, ring = 8, tilt = null) {
   const n = pts.length, P = [], nrm = [];
   for (const [x, y] of pts) {
     const z = H.surf(x, y) + lift;
@@ -291,7 +312,7 @@ function beardGeo(fine) {
 let EAR = null;
 function earGeo() {
   if (EAR) return EAR;
-  const g = new THREE.SphereGeometry(1, 14, 12);
+  const g = sphereGeo(1, 14, 12);
   const p = g.attributes.position, tint = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -345,7 +366,7 @@ function tintedSkin(m) {
 const HAIRS = new Map();
 function hairGeo(style) {
   if (HAIRS.has(style)) return HAIRS.get(style);
-  const g = new THREE.SphereGeometry(1, 44, 30);
+  const g = sphereGeo(1, 44, 30);
   const p = g.attributes.position;
   const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const S = { man: { yf: 0.56, ys: 0.2, yb: -0.44, jag: 0.008, vol: 0.05, burn: 0.26 }, kid: { yf: 0.44, ys: 0.16, yb: -0.4, jag: 0.025, vol: 0.075, burn: 0.12 }, woman: { yf: 0.58, ys: 0.0, yb: -0.52, jag: 0.004, vol: 0.05, burn: 0.1 } }[style];
@@ -448,7 +469,8 @@ function drape(pts, radius, width, depth = 0.7, lift = 0.014) {
 // standing up above it (which made every shirt look puff-sleeved)
 // (rounded enough to read as the round of a shoulder, not a flat-topped block, and fuller at the top the way
 // a sleeve sits over the deltoid, narrowing toward the elbow)
-function sleeve(r0, r1, len, segs = 20) {
+const sleeve = memoShape('sl', sleeve0);
+function sleeve0(r0, r1, len, segs = 20) {
   const pts = [], rt = r0 * 1.08;
   for (let i = 0; i <= 4; i++) { const a = -Math.PI / 2 + (i / 4) * (Math.PI / 2); pts.push([Math.cos(a) * r1, -len + Math.sin(a) * r1]); }
   pts.push([(rt + r1) / 2, -len * 0.45]);
@@ -456,7 +478,28 @@ function sleeve(r0, r1, len, segs = 20) {
   return lathe(pts, segs);
 }
 
+// A person of a kind already made (same clothes and features: see skinHuman) draws with that kind's shared
+// body, and their own parts are only built to be thrown away — so for them the shapes are left empty ("dry"):
+// the joints, the part list and the colours are all that's used. (If the parts don't match the kind after
+// all, the person is made again in full.)
+let DRY = false;
+const DRY_RETRY = new Error('dry');
+const dryGeo = () => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(0), 3));
+  return g;
+};
+const kindOf = (o) => [o.dress ?? 'pants', o.sleeves === 'short', o.pallu !== false, !!o.vest, !!o.beard, !!o.mustache, o.headwear ?? '', (o.k ?? 1) < 0.8, !!o.braids, !!o.hijab, !!o.veil].join('|');
 export function buildHuman(o) {
+  if (o.noSkin || !SKIN_CACHE.has(kindOf(o))) return buildHuman0(o);
+  DRY = true;
+  try { return buildHuman0(o); }
+  catch (err) { if (err !== DRY_RETRY) throw err; }
+  finally { DRY = false; }
+  return buildHuman0(o);
+}
+function buildHuman0(o) {
   const k = o.k ?? 1, hs = o.headScale ?? 1;
   const skinC = o.skin ?? '#8a5a3c';
   // skin: soft, with a warm glow at glancing angles rather than a plastic highlight
@@ -505,7 +548,7 @@ export function buildHuman(o) {
 
   let skirt = null;
   if (saree) {
-    const g = lathe([[0.27, 0.03], [0.278, 0.07], [0.252, 0.3], [0.208, 0.6], [0.168, 0.84], [0.15, 0.96], [0.136, 1.02]], 28);
+    const g = lathe0([[0.27, 0.03], [0.278, 0.07], [0.252, 0.3], [0.208, 0.6], [0.168, 0.84], [0.15, 0.96], [0.136, 1.02]], 28);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -577,18 +620,18 @@ export function buildHuman(o) {
     const ez = H.surf(ex, ey, 0.004) + 0.0048 - rE;
     const turn = s * 0.16, tilt = s * 0.07;
     const lod = (m) => { m.userData.lod = 1; return m; };
-    lod(part(new THREE.SphereGeometry(rE, 16, 12), sclera, head, ex, ey, ez));
+    lod(part(sphereGeo(rE, 16, 12), sclera, head, ex, ey, ez));
     const ir = 0.0061, front = ez + rE;
     lod(part(ellipsoid(ir, ir, 0.0018, 16, 6), iris, head, ex, ey, front - 0.0011));
     lod(part(ellipsoid(0.0025, 0.0025, 0.0012, 10, 4), pupil, head, ex, ey, front + 0.0004));
-    lod(part(new THREE.SphereGeometry(0.0009, 6, 4), shine, head, ex + 0.0018, ey + 0.0022, front + 0.0007));
+    lod(part(sphereGeo(0.0009, 6, 4), shine, head, ex + 0.0018, ey + 0.0022, front + 0.0007));
     const rL = rE + 0.0011, hU = fem ? 0.0052 : 0.0047, hL = 0.0058;
     const lidT = [0.9, 0.85, 0.87];
-    lod(part(bake(withTint(new THREE.SphereGeometry(rL, 18, 7, 0, Math.PI, 0, Math.PI / 2), lidT), -Math.asin(hU / rL), turn, tilt, ex, ey, ez), skinT, head));
-    lod(part(bake(withTint(new THREE.SphereGeometry(rL, 18, 5, 0, Math.PI, Math.PI / 2, Math.PI / 2), lidT), Math.asin(hL / rL), turn, tilt, ex, ey, ez), skinT, head));
+    lod(part(bake(withTint(sphereGeo(rL, 18, 7, 0, Math.PI, 0, Math.PI / 2), lidT), -Math.asin(hU / rL), turn, tilt, ex, ey, ez), skinT, head));
+    lod(part(bake(withTint(sphereGeo(rL, 18, 5, 0, Math.PI, Math.PI / 2, Math.PI / 2), lidT), Math.asin(hL / rL), turn, tilt, ex, ey, ez), skinT, head));
     // the lash line along the edge of the upper lid (what makes an eye read from across the street), and a
     // fine line along the lower
-    part(bake(new THREE.TorusGeometry(rL + 0.0002, fem ? 0.00095 : 0.0008, 4, 20, Math.PI).rotateX(Math.PI / 2), -Math.asin(hU / rL) + 0.02, turn, tilt, ex, ey, ez), lash, head);
+    part(bake(torusGeo(rL + 0.0002, fem ? 0.00095 : 0.0008, 4, 20, Math.PI).rotateX(Math.PI / 2), -Math.asin(hU / rL) + 0.02, turn, tilt, ex, ey, ez), lash, head);
     // brows: a soft arch of hair over each eye, thick at the inner end and thinning to the tail; finer for women
     const bw = fem ? 0.6 : 1;
     const B = [];
@@ -617,11 +660,11 @@ export function buildHuman(o) {
     }
     part(ridge(H, M, 0.0006, 8), browM, head).userData.face = true;
   }
-  const cap = (r, phi) => new THREE.SphereGeometry(r, 22, 12, 0, Math.PI * 2, 0, phi);
+  const cap = (r, phi) => sphereGeo(r, 22, 12, 0, Math.PI * 2, 0, phi);
   if (o.headwear === 'turban') {
     const tm = mat(o.turban, 0.85);
-    part(new THREE.TorusGeometry(0.094, 0.042, 10, 26).rotateX(Math.PI / 2), tm, head, 0, 0.068, -0.004);
-    const t2 = part(new THREE.TorusGeometry(0.084, 0.034, 10, 24).rotateX(Math.PI / 2), tm, head, 0, 0.11, -0.008);
+    part(torusGeo(0.094, 0.042, 10, 26).rotateX(Math.PI / 2), tm, head, 0, 0.068, -0.004);
+    const t2 = part(torusGeo(0.084, 0.034, 10, 24).rotateX(Math.PI / 2), tm, head, 0, 0.11, -0.008);
     t2.rotation.x = 0.18;
     part(cap(0.1, Math.PI / 2).scale(1, 0.72, 1.02), tm, head, 0, 0.08, -0.005);
     part(ellipsoid(0.03, 0.05, 0.02), tm, head, 0.02, 0.03, -0.12).rotation.z = 0.3;
@@ -638,12 +681,12 @@ export function buildHuman(o) {
   if (saree) {
     part(hairGeo('woman'), hairMaterial(o.hair ?? '#17110d'), head);
     if (o.braids) for (const sx of [-1, 1]) part(limb(0.03, 0.018, 0.2, 8), hairCol, head, sx * 0.07, -0.04, -0.07);
-    else part(new THREE.SphereGeometry(0.048, 12, 10), hairCol, head, 0, -0.02, -0.105);
+    else part(sphereGeo(0.048, 12, 10), hairCol, head, 0, -0.02, -0.105);
     if (o.hijab) {
       // a headscarf wrapped round the head, under the chin, and falling over the shoulders
       const hm = mat(o.hijab, 0.9), hds = sharedMat('std', THREE.MeshStandardMaterial, { color: hex(o.hijab), roughness: 0.9, side: THREE.DoubleSide });
       part(cap(0.122, Math.PI * 0.62), hds, head, 0, 0.012, -0.012).rotation.x = -0.35;
-      part(new THREE.TorusGeometry(0.095, 0.03, 8, 22).rotateX(Math.PI / 2).scale(1, 1, 1.05), hm, head, 0, -0.08, -0.005).rotation.x = -0.35;
+      part(torusGeo(0.095, 0.03, 8, 22).rotateX(Math.PI / 2).scale(1, 1, 1.05), hm, head, 0, -0.08, -0.005).rotation.x = -0.35;
       part(ellipsoid(0.2, 0.09, 0.15), hm, head, 0, -0.17, -0.02);
     } else if (o.veil) {
       part(cap(0.124, Math.PI * 0.6), bottomDS, head, 0, 0.012, -0.022).rotation.x = -0.72;
@@ -684,12 +727,12 @@ export function buildHuman(o) {
       const p2 = part(limb(r * 0.92, r * 0.78, L2, 7), skin, hand, ex, ey, fz); p2.rotation.z = -s * a2; p2.userData.lod = 1;
     }
     { const th = part(limb(0.0078, 0.0058, 0.036, 7), skin, hand, -s * 0.006, -0.03, 0.022); th.rotation.set(0.42, 0, -s * 0.35); th.userData.lod = 1; }
-    if (saree) for (const y of [-0.215, -0.235]) part(new THREE.TorusGeometry(0.036, 0.006, 4, 12).rotateX(Math.PI / 2), mat(y < -0.22 ? '#c42a3a' : '#d9a63a', 0.3), elbow, 0, y, 0);
+    if (saree) for (const y of [-0.215, -0.235]) part(torusGeo(0.036, 0.006, 4, 12).rotateX(Math.PI / 2), mat(y < -0.22 ? '#c42a3a' : '#d9a63a', 0.3), elbow, 0, y, 0);
     return { shoulder, elbow, hand };
   });
 
   const bones = [body, torso, head, legs[0].hip, legs[0].knee, legs[1].hip, legs[1].knee, arms[0].shoulder, arms[0].elbow, arms[0].hand, arms[1].shoulder, arms[1].elbow, arms[1].hand, noseB, jawB];
-  const sig = [dress, o.sleeves === 'short', o.pallu !== false, !!o.vest, !!o.beard, !!o.mustache, o.headwear ?? '', (o.k ?? 1) < 0.8, !!o.braids, !!o.hijab, !!o.veil].join('|');
+  const sig = kindOf(o);
   // (the boy keeps his parts apart: his head is hidden for the views from his own eyes)
   if (o.noSkin) root.traverse((m) => { if (m.isMesh && m.material.userData.tinted) m.userData.keep = true; });
   if (o.noSkin || !skinHuman(root, bones, sig)) consolidate(root);
@@ -756,6 +799,7 @@ function skinHuman(root, bones, sig) {
   root.updateMatrixWorld(true);
   const parts = [];
   root.traverse((m) => { if (m.isMesh && !m.userData.keep && !m.material.map && bones.includes(m.parent)) parts.push(m); });
+  if (DRY && (SKIN_CACHE.get(sig)?.n !== parts.length)) throw DRY_RETRY; // (not the kind it looked like: made afresh, see buildHuman)
   if (parts.length > PAL_N) return false;
   let C = SKIN_CACHE.get(sig);
   if (!C || C.n !== parts.length) {
@@ -865,16 +909,16 @@ function makeProp(kind) {
     m.position.y = 0.11;
     g.add(m);
   } else if (kind === 'hay') {
-    part(new THREE.SphereGeometry(0.45, 12, 8).scale(1.1, 0.45, 0.7), PM.straw, g, 0, 0.18, 0);
+    part(sphereGeo(0.45, 12, 8).scale(1.1, 0.45, 0.7), PM.straw, g, 0, 0.18, 0);
   } else if (kind === 'bundle') {
-    part(new THREE.SphereGeometry(0.22, 12, 8).scale(1, 0.6, 1), PM.cloth, g, 0, 0.12, 0);
+    part(sphereGeo(0.22, 12, 8).scale(1, 0.6, 1), PM.cloth, g, 0, 0.12, 0);
   } else if (kind === 'clothes') {
     part(new THREE.BoxGeometry(0.35, 0.03, 0.25), mat('#b8322b'), g, 0, -0.06, 0.05);
   } else if (kind === 'kettle') {
     // held by the handle, hangs upright; spout forward
     part(lathe([[0.0, 0], [0.085, 0.0], [0.1, 0.05], [0.092, 0.12], [0.05, 0.16], [0.025, 0.17]], 16), PM.alu, g, 0, -0.26, 0);
     part(limbZ(0.018, 0.01, 0.13, 8), PM.alu, g, 0, -0.2, 0.07).rotation.x = -0.7;
-    part(new THREE.TorusGeometry(0.06, 0.008, 5, 12, Math.PI), PM.woodDark, g, 0, -0.1, 0).rotation.y = Math.PI / 2;
+    part(torusGeo(0.06, 0.008, 5, 12, Math.PI), PM.woodDark, g, 0, -0.1, 0).rotation.y = Math.PI / 2;
     g.userData.upright = 0;
   } else if (kind === 'cup' || kind === 'cupL') {
     kulhad(g, -0.07);
@@ -883,7 +927,7 @@ function makeProp(kind) {
     const green = mat('#3f7a4a', 0.5);
     part(lathe([[0, 0], [0.09, 0], [0.1, 0.05], [0.09, 0.2], [0.0, 0.21]], 14), green, g, 0, -0.32, 0.04);
     part(limbZ(0.015, 0.01, 0.25, 6), green, g, 0, -0.22, 0.12).rotation.x = -0.6;
-    part(new THREE.TorusGeometry(0.07, 0.01, 5, 12, Math.PI), green, g, 0, -0.12, 0.04).rotation.y = Math.PI / 2;
+    part(torusGeo(0.07, 0.01, 5, 12, Math.PI), green, g, 0, -0.12, 0.04).rotation.y = Math.PI / 2;
     g.userData.upright = 0;
   } else if (kind === 'rod') {
     // a long bamboo rod held out over the water, its line hanging down to a float
@@ -893,11 +937,11 @@ function makeProp(kind) {
     part(cyl(0.012, 0.02, 3.2, 6).translate(0, -1.5, 0), mat('#b89a5a', 0.6), rodG, 0, 0, 0.1);
     const line = part(cyl(0.003, 0.003, 2.6, 3).translate(0, -1.3, 0), mat('#e8e4d8', 0.5), rodG, 0, -3.05, 0.1);
     line.rotation.x = 1.0;
-    part(new THREE.SphereGeometry(0.03, 6, 4), mat('#d8402a', 0.5), line, 0, -2.6, 0);
+    part(sphereGeo(0.03, 6, 4), mat('#d8402a', 0.5), line, 0, -2.6, 0);
     g.userData.upright = 0;
   } else if (kind === 'ladle') {
     part(cyl(0.008, 0.008, 0.45, 5), PM.alu, g, 0, -0.2, 0.02);
-    part(new THREE.SphereGeometry(0.035, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), PM.alu, g, 0, -0.42, 0.02);
+    part(sphereGeo(0.035, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), PM.alu, g, 0, -0.42, 0.02);
   }
   return g;
 }
@@ -1937,12 +1981,12 @@ export function makeTonga(coat = '#7a4a2a', hood = '#2a2a2a') {
   // the canopy: a curved hood over both seats, scalloped trim
   const hoodM = part(new THREE.CylinderGeometry(0.62, 0.62, 1.65, 16, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: hood, roughness: 0.9, side: THREE.DoubleSide }), g, 0, 2.18, 0);
   hoodM.scale.set(1, 0.42, 1);
-  for (const z of [-0.82, 0.82]) part(new THREE.TorusGeometry(0.6, 0.02, 4, 16, Math.PI), mat('#d8a83a', 0.5), g, 0, 2.2, z).scale.set(1, 0.42, 1);
+  for (const z of [-0.82, 0.82]) part(torusGeo(0.6, 0.02, 4, 16, Math.PI), mat('#d8a83a', 0.5), g, 0, 2.2, z).scale.set(1, 0.42, 1);
   const wheels = [];
   for (const sx of [-1, 1]) {
     const w = new THREE.Group(); w.position.set(sx * 0.72, 0.78, 0); g.add(w);
-    part(new THREE.TorusGeometry(0.75, 0.035, 6, 26).rotateY(Math.PI / 2), dark, w);
-    part(new THREE.TorusGeometry(0.75, 0.012, 4, 26).rotateY(Math.PI / 2), mat('#8a8c90', 0.4), w, sx * 0.02, 0, 0);
+    part(torusGeo(0.75, 0.035, 6, 26).rotateY(Math.PI / 2), dark, w);
+    part(torusGeo(0.75, 0.012, 4, 26).rotateY(Math.PI / 2), mat('#8a8c90', 0.4), w, sx * 0.02, 0, 0);
     for (let k = 0; k < 12; k++) part(new THREE.BoxGeometry(0.025, 1.46, 0.035), wood, w).rotation.x = (k / 12) * Math.PI;
     part(new THREE.CylinderGeometry(0.09, 0.09, 0.18, 12).rotateZ(Math.PI / 2), brass, w);
     wheels.push(w);
@@ -1974,14 +2018,14 @@ function cartModel() {
     for (let k = 0; k < 6; k++) part(new THREE.CylinderGeometry(0.022, 0.026, 0.42, 6), wood, g, sx * 0.7, 1.15, -1.05 + k * 0.42);
   }
   part(new THREE.CylinderGeometry(0.62, 0.62, 1.2, 14, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c9a95e', roughness: 1, side: THREE.DoubleSide }), g, 0, 1.25, -0.5).scale.set(1.12, 0.75, 1);
-  part(new THREE.SphereGeometry(0.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.4, 0.4, 1.2), straw, g, 0, 1.0, 0.55); // a load of hay up front
+  part(sphereGeo(0.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.4, 0.4, 1.2), straw, g, 0, 1.0, 0.55); // a load of hay up front
   const wheels = [];
   for (const sx of [-1, 1]) {
     const w = new THREE.Group();
     w.position.set(sx * 0.9, 0.72, 0);
     g.add(w);
-    part(new THREE.TorusGeometry(0.68, 0.075, 6, 24).rotateY(Math.PI / 2), wood, w);
-    part(new THREE.TorusGeometry(0.72, 0.025, 4, 24).rotateY(Math.PI / 2), iron, w);
+    part(torusGeo(0.68, 0.075, 6, 24).rotateY(Math.PI / 2), wood, w);
+    part(torusGeo(0.72, 0.025, 4, 24).rotateY(Math.PI / 2), iron, w);
     for (let k = 0; k < 6; k++) part(new THREE.BoxGeometry(0.05, 1.34, 0.07), wood, w).rotation.x = (k / 6) * Math.PI;
     part(new THREE.CylinderGeometry(0.14, 0.16, 0.3, 12).rotateZ(Math.PI / 2), dark, w);
     wheels.push(w);
@@ -2615,7 +2659,7 @@ function buildPlay(scene, village, hooks) {
   const bat = new THREE.Group();
   part(new THREE.BoxGeometry(0.1, 0.55, 0.025).translate(0, -0.42, 0.02), mat('#d9c08a'), bat);
   part(new THREE.CylinderGeometry(0.018, 0.018, 0.22, 6).translate(0, -0.06, 0.02), mat('#3a2a1a'), bat);
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), mat('#d8e05a', 0.5));
+  const ball = new THREE.Mesh(sphereGeo(0.045, 10, 8), mat('#d8e05a', 0.5));
   ball.castShadow = true;
   scene.add(ball);
   const R = {

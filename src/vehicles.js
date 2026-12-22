@@ -1,6 +1,6 @@
 // Two more rides: a green-and-yellow auto rickshaw the boy can drive, and a wooden rowing boat at the ghat.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './merge.js';
 import { ellipsoid, lathe } from './shapes.js';
 import { ik2 } from './bicycle.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -165,7 +165,16 @@ function consolidateFlat(group) {
     group.add(merged);
   }
 }
-const RB = (w, h, d, r = 0.06, seg = 3) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001));
+// rounded boxes: each size made once, then handed out as copies (dozens of vehicles share the same panels,
+// and making one is slow); copies, so a caller can still move or bend its own
+const RBS = new Map();
+export const dropBoxCache = () => RBS.clear(); // (once the world is built)
+const RB = (w, h, d, r = 0.06, seg = 3) => {
+  const key = `${w},${h},${d},${r},${seg}`;
+  let g = RBS.get(key);
+  if (!g) { if (RBS.size > 2000) RBS.clear(); RBS.set(key, (g = new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001)))); }
+  return new THREE.BufferGeometry().copy(g);
+};
 // a made-up number plate: random letters and digits, never a real registration code (the first letter is
 // one no real region code starts with)
 export function randomPlate() {

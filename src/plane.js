@@ -3,7 +3,7 @@
 // Flight is a small arcade-sim: thrust, lift from the angle of attack (and a stall past it), drag, sideslip,
 // gravity, ground roll with nose-wheel steering and brakes, and touchdown / crash checks.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './merge.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...o });

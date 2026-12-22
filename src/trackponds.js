@@ -2,7 +2,7 @@
 // bridge — with lotus leaves and a few pink flowers on it, reeds round the edge, and white egrets standing in
 // the shallows. Everything here is static and drawn in a handful of draws for all the ponds together.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './merge.js';
 import { TRACK_PONDS, heightAt } from './world.js';
 import { rng } from './noise.js';
 

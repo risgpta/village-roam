@@ -1218,19 +1218,48 @@ function segDist(x, z, s) {
   const t = Math.max(0, Math.min(1, ((x - s.ax) * vx + (z - s.az) * vz) / (vx * vx + vz * vz)));
   return Math.hypot(x - s.ax - vx * t, z - s.az - vz * t);
 }
-export const laneDist = (x, z) => lanes.reduce((m, s) => Math.min(m, segDist(x, z, s)), Infinity);
+// the nearest lane: each lane is listed in the 64 m cells its bounding box covers, and the cells are searched
+// in rings outward from the point until no unsearched cell could hold anything nearer (the same answer as
+// measuring to every lane; the layout asks this many thousands of times while it's laid out)
+const LG = 64, laneCells = new Map();
+let laneIdx = 0, lcx0 = Infinity, lcx1 = -Infinity, lcz0 = Infinity, lcz1 = -Infinity;
+export const laneDist = (x, z) => {
+  for (; laneIdx < lanes.length; laneIdx++) {
+    const s = lanes[laneIdx];
+    const i0 = Math.floor(Math.min(s.ax, s.bx) / LG), i1 = Math.floor(Math.max(s.ax, s.bx) / LG), k0 = Math.floor(Math.min(s.az, s.bz) / LG), k1 = Math.floor(Math.max(s.az, s.bz) / LG);
+    for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const key = i * 65536 + k; let l = laneCells.get(key); if (!l) laneCells.set(key, (l = [])); l.push(s); }
+    lcx0 = Math.min(lcx0, i0); lcx1 = Math.max(lcx1, i1); lcz0 = Math.min(lcz0, k0); lcz1 = Math.max(lcz1, k1);
+  }
+  if (!lanes.length) return Infinity;
+  const cx = Math.floor(x / LG), cz = Math.floor(z / LG);
+  const kMax = Math.max(Math.abs(cx - lcx0), Math.abs(cx - lcx1), Math.abs(cz - lcz0), Math.abs(cz - lcz1));
+  let m = Infinity, looked = 0;
+  for (let r = 0; r <= kMax; r++) {
+    if (m <= (r - 1) * LG) return m; // (anything in ring r or beyond is at least (r − 1) cells away)
+    if (looked > lanes.length) break; // (far from every lane: quicker to measure them all)
+    const cell = (i, k) => { looked++; const l = laneCells.get(i * 65536 + k); if (l) for (const s of l) m = Math.min(m, segDist(x, z, s)); };
+    if (!r) { cell(cx, cz); continue; }
+    for (let i = cx - r; i <= cx + r; i++) { cell(i, cz - r); cell(i, cz + r); }
+    for (let k = cz - r + 1; k < cz + r; k++) { cell(cx - r, k); cell(cx + r, k); }
+  }
+  if (looked > lanes.length) for (const s of lanes) m = Math.min(m, segDist(x, z, s));
+  return m;
+};
 
 // spatial buckets so baking the big terrain stays quick
-let dirtGrid = null;
+// (filled in as the circles and lanes are laid out, so the layout's own checks get the quick answer too)
+const dirtGrid = new Map();
+let dgC = 0, dgL = 0;
 const DG = 16;
 function buildDirtGrid() {
-  dirtGrid = new Map();
   const put = (k, kind, o) => { let b = dirtGrid.get(k); if (!b) dirtGrid.set(k, (b = { c: [], l: [] })); b[kind].push(o); };
-  for (const c of dirtCircles) {
+  for (; dgC < dirtCircles.length; dgC++) {
+    const c = dirtCircles[dgC];
     for (let i = Math.floor((c.x - c.r - 2) / DG); i <= Math.floor((c.x + c.r + 2) / DG); i++)
       for (let k = Math.floor((c.z - c.r - 2) / DG); k <= Math.floor((c.z + c.r + 2) / DG); k++) put(i + ',' + k, 'c', c);
   }
-  for (const s of lanes) {
+  for (; dgL < lanes.length; dgL++) {
+    const s = lanes[dgL];
     for (let i = Math.floor((Math.min(s.ax, s.bx) - 5) / DG); i <= Math.floor((Math.max(s.ax, s.bx) + 5) / DG); i++)
       for (let k = Math.floor((Math.min(s.az, s.bz) - 5) / DG); k <= Math.floor((Math.max(s.az, s.bz) + 5) / DG); k++) put(i + ',' + k, 'l', s);
   }
@@ -1239,7 +1268,8 @@ const EMPTY = { c: [], l: [] };
 export function dirtMask(x, z) {
   const j = noise2(x * 0.35, z * 0.35) * 0.5;
   let m = 0;
-  const cell = dirtGrid ? dirtGrid.get(Math.floor(x / DG) + ',' + Math.floor(z / DG)) || EMPTY : { c: dirtCircles, l: lanes };
+  if (dgC < dirtCircles.length || dgL < lanes.length) buildDirtGrid();
+  const cell = dirtGrid.get(Math.floor(x / DG) + ',' + Math.floor(z / DG)) || EMPTY;
   if (z > -700 && z < 840 && Math.abs(x) < 200) {
     const d = Math.abs(x - roadX(z)) + j;
     m = Math.max(m, 1 - smoothstep(1.8, 3.0, d));

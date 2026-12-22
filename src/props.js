@@ -2,7 +2,7 @@
 // moving pieces (cows, flags, cloth, boat, kite) are flagged dynamic and kept separate.
 import * as THREE from 'three';
 import { streetLight, setStreetLights } from './lights.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './merge.js';
 import { rng } from './noise.js';
 import { applyClothWave } from './wind.js';
 import { warpR, layout, heightAt, groundHeight, resolveCollisions, colliders, surfaces, WATER_Y, RIVER_HALF, MARKET, CRICKET, RV, RBRIDGE, BRIDGES, archTop, BV, TV, MH, NE, NV, EH, CROSSING, HILLTOP, roadX, PG, NP, MP, PEAK, STAIRS } from './world.js';

@@ -82,6 +82,7 @@ function mergeGeos(list) {
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   out.computeBoundingSphere();
+  out.userData.freeable = true; // (static: its arrays can go once the GPU has it, see freeStatic in perf.js)
   return out;
 }
 

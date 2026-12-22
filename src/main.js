@@ -17,7 +17,7 @@ import { buildVegetation, setFoliageGlow, setFoliageSeason, setFoliageSnow, upda
 import { buildRiver, buildWaterfall, streamDist } from './water.js';
 import { buildVillage, setNightGlow, setRoofSnow } from './props.js';
 import { buildRailway } from './rail.js';
-import { buildPeople, makeBullockCart, makeTonga } from './people.js';
+import { buildPeople, makeBullockCart, makeTonga, dropShapeCache } from './people.js';
 import { AnimalMount } from './mounts.js';
 import { buildFriends } from './friends.js';
 import { buildFire } from './fire.js';
@@ -25,7 +25,7 @@ import { buildAnimals } from './animals.js';
 import { LanternLights } from './gear.js';
 import { Boy } from './boy.js';
 import { Bicycle, Moped } from './bicycle.js';
-import { AutoRickshaw, RowBoat, Scooter, SmallCar, MiniBus, ERickshaw, TakenVehicle, PoliceJeep, makeTractor } from './vehicles.js';
+import { AutoRickshaw, RowBoat, Scooter, SmallCar, MiniBus, ERickshaw, TakenVehicle, PoliceJeep, makeTractor, dropBoxCache } from './vehicles.js';
 import { buildGoodsYards } from './goods.js';
 import { buildWorkers } from './workers.js';
 import { buildPostcards } from './postcards.js';
@@ -64,7 +64,7 @@ import { Ambulance, FireTruck } from './emergency.js'; // lifelike horns, whistl
 import { windUniforms } from './wind.js';
 import { createEnvironment, addSurfaceGrain } from './realism.js';
 import { sampleAtmo, WEATHERS, TIMES, clockText } from './daycycle.js';
-import { updateCull, streamGroup, updateStream, setupTinyCull, updateTinyCull } from './perf.js';
+import { updateCull, streamGroup, updateStream, setupTinyCull, updateTinyCull, freeStatic, uploadStatic } from './perf.js';
 import { wheelRig, groundPose, settleWheels } from './suspension.js';
 import { WaterJet } from './waterjet.js';
 import { buildTrackPonds } from './trackponds.js';
@@ -138,7 +138,10 @@ const status = (s) => {
   else { const el = document.querySelector('.lb-step'); if (el) el.textContent = s; }
   loadProgress(s);
 };
-const lap = (name) => { const t = performance.now(); loadTimes.push(['  · ' + name, Math.round(t - loadMark)]); loadMark = t; loadProgress(name); };
+const lap = (name) => {
+  const t = performance.now(); loadTimes.push(['  · ' + name, Math.round(t - loadMark)]); loadMark = t; loadProgress(name);
+  if (PROF) for (const c of scene.children) c.userData.builtIn ??= name; // (which step made what, for memory checks)
+};
 loadProgress('modules');
 const profAcc = new Map(); let profT = 0, profFrames = 0;
 // (and the slowest frames, part by part: __gaon.prof().long)
@@ -2281,6 +2284,8 @@ async function build() {
   renderer.setRenderTarget(null);
   // meshes too small to see left out of each frame (see perf.js)
   setupTinyCull(scene, { skip: [terrainObj, vegGroup], streamed: scene.children.filter((c) => c.userData.stream || c === village.group) });
+  // (memory: the merged static meshes' arrays go once the GPU has them, see perf.js; the shape caches too)
+  freeStatic(scene); dropShapeCache(); dropBoxCache();
   lap('tiny-mesh culling');
   await shadersReady.catch(() => {});
   lap('shaders');
@@ -2294,6 +2299,7 @@ async function build() {
   status('Begin the walk');
   $('start').disabled = false;
   document.body.classList.add('ready');
+  uploadStatic(renderer, scene, camera); // (in idle moments from now on: see perf.js)
 }
 
 // ---------------- input ----------------
@@ -4268,6 +4274,7 @@ window.__gaon = {
   keys,
   get train() { return train; },
   get people() { return people; },
+  get scene() { return scene; }, get renderer() { return renderer; }, // (testing: memory)
   get animals() { return animals; },
   get tractor() { return farm.tractor.pos; },
   get boatPark() { return vehicles.find((v) => v.water).park; },
