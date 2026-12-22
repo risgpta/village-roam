@@ -1,7 +1,9 @@
 // The big one-off bakes, written so they can run in pieces: each function fills a band of rows [j0, j1) and
 // returns it as a plain array buffer. Web Workers run them in parallel at load (see bakepool.js); they also
 // run on the main thread as a fallback. Every worker builds the same world (the layout is seeded), so the
-// bands join up seamlessly.
+// bands join up seamlessly. The heights they all need (heightAt, by far the costliest part) normally come
+// prebaked from the build (scripts/bake.mjs, bakecodec.js: see usePrebaked); without them they're worked out
+// here.
 import { smoothstep, fbm } from './noise.js';
 import {
   INNER_HALF, DATA_HALF, RIVER_HALF, PLAY_RADIUS, heightAt, riverX, riverDist, dirtMask, fieldType, isBund, trackDist, waterfallMask, fallsRock, GARDEN,
