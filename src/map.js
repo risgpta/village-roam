@@ -54,18 +54,19 @@ function bake(pixels) {
 // places worth naming, with an emoji marker; big = shown on the minimap too
 function places() {
   const L = layout;
+  const VILLAGE_NAMES = new Set(['Lotus Pond', 'Chapel Green', ...NEW_VILLAGES.map((v) => v.name)]); // (their stations share the name: say which is which)
   const P = [
-    ['Gaon', SQUARE, '🏡', 1], ['Temple', L.temple, '🛕', 1], ['Well', L.well, '◍', 0], ['Tea stall', TEA, '☕', 1], ['Banyan', L.banyan, '🌳', 0],
-    ['Bathing steps', GHAT, '⛰', 0], ['Waterfall', { x: WF.lipX, z: WF.z }, '💧', 1], ['Footbridge', FOOT, '⌇', 0], ['Paar Gaon', EH, '🏘', 1],
-    ['Chhota Gaon', NV, '🏘', 1], ['Post office', L.postOffice, '✉', 1], ['Hospital', L.hospital, '✚', 1],
+    ['Marigold', SQUARE, '🏡', 1], ['Temple', L.temple, '🛕', 1], ['Well', L.well, '◍', 0], ['Tea stall', TEA, '☕', 1], ['Banyan', L.banyan, '🌳', 0],
+    ['Bathing steps', GHAT, '⛰', 0], ['Waterfall', { x: WF.lipX, z: WF.z }, '💧', 1], ['Footbridge', FOOT, '⌇', 0], ['Farbank', EH, '🏘', 1],
+    ['Little Marigold', NV, '🏘', 1], ['Post office', L.postOffice, '✉', 1], ['Hospital', L.hospital, '✚', 1],
     ['School', SCHOOL, '🏫', 1], ['Flower garden', GARDEN, '🌸', 1], ['Market', MARKET, '🛒', 1], ['Cricket', CRICKET, '🏏', 1],
     ['Hand pump', PUMP, '⛲', 0], ['Water tank', TANK, '◉', 0], ['Railway crossing', CROSSING, '🚧', 1], ['Hilltop shrine', HILLTOP, '⛩', 1],
     ['Donkeys', L.donkeys, '🫏', 0], ['Village fair', L.mela, '🎡', 1], ['Building site', L.build, '🧱', 0], ['Kite meadow', L.kites, '🪁', 0], ['Airstrip', L.airstrip, '🛩', 1], ['Grazing ground (herds)', L.pasture, '🐑', 1],
-    ['Marudhar', L.rv, '🐪', 1], ...BRIDGES.map((b) => ['Road bridge', b, '🌉', 0]),
-    ['Banglagram', L.bv, '🪷', 1], ['Thennoor', L.tv, '🛕', 1], ['Pond', L.bv?.pond, '', 0],
-    ['Vitthalwadi', L.mh, '🪔', 1], ['Bamboo Hill', L.ne, '🎋', 1], ['Tea garden', L.ne && { x: (L.ne.tea.x0 + L.ne.tea.x1) / 2, z: (L.ne.tea.z0 + L.ne.tea.z1) / 2 }, '🍃', 0],
-    ['Tiger country', WILD.tiger, '🐅', 1], ['Wolf hills', WILD.wolf, '🐺', 1], ['Elephant forest', WILD.elephant, '🐘', 1], ...WILD.leopards.map((l) => ['Leopard rocks', l, '🐆', 1]), ...WILD.deer.map((d) => ['Deer meadow', d, '🦌', 0]), ...[...new Map(TRACKS.flatMap((T) => T.halts.filter((h) => !h.noStation && !h.island).map((h) => [h.name, [h.big ? `${h.name} station` : h.name, h.yard ?? h, '🚉', h.big || h.W ? 1 : 0]]))).values()], ...NEW_VILLAGES.map((v) => [v.name, v, v.icon ?? '🌾', 1]), ...(layout.tribGhat ? [['River steps', layout.tribGhat, '🏞', 0]] : []), ['Pahadi Gaon', L.pg, '🏔', 1], ['Jungle', JUNGLE_HOMES.monkeys, '🦁', 1], ['Watering hole', WATERHOLE, '🦓', 1], ['Rushing river', RAPID.path.at(RAPID.path.L * 0.55), '🌊', 1], ...(L.haat ? [['Little market', L.haat, '🛍', 1]] : []), ['Sonagarh Fort (ruins)', FORT, '🏰', 1], ['The desert', DESERT, '🐪', 1], ...(L.oasis ? [['Oasis', L.oasis, '🌴', 0]] : []), ...(layout.villagePonds ?? []).map((P) => ['Pond', P, '🪷', 0]), ['Rhino hills', JUNGLE_HOMES.rhinos, '🦏', 1], ['Viaduct', RING_SIGHTS.dip, '🌉', 0], ['Ring tunnel', RING_SIGHTS.hill, '⛰', 0],
-    ['Noorpur', NP, '🕌', 1], ['Graveyard', NP.kab, '⚱', 0], ['Mariapur', MP, '⛪', 1], ['Cemetery', MP.cem, '✝', 0], ['Summit temple', PEAK, '🗻', 1],
+    ['Bluestone', L.rv, '🐪', 1], ...BRIDGES.map((b) => ['Road bridge', b, '🌉', 0]),
+    ['Lotus Pond', L.bv, '🪷', 1], ['Palm Grove', L.tv, '🛕', 1], ['Pond', L.bv?.pond, '', 0],
+    ['Emberwell', L.mh, '🪔', 1], ['Bamboo Hill', L.ne, '🎋', 1], ['Tea garden', L.ne && { x: (L.ne.tea.x0 + L.ne.tea.x1) / 2, z: (L.ne.tea.z0 + L.ne.tea.z1) / 2 }, '🍃', 0],
+    ['Tiger country', WILD.tiger, '🐅', 1], ['Wolf hills', WILD.wolf, '🐺', 1], ['Elephant forest', WILD.elephant, '🐘', 1], ...WILD.leopards.map((l) => ['Leopard rocks', l, '🐆', 1]), ...WILD.deer.map((d) => ['Deer meadow', d, '🦌', 0]), ...[...new Map(TRACKS.flatMap((T) => T.halts.filter((h) => !h.noStation && !h.island).map((h) => [h.name, [h.big || VILLAGE_NAMES.has(h.name) ? `${h.name} station` : h.name, h.yard ?? h, '🚉', h.big || h.W ? 1 : 0]]))).values()], ...NEW_VILLAGES.map((v) => [v.name, v, v.icon ?? '🌾', 1]), ...(layout.tribGhat ? [['River steps', layout.tribGhat, '🏞', 0]] : []), ['Pinehill', L.pg, '🏔', 1], ['Jungle', JUNGLE_HOMES.monkeys, '🦁', 1], ['Watering hole', WATERHOLE, '🦓', 1], ['Rushing river', RAPID.path.at(RAPID.path.L * 0.55), '🌊', 1], ...(L.haat ? [['Little market', L.haat, '🛍', 1]] : []), ['Goldcrest Fort (ruins)', FORT, '🏰', 1], ['The desert', DESERT, '🐪', 1], ...(L.oasis ? [['Oasis', L.oasis, '🌴', 0]] : []), ...(layout.villagePonds ?? []).map((P) => ['Pond', P, '🪷', 0]), ['Rhino hills', JUNGLE_HOMES.rhinos, '🦏', 1], ['Viaduct', RING_SIGHTS.dip, '🌉', 0], ['Ring tunnel', RING_SIGHTS.hill, '⛰', 0],
+    ['Lanternfield', NP, '🕌', 1], ['Graveyard', NP.kab, '⚱', 0], ['Chapel Green', MP, '⛪', 1], ['Cemetery', MP.cem, '✝', 0], ['Summit temple', PEAK, '🗻', 1],
     ...(L.busStops || []).map((b) => ['', b, '🚏', 0]),
     ['Crocodiles', { x: riverX(380) + RIVER_HALF - 2, z: 380 }, '🐊', 1], ['Crocodiles', { x: riverX(-400) + RIVER_HALF - 2, z: -400 }, '🐊', 1],
     ['Mustard', { x: -77, z: -5 }, '', 0], ['Wheat', { x: 37, z: -56 }, '', 0], ['Rice paddies', { x: 140, z: -56 }, '', 0],
@@ -335,7 +336,7 @@ export class MapUI {
       const [u, v] = px(r.x, r.z);
       if (Math.hypot(u - R, v - R) > R - 8) continue;
       g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.arc(u, v, 8, 0, 7); g.fill();
-      g.font = '11px system-ui, "Apple Color Emoji", sans-serif'; g.fillText(RIDE_ICON[r.name], u, v + 0.5);
+      g.font = '11px system-ui, "Apple Color Emoji", sans-serif'; g.fillText(RIDE_ICON[r.name] ?? '', u, v + 0.5);
     }
     // the shrine bus, the police patrol: their own badges
     for (const m of this.live ?? []) {

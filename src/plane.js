@@ -121,7 +121,7 @@ function fuselageTextures() {
     for (const [u0, u1] of [[0.07, 0.31], [0.69, 0.93]]) { const [x0, y0] = px(u0, 0.66), [x1, y1] = px(u1, -0.24); g.strokeRect(x0, y0, x1 - x0, y1 - y0); }
     // the registration on both sides of the rear fuselage, reading nose-to-tail the right way round from outside
     g.fillStyle = '#21304a'; g.font = 'bold 100px Inter, Arial, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
-    const reg = 'MV-GAON', tw = g.measureText(reg).width;
+    const reg = 'MV-GOLD', tw = g.measureText(reg).width;
     const [, yN] = px(0, -2.2), [, yT] = px(0, -3.9), len = yT - yN;
     for (const side of [1, -1]) {
       const uc = side > 0 ? 0.185 : 0.815;
@@ -153,7 +153,7 @@ function panelTexture() {
     // attitude ball
     g.save(); g.beginPath(); g.arc(150, 58, 30, 0, 7); g.clip(); g.fillStyle = '#3a7ad8'; g.fillRect(110, 20, 80, 38); g.fillStyle = '#8a5a2a'; g.fillRect(110, 58, 80, 40); g.restore();
     dial(240, 58, 36, 'ALT', 2.2); dial(60, 128, 26, 'RPM', 0.4); dial(150, 128, 26, 'HDG', -1.2); dial(240, 128, 26, 'VSI', 3.1);
-    g.fillStyle = '#121214'; g.fillRect(310, 30, 170, 60); g.fillStyle = '#5be37a'; g.font = '20px monospace'; g.fillText('121.5  GAON', 395, 68);
+    g.fillStyle = '#121214'; g.fillRect(310, 30, 170, 60); g.fillStyle = '#5be37a'; g.font = '20px monospace'; g.fillText('121.5  VALE', 395, 68);
     for (let i = 0; i < 5; i++) { g.fillStyle = i === 2 ? '#d33' : '#999'; g.fillRect(320 + i * 32, 110, 20, 30); }
   });
 }
@@ -650,7 +650,7 @@ export function buildAirstrip(scene, A, groundHeight) {
   // the sign over the front
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.1), new THREE.MeshStandardMaterial({ map: canvas(700, 110, (g, w, h) => {
     g.fillStyle = '#1d4f8a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#f2c018'; g.lineWidth = 6; g.strokeRect(4, 4, w - 8, h - 8);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'bold 44px Arial'; g.fillText('GAON AIRSTRIP', w / 2, 52);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = 'bold 44px Arial'; g.fillText('MARIGOLD AIRSTRIP', w / 2, 52);
     g.font = 'bold 26px Arial'; g.fillStyle = '#f2c018'; g.fillText('MARIGOLD VALE FLYING CLUB', w / 2, 92);
   }), roughness: 0.6 }));
   sign.position.set(0, hh + 0.75, hz + 0.05); hg.add(sign);

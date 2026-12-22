@@ -42,13 +42,13 @@ export function probeGL() {
   return out;
 }
 
-const HEAD = `<h1>Gaon</h1><div class="gs-sub">a village in Marigold Vale</div>`;
-const PIC = `<img class="gs-pic" src="./start-bg.jpg" alt="The village of Gaon from above: tiled and thatched houses, a dirt road, a bus and palm trees">`;
+const HEAD = `<h1>Marigold Vale</h1><div class="gs-sub">a village game</div>`;
+const PIC = `<img class="gs-pic" src="./start-bg.jpg" alt="The village from above: tiled and thatched houses, a dirt road, a bus and palm trees">`;
 
 function phoneScreen(kind, go) {
   const url = location.href.split('#')[0];
   const el = showScreen(`${HEAD}${PIC}
-    <h2>Gaon is a desktop game</h2>
+    <h2>Marigold Vale is a desktop game</h2>
     <p>The village is a big 3D world that needs a computer — a keyboard, a mouse and a proper graphics chip.
     Open this link on a laptop or desktop computer to take the walk.</p>
     <div class="gs-btns"><button class="gs-main" id="gs-copy">Copy link</button>${navigator.share ? '<button class="gs-alt" id="gs-share">Send to my computer…</button>' : ''}</div>
@@ -61,7 +61,7 @@ function phoneScreen(kind, go) {
     setTimeout(() => { copy.textContent = 'Copy link'; }, 2600);
   });
   el.querySelector('#gs-share')?.addEventListener('click', () => {
-    navigator.share({ title: 'Gaon — a peaceful village in your browser', text: 'Open this on a computer:', url }).catch(() => {});
+    navigator.share({ title: 'Marigold Vale — a peaceful village game in your browser', text: 'Open this on a computer:', url }).catch(() => {});
   });
   el.querySelector('#gs-try').addEventListener('click', () => {
     try { sessionStorage.setItem('gaon.tryAnyway', '1'); } catch { /* fine */ }
@@ -72,7 +72,7 @@ function phoneScreen(kind, go) {
 function noGLScreen() {
   const el = showScreen(`${HEAD}${PIC}
     <h2>Your browser can’t draw the village</h2>
-    <p>Gaon needs WebGL 2 — 3D graphics in the browser — and it’s switched off or not available here. Usually it’s an easy fix:</p>
+    <p>Marigold Vale needs WebGL 2 — 3D graphics in the browser — and it’s switched off or not available here. Usually it’s an easy fix:</p>
     <ul>
       <li><b>Update your browser</b> to its latest version.</li>
       <li><b>Chrome or Edge:</b> Settings → System → turn on “Use graphics acceleration when available”, then relaunch.</li>

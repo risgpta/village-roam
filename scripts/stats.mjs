@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A quick look at Gaon's play logs in D1 (Cloudflare), printed as plain tables.
+// A quick look at Marigold Vale's play logs in D1 (Cloudflare), printed as plain tables.
 //
 //   node scripts/stats.mjs            # today (UTC)
 //   node scripts/stats.mjs 7          # the last 7 days
@@ -31,7 +31,7 @@ function table(title, rows) {
   for (const r of rows) console.log('  ' + cols.map((c, i) => (typeof r[c] === 'number' ? cell(r[c]).padStart(w[i]) : cell(r[c]).padEnd(w[i]))).join('  '));
 }
 
-console.log(`Gaon stats since ${since} (UTC)${withTest ? ', including test sessions' : ''}`);
+console.log(`Marigold Vale stats since ${since} (UTC)${withTest ? ', including test sessions' : ''}`);
 
 table('Sessions', q(`SELECT count(*) AS sessions, sum(funnel >= 1) AS loaded, sum(funnel >= 2) AS playing,
   round(avg(CASE WHEN play_s > 0 THEN play_s END) / 60.0, 1) AS avg_play_min, round(sum(play_s) / 3600.0, 1) AS total_play_h,

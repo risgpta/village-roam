@@ -1296,9 +1296,9 @@ function roadSigns() {
   const toMH = [...westRing, ...p([[-356, 0], [-511, -40], [-629, -79], [MH.x + 16, MH.z]])];
   const toHill = main(-150, HILLTOP.z);
   const V = {
-    NV: 'Chhota Gaon', RV: 'Marudhar', EH: 'Paar Gaon', TV: 'Thennoor', BV: 'Banglagram',
-    NE: 'Bamboo Hill', MH: 'Vitthalwadi', G: 'Gaon', HILL: 'Hilltop shrine',
-    NP: 'Noorpur', MP: 'Mariapur', PG: 'Pahadi Gaon', PEAK: 'Summit temple',
+    NV: 'Little Marigold', RV: 'Bluestone', EH: 'Farbank', TV: 'Palm Grove', BV: 'Lotus Pond',
+    NE: 'Bamboo Hill', MH: 'Emberwell', G: 'Marigold', HILL: 'Hilltop shrine',
+    NP: 'Lanternfield', MP: 'Chapel Green', PG: 'Pinehill', PEAK: 'Summit temple',
   };
   const E = (key, path, extra = {}) => ({ en: V[key], path, ...extra });
   const signs = [];
@@ -1525,7 +1525,7 @@ function masjid() {
   mesh(box(3.2, 0.6, 2.0), marble, 0, 0.7, 6, g);
   mesh(box(2.8, 0.05, 1.6), std('#3a7a82', { roughness: 0.15, metalness: 0.2 }), 0, 0.98, 6, g);
   for (let i = -2; i <= 2; i++) mesh(cyl(0.025, 0.025, 0.18, 6).rotateX(Math.PI / 2), M.metal, i * 0.55, 0.85, 7.05, g);
-  const sign = mesh(box(4.2, 0.7, 0.06), signMat(boardCanvas('NOORPUR MOSQUE', { bg: '#1f7a52' })), 0, 5.2, hz + 4.12, g);
+  const sign = mesh(box(4.2, 0.7, 0.06), signMat(boardCanvas('LANTERNFIELD MOSQUE', { bg: '#1f7a52' })), 0, 5.2, hz + 4.12, g);
   sign.userData.dynamic = true;
   // a low front wall with a gate opening toward the chowk
   for (const sx of [-1, 1]) mesh(box(5.2, 0.8, 0.25), white, sx * 4.4, 0.8, 9.8, g);

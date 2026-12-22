@@ -243,7 +243,7 @@ export function buildTrackScenery(scene, railway, hooks = {}) {
     }
   }
 
-  // ---- Naharpur's shrine: a small whitewashed temple with a saffron flag, a great shade tree beside it, oil
+  // ---- Lockgate's shrine: a small whitewashed temple with a saffron flag, a great shade tree beside it, oil
   // lamps on the step, the pujari sitting by the door and villagers come to pray
   const shrineFolk = [];
   let shrine = null;

@@ -45,7 +45,7 @@ function bannerTex() {
     }
     x.fillStyle = '#9b0d1c'; x.textAlign = 'center'; x.textBaseline = 'middle';
     x.font = `bold 78px ${SIGNF}`; x.fillText('THE VILLAGE FAIR', w / 2, 82, w - 200);
-    x.font = 'bold 30px sans-serif'; x.fillText('✦  GAON FAIR  ·  WELCOME  ✦', w / 2, 146);
+    x.font = 'bold 30px sans-serif'; x.fillText('✦  MARIGOLD FAIR  ·  WELCOME  ✦', w / 2, 146);
     for (const sx of [70, w - 70]) { x.fillStyle = '#ffe680'; x.beginPath(); x.arc(sx, 82, 40, 0, 7); x.fill(); x.fillStyle = '#c0172a'; x.font = 'bold 50px sans-serif'; x.fillText('❀', sx, 86); }
   });
 }
@@ -270,7 +270,7 @@ export function buildMela(scene, site, hooks = {}) {
   };
 
   // --- left row (fronts face the lane): jalebi, mithai, bangles
-  const jal = stall(-6.5, 15, Math.PI / 2, { cols: ['#c8202a', '#f2e6c8'], sign: ['JALEBI', 'HOT & FRESH'], cloth: '#b8322b' });
+  const jal = stall(-6.5, 15, Math.PI / 2, { cols: ['#c8202a', '#f2e6c8'], sign: ['SWEET SWIRLS', 'HOT & FRESH'], cloth: '#b8322b' });
   const fire = { m: mat('#ff7a1a', 0.6, { emissive: '#ff5a0a', emissiveIntensity: 1.6 }) };
   {
     const g = jal.g, cz = jal.cz, t = jal.top;
@@ -293,7 +293,7 @@ export function buildMela(scene, site, hooks = {}) {
   const jalebiWala = vendor(man(0, { dress: 'pants', top: '#f4f2ec', bottom: '#4a4a52' }), jal, 'stir', ['ladle']);
   jalebiWala.root.position.x = -0.75;
 
-  const mit = stall(-6.5, 10, Math.PI / 2, { cols: ['#f2c21a', '#e85fa0'], sign: ['SWEETS', 'LADDOO · BARFI'], cloth: '#e8b020', back: '#fff3d8' });
+  const mit = stall(-6.5, 10, Math.PI / 2, { cols: ['#f2c21a', '#e85fa0'], sign: ['SWEETS', 'FUDGE · MILK CAKES'], cloth: '#e8b020', back: '#fff3d8' });
   {
     const g = mit.g, cz = mit.cz, t = mit.top;
     for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(3.0, 0.16, 0.24), M.wood, 0, t + 0.08 + i * 0.16, cz - 0.24 + i * 0.0, g).position.z = cz + 0.2 - i * 0.24;
@@ -381,7 +381,7 @@ export function buildMela(scene, site, hooks = {}) {
     add(new THREE.CylinderGeometry(0.17, 0.13, 0.3, 14), M.clay, 0.55, t + 0.15, -0.1, g);
     add(new THREE.CircleGeometry(0.15, 14).rotateX(-Math.PI / 2), mat('#5a8a2a', 0.1), 0.55, t + 0.3, -0.1, g);
     add(new THREE.CylinderGeometry(0.12, 0.1, 0.16, 12), M.silver, 0.55, t + 0.08, 0.22, g);
-    add(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshStandardMaterial({ map: signTex('PANI PURI', 'SPICY & TANGY', '#fff3c4', '#1d6a2a'), roughness: 0.7 }), 0, 0.72, 0.432, g);
+    add(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshStandardMaterial({ map: signTex('CRISPY PUFFS', 'SPICY & TANGY', '#fff3c4', '#1d6a2a'), roughness: 0.7 }), 0, 0.72, 0.432, g);
   }
   const puriWala = vendor(man(5, { dress: 'pants', top: '#f4f2ec', bottom: '#5b5246' }), { g: gol.g });
   puriWala.root.position.set(0, 0, -0.8);
@@ -433,7 +433,7 @@ export function buildMela(scene, site, hooks = {}) {
     instanced(new THREE.CylinderGeometry(0.035, 0.04, 0.28, 8), mat('#ffffff', 0.1, { transparent: true, opacity: 0.85 }), bt, g);
     const go = []; for (let i = 0; i < 4; i++) go.push({ x: -0.75 + i * 0.12, y: t + 0.12, z: 0.25, c: ['#e8202a', '#f27a12', '#2eb84a', '#1e8fe0'][i] });
     instanced(new THREE.SphereGeometry(0.06, 8, 6), mat('#ffffff', 0.3), go, g);
-    add(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshStandardMaterial({ map: signTex('ICE GOLA', 'SHAVED ICE', '#e0f4ff', '#0a4a9a'), roughness: 0.7 }), 0, 0.72, 0.432, g);
+    add(new THREE.PlaneGeometry(1.4, 0.4), new THREE.MeshStandardMaterial({ map: signTex('SNOW CONES', 'SHAVED ICE', '#e0f4ff', '#0a4a9a'), roughness: 0.7 }), 0, 0.72, 0.432, g);
   }
   const golaWala = vendor(man(8, { dress: 'pants', top: '#8fa6c4', headwear: 'cap', turban: '#f2efe6' }), { g: gla.g }, 'stir');
   golaWala.root.position.set(-0.4, 0, -0.75);
@@ -695,9 +695,9 @@ export function buildMela(scene, site, hooks = {}) {
 
   // ---------------- what the mela says ----------------
   const CALLS = [
-    [jalebiWala, 'Hot jalebis, piping hot!'], [mithaiWala, 'Fresh laddoos, fresh barfi!'],
+    [jalebiWala, 'Sweet swirls, piping hot!'], [mithaiWala, 'Fresh sweets, fresh fudge!'],
     [chudiWali, 'Bangles! Bangles in every colour!'], [toyWala, 'Toys! Toys for the children!'],
-    [chaiWala, 'Tea! Hot tea, hot fritters!'], [puriWala, 'Spicy pani puri!'],
+    [chaiWala, 'Tea! Hot tea, hot fritters!'], [puriWala, 'Spicy crispy puffs!'],
     [shootWala, 'Three shots for ten rupees!'], [candyWala, 'Candy floss!'],
     [golaWala, 'Shaved ice, nice and cold!'], [bw.p, 'Balloons! Get your balloons!'],
     [operators[0], 'Come on, come and ride!'],
