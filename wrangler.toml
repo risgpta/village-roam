@@ -1,0 +1,13 @@
+# Cloudflare Pages config for Gaon (https://gaon-game.pages.dev).
+# Deploy: npm run build && npx wrangler pages deploy dist --project-name gaon-game [--branch preview]
+# The GitHub Pages workflow ignores this file and functions/ (vite only builds index.html + public/).
+name = "gaon-game"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+# anonymous play logs, errors and feedback (see migrations/ and functions/api/)
+[[d1_databases]]
+binding = "DB"
+database_name = "gaon-logs"
+database_id = "8445475b-090d-4d79-8191-c3f174265145"
+migrations_dir = "migrations"

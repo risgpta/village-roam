@@ -6,7 +6,9 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "vite --host 127.0.0.1 --port 5173",
-    "build": "vite build"
+    "build": "vite build",
+    "deploy:preview": "vite build && npx wrangler pages deploy dist --project-name gaon-game --branch preview",
+    "stats": "node scripts/stats.mjs"
   },
   "keywords": [],
   "author": "",

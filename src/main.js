@@ -48,6 +48,8 @@ import { buildPassengers } from './passengers.js';
 import { buildConstruction } from './construction.js';
 import { buildKites } from './kites.js';
 import { Crashes, shapeOf } from './crash.js';
+import { tele } from './telemetry.js'; // anonymous play stats + error reports (see telemetry.js)
+import './about.js'; // the About panel: privacy note, credits, feedback
 import { buildFarm } from './farm.js';
 import { buildFish, consolidate, Goat, Dog, Rabbit } from './animals.js';
 import { beastEntry, beastFx } from './beasts.js';
@@ -859,6 +861,7 @@ function reachOf(v) {
 // how steep a slope each kind can climb (rise over run)
 const CLIMB = { camel: 0.5, elephant: 0.45, police: 0.65, cart: 0.32, tonga: 0.36, tractor: 0.6, bus: 0.38, minibus: 0.4, erick: 0.38, auto: 0.45, car: 0.5, jeep: 0.65, bicycle: 0.42, moped: 0.6, scooter: 0.55 };
 function hornFor(v) {
+  tele.count('honk');
   if (v.siren) {
     v.obj.siren = !v.obj.siren;
     audio.setSiren(v.name, v.obj.siren);
@@ -1307,6 +1310,7 @@ function crashCheck(dt) {
     const rel = (vP.x - (k.vel?.x ?? 0)) * best.nx + (vP.z - (k.vel?.z ?? 0)) * best.nz;
     if (rel < 1.3 || crashCool > 0) continue;
     crashCool = 0.35;
+    tele.count('crash');
     const loud = THREE.MathUtils.clamp(rel / 9, 0.2, 1);
     if (k.fixed || k.mass > mP * 4) {
       // like hitting a wall: you stop, a two-wheeler rider goes over the handlebars
@@ -1922,6 +1926,7 @@ function updateCricket(dt) {
 // K copies a link to exactly this view — where the boy stands, which way the camera looks, the hour, the weather
 // and the season — so a friend opening it starts right here. (Nothing is stored anywhere: it's all in the link.)
 function shareSpot() {
+  tele.count('share');
   const q = new URLSearchParams();
   q.set('at', `${Math.round(player.x)},${Math.round(player.z)},${player.facing.toFixed(2)}`);
   q.set('cam', `${yaw.toFixed(2)},${pitch.toFixed(2)}`);
@@ -1977,6 +1982,7 @@ function nearCoach() {
 let coachIn = null;
 const PAX_WIN = -4.5; // the window you sit at (coach-local z)
 function boardTrain(pc) {
+  tele.count('train passenger');
   pax = pc;
   pc.tr.occupied = true;
   coachIn ??= buildCoachInside();
@@ -2149,6 +2155,7 @@ async function build() {
   fire = buildFire(scene, village, { onStrike: () => audio.matchStrike(), onSound: (roar, crackle) => audio.setFire(roar, crackle) });
   postcards = buildPostcards(scene, {
     onCollect: (s, got, n) => {
+      tele.count('postcard found');
       toast(got === n ? `📮 The last postcard — ${s.title}! You've seen the whole country 🎉` : `📮 Postcard ${got} of ${n} — ${s.title}`);
       audio.tink(0.6); setTimeout(() => audio.tink(0.8), 180); setTimeout(() => audio.tink(1), 360);
     },
@@ -2294,6 +2301,7 @@ async function build() {
   status('Begin the walk');
   $('start').disabled = false;
   document.body.classList.add('ready');
+  tele.ready({ loadTimes });
 }
 
 // ---------------- input ----------------
@@ -2301,7 +2309,7 @@ const canvas = renderer.domElement;
 window.addEventListener('keydown', (e) => {
   if (!e.shiftKey) keys.ShiftLeft = keys.ShiftRight = false;
   if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
-  if (e.code === 'Tab' && started && map) { if (!e.repeat) map.toggleBig(); return; }
+  if (e.code === 'Tab' && started && map) { if (!e.repeat) { map.toggleBig(); if (map.open) tele.count('map open'); } return; }
   if (e.code === 'Escape' && map?.open) { map.toggleBig(false); return; }
   if (map?.open && /^Digit[123]$/.test(e.code)) { map.setMode(['places', 'trains', 'roads'][+e.code.slice(5) - 1]); return; }
   if (e.code === 'Escape' && $('help').classList.contains('show')) { toggleHelp(false); return; }
@@ -2332,7 +2340,7 @@ window.addEventListener('keydown', (e) => {
     if (pumpS.on) { pumpS.target += 5; return; }
     if (sit.on) standUp();
     else if (pax) leaveTrain();
-    else if (!ride && !drv && !nearRide() && !nearCab()) { const pc = nearCoach(), act = pc ? null : nearAct(); if (pc) boardTrain(pc); else if (act) act.run(); }
+    else if (!ride && !drv && !nearRide() && !nearCab()) { const pc = nearCoach(), act = pc ? null : nearAct(); if (pc) boardTrain(pc); else if (act) { tele.act(act.ask); act.run(); } }
     else toggleRide();
   }
   if (e.code === 'KeyQ' && !e.repeat && !ride && !drv && !pax && !joy) { if (sit.on) standUp(); else sitDown(); }
@@ -2439,6 +2447,7 @@ $('sound').addEventListener('change', (e) => {
 
 $('start').addEventListener('click', () => {
   started = true;
+  tele.begin();
   audio.start();
   applySound();
   document.body.classList.add('started');
@@ -2776,7 +2785,7 @@ function updatePlayer(dt) {
     }
     // driven hard into a wall: a thump, and it bounces back a little rather than grinding against it
     if (four && bodyPush > player.speed * dt * 0.6 && Math.abs(drive.v) > 5 && crashCool <= 0) {
-      crashCool = 0.5;
+      crashCool = 0.5; tele.count('crash');
       audio.crash(clamp(Math.abs(drive.v) / 20, 0.2, 0.8), 1);
       drive.v = -drive.v * 0.15;
     }
@@ -3065,6 +3074,7 @@ function nearCab() {
   return null;
 }
 function startDriving(tr) {
+  tele.count('drive the train');
   drv = tr;
   tr.occupied = true;
   tr.takeControl();
@@ -3228,7 +3238,7 @@ function planeEvent(e) {
   } else if (e.type === 'bump') audio.crash(0.25, 1);
   else if (e.type === 'crash') {
     const why = { rotor: 'The rotor blades struck something!', hard: 'Too hard! The undercarriage gave way', wing: 'A wingtip caught the ground!', nose: 'Nose first into the ground!', tail: 'Tail strike!', hit: 'Crashed into something!', water: 'Splash! Down in the river', train: 'Hit by the train!' }[e.why] ?? 'Crash!';
-    toast('💥 ' + why);
+    toast('💥 ' + why); tele.count('crash');
     audio.crash(1, 1);
     if (e.why === 'water') { audio.splash(1.6); for (let i = 0; i < 40; i++) swim.splash.emit(F.pos.x + (Math.random() - 0.5) * 6, WY() + 0.1, F.pos.z + (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, 2 + Math.random() * 4, (Math.random() - 0.5) * 4, 1.2, 0.3, 0.8, 0.9); }
     scare.shake = 1.5;
@@ -3959,6 +3969,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   try { frame(now); } catch (err) {
     if (!loop.errors || loop.errors < 5) console.error('frame error (game keeps running):', err);
+    tele.error('frame', err);
     loop.errors = (loop.errors || 0) + 1;
   }
 }
@@ -4208,6 +4219,7 @@ function frame(now) {
 // P: a postcard of what the boy is looking at, with the place and the hour written along the bottom
 let wantShot = false;
 function postcard() {
+  tele.count('photo');
   const src = renderer.domElement, c = document.createElement('canvas');
   c.width = src.width; c.height = src.height;
   const g = c.getContext('2d'), w = c.width, h = c.height, u = h / 100;
@@ -4253,6 +4265,9 @@ function busEvents(evs) {
     audio.say(`Going to ${b.dest}, driver?`, { pitch: 0.9 + Math.random() * 0.5, rate: 1.05, volume: 0.9 });
   }
 }
+
+// what the play stats read once a second (telemetry.js)
+tele.watch(() => ({ vehicle: ride ? ride.name : drv ? 'train (driving)' : pax ? 'train (passenger)' : joy ? 'mela ride' : swim.on ? 'swimming' : 'on foot', region: currentRegion, friends: friends?.list.length ?? 0 }));
 
 // small debug hook for screenshots / tinkering from the console
 window.__gaon = {
@@ -4317,7 +4332,7 @@ window.__gaon = {
   get postcards() { return postcards; }, get cricket() { return cricket; }, get workers() { return workers; }, get goodsYards() { return goodsYards; },
   startCricket, stopCricket, shareSpot, haveChai, liveMarks, map: () => map,
   get fire() { return fire; }, setSeason(k) { season = k; applySeason(true); }, act() { const a = nearAct(); a?.run(); return a?.ask; }, get sitOn() { return sit.on; }, tea: () => village?.tea,
-  begin() { started = true; audio.start(); applySound(); document.body.classList.add('started'); },
+  begin() { started = true; tele.begin(); audio.start(); applySound(); document.body.classList.add('started'); },
 };
 
 build();
