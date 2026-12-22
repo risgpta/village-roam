@@ -70,6 +70,8 @@ import { WaterJet } from './waterjet.js';
 import { buildTrackPonds } from './trackponds.js';
 import { buildBuffaloes } from './buffalo.js';
 import { buildShops } from './shops.js';
+import { gpuName, pickPreset, AutoTune, LABEL as QLABEL } from './quality.js';
+import { installGuard } from './guard.js';
 
 const $ = (id) => document.getElementById(id);
 // the riding panel's speedometer: ticks round the arc once, then the arc filled toward the top speed
@@ -2236,6 +2238,7 @@ async function build() {
   bakes.grass.then((data) => {
     grass = buildGrass(buildGrassData(data));
     grass?.userData.setCenter(player.x, player.z);
+    applyGrassDensity();
     // its shader built in the background first (for the composer's target, like everything else), so it
     // never stalls a frame when it appears
     renderer.setRenderTarget(composer.readBuffer);
@@ -2444,6 +2447,7 @@ $('start').addEventListener('click', () => {
   document.body.classList.add('started');
   canvas.requestPointerLock?.();
   setTimeout(() => toast('Gaon'), 900);
+  if (gfx.note) { const note = gfx.note; gfx.note = ''; setTimeout(() => queueToast(note), 3200); }
 });
 
 let toastTimer;
@@ -2465,6 +2469,12 @@ function toast(text) {
 
 // ---------------- loop ----------------
 let last = 0, time = 0, regionTimer = 0, currentRegion = '';
+// hidden tab / lost graphics: the world paused; on coming back the next frame starts from now (no jump)
+const guard = installGuard({
+  canvas: renderer.domElement, audio,
+  onResume: () => { last = performance.now(); dyn.ema = 16; dyn.slowT = dyn.fastT = 0; },
+  onRestored: () => { renderer.shadowMap.needsUpdate = true; queueToast('The graphics are back'); },
+});
 let shadowTick = 0;
 // Dynamic resolution: if frames start taking too long the picture renders at a lower resolution (and is
 // scaled up), and goes back up when there is time to spare — so the frame rate stays smooth.
@@ -2477,23 +2487,59 @@ function setPixelRatio(pr) {
   composer.setPixelRatio(pr);
   composer.setSize(window.innerWidth, window.innerHeight);
 }
+// the share of the grass blades drawn (they're scattered at random through the tile, so the first n are an even
+// thinning of the whole)
+function applyGrassDensity() {
+  if (!grass) return;
+  const Q = QUALITY[settings.quality] ?? QUALITY.high;
+  grass.userData.fullCount ??= grass.geometry.instanceCount;
+  grass.geometry.instanceCount = Math.round(grass.userData.fullCount * Q.grass);
+}
 // ---------------- settings ----------------
 // Picture quality, the mouse and the field of view, kept in this browser (nothing is sent anywhere).
 //  high: as built — sharp, soft sun shadows, a gentle bloom, trees and houses far out
 //  medium: a little less sharp, lighter shadows, not quite so far
-//  low: for older machines — no sun shadows, no bloom, a shorter view
+//  low: for older machines — no sun shadows, no bloom or heat shimmer, no multisampling, a shorter view, thinner
+//       grass, far-off people left out sooner, and the picture drawn at a lower resolution
+// (pr: the most pixels per screen pixel; minPr: how far the dynamic resolution may go below that; grass: the
+// share of grass blades drawn; folk: how far away people are still drawn, as a share of 260 m; samples: MSAA)
 const QUALITY = {
-  high: { pr: 1.5, shadow: 2048, shadows: true, bloom: true, view: 1 },
-  medium: { pr: 1.15, shadow: 1024, shadows: true, bloom: true, view: 0.8 },
-  low: { pr: 0.9, shadow: 1024, shadows: false, bloom: false, view: 0.6 },
+  high: { pr: 1.5, minPr: 0.85, shadow: 2048, shadows: true, bloom: true, heat: true, view: 1, grass: 1, folk: 1, samples: 4 },
+  medium: { pr: 1.15, minPr: 0.85, shadow: 1024, shadows: true, bloom: true, heat: true, view: 0.8, grass: 0.7, folk: 0.85, samples: 4 },
+  low: { pr: 0.85, minPr: 0.75, shadow: 512, shadows: false, bloom: false, heat: false, view: 0.55, grass: 0.35, folk: 0.65, samples: 0 },
 };
 const settings = { quality: 'high', sens: 1, invertY: false, fov: 55 };
-try { Object.assign(settings, JSON.parse(localStorage.getItem('gaon.settings') || '{}')); } catch { /* defaults */ }
+let savedSettings = null;
+try { savedSettings = JSON.parse(localStorage.getItem('gaon.settings') || 'null'); Object.assign(settings, savedSettings); } catch { /* defaults */ }
+// A first visit (no level picked in Settings) gets a level guessed from the computer, then checked against the
+// real frame rate in the first moments of the walk (see quality.js); the result is kept for the next visit
+// (qualityAuto), when it is only ever stepped down. An old save that kept the default 'high' without anyone
+// choosing it counts as not picked; any other saved level was the player's choice.
+const gfx = { gpu: window.__gaonGate?.gpu || gpuName(renderer.getContext()), auto: false, guess: null, note: '' };
+if (settings.qualityPicked === undefined) settings.qualityPicked = !!savedSettings?.quality && savedSettings.quality !== 'high' && !!QUALITY[savedSettings.quality];
+function autoQuality() {
+  gfx.guess = pickPreset({ gpu: gfx.gpu });
+  settings.quality = gfx.guess.preset; settings.qualityAuto = true; gfx.auto = true;
+  gfx.note = `Graphics set to ${QLABEL[settings.quality]} for your computer — change in Settings`;
+}
+const revisit = !settings.qualityPicked && settings.qualityAuto && !!QUALITY[settings.quality];
+if (revisit) gfx.auto = true; else if (!settings.qualityPicked) autoQuality();
+const autoTune = new AutoTune({
+  enabled: !settings.qualityPicked,
+  get: () => settings.quality,
+  set: (q, dir) => {
+    settings.quality = q; applySettings();
+    queueToast(dir === 'down' ? `Graphics lowered to ${QLABEL[q]} to keep things smooth — change in Settings` : `Graphics raised to ${QLABEL[q]} — your computer has room to spare`);
+  },
+});
+if (revisit) autoTune.wasUp = true; // (on a later visit: only ever down)
 const settingsView = () => (QUALITY[settings.quality] ?? QUALITY.high).view;
 function applySettings(save = true) {
   const Q = QUALITY[settings.quality] ?? QUALITY.high;
-  MAX_PR = Math.min(window.devicePixelRatio, Q.pr); MIN_PR = MAX_PR * 0.85;
+  MAX_PR = Math.min(window.devicePixelRatio, Q.pr); MIN_PR = MAX_PR * Q.minPr;
   setPixelRatio(MAX_PR);
+  applyGrassDensity();
+  if (composer.renderTarget1.samples !== Q.samples) for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = Q.samples; t.dispose(); }
   if (sun.castShadow !== Q.shadows) sun.castShadow = Q.shadows;
   if (sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   renderer.shadowMap.needsUpdate = true;
@@ -2511,16 +2557,16 @@ function toggleSettings(v) {
   if (on && document.pointerLockElement) document.exitPointerLock();
 }
 {
-  $('set-quality').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { settings.quality = b.dataset.q; applySettings(); } });
+  $('set-quality').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { settings.quality = b.dataset.q; settings.qualityPicked = true; settings.qualityAuto = false; gfx.auto = false; autoTune.stop(); applySettings(); } });
   $('set-sens').addEventListener('input', (e) => { settings.sens = +e.target.value; applySettings(); });
   $('set-fov').addEventListener('input', (e) => { settings.fov = +e.target.value; applySettings(); });
   $('set-invert').addEventListener('change', (e) => { settings.invertY = e.target.checked; applySettings(); });
-  $('set-reset').addEventListener('click', () => { Object.assign(settings, { quality: 'high', sens: 1, invertY: false, fov: 55 }); applySettings(); });
+  $('set-reset').addEventListener('click', () => { Object.assign(settings, { sens: 1, invertY: false, fov: 55, qualityPicked: false }); autoQuality(); gfx.note = ''; applySettings(); toast(`Graphics: ${QLABEL[settings.quality]}, chosen for your computer`); });
   $('set-close').addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(false); });
   $('settingsbtn').addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(); });
   $('settings').addEventListener('click', (e) => { if (e.target.id === 'settings') toggleSettings(false); });
   for (const el of document.querySelectorAll('#settings, #settingsbtn')) for (const ev of ['mousedown', 'pointerdown']) el.addEventListener(ev, (e) => e.stopPropagation());
-  applySettings(false);
+  applySettings(!!gfx.note); // (a fresh guess is kept for next time)
 }
 function dynamicResolution(frameMs) {
   if (!started || document.hidden) return;
@@ -3963,9 +4009,12 @@ function loop(now) {
   }
 }
 function frame(now) {
+  // (the tab hidden or the graphics lost: nothing moves and nothing is drawn till it's back — see guard.js)
+  if (guard.paused) { last = now; return; }
   const cpu0 = performance.now();
   if (PROF) { profT = performance.now(); profFrames++; }
   if (last) dynamicResolution(now - last);
+  if (last && started) autoTune.frame((now - last) / 1000, dyn.cpu, dyn.pr >= MAX_PR - 0.01);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000) || 0);
   last = now;
   time += dt;
@@ -4105,7 +4154,7 @@ function frame(now) {
     su.uTime.value = time; su.uCenter.value.copy(camera.position); su.uPx.value = renderer.getPixelRatio() * (window.innerHeight / 800);
     su.uWind.value.set(windBase * 0.5, windBase * 0.28);
   }
-  heatPass.enabled = WX.uHeat.value > 0.001;
+  heatPass.enabled = WX.uHeat.value > 0.001 && (QUALITY[settings.quality] ?? QUALITY.high).heat;
   if (heatPass.enabled) {
     // where the horizon sits on the screen: a point far off straight ahead, level with the camera
     const hu = heatPass.uniforms;
@@ -4185,14 +4234,14 @@ function frame(now) {
   // Done just around the render, so every system's own showing and hiding of its people is left untouched.
   // (One standing straight in the scene is measured by its own position — its world matrix isn't kept up
   // while it's out of sight; one riding in something by its world matrix.)
-  const farFolk = [];
+  const farFolk = [], folkD2 = (260 * (QUALITY[settings.quality] ?? QUALITY.high).folk) ** 2;
   for (const q of ALL_PEOPLE) {
     const r = q.root;
     if (!r.visible) continue;
     let x, z;
     if (r.parent === scene) { x = r.position.x; z = r.position.z; } else { const e = r.matrixWorld.elements; x = e[12]; z = e[14]; }
     const dx = x - camera.position.x, dz = z - camera.position.z;
-    if (dx * dx + dz * dz > 67600) { r.visible = false; farFolk.push(r); }
+    if (dx * dx + dz * dz > folkD2) { r.visible = false; farFolk.push(r); }
   }
   // whatever is hidden this frame needs no matrix update (it picks up again the frame it shows)
   for (const c of scene.children) if (!c.userData.frozen) c.matrixWorldAutoUpdate = c.visible;
@@ -4318,6 +4367,9 @@ window.__gaon = {
   startCricket, stopCricket, shareSpot, haveChai, liveMarks, map: () => map,
   get fire() { return fire; }, setSeason(k) { season = k; applySeason(true); }, act() { const a = nearAct(); a?.run(); return a?.ask; }, get sitOn() { return sit.on; }, tea: () => village?.tea,
   begin() { started = true; audio.start(); applySound(); document.body.classList.add('started'); },
+  // the picture quality in use, the graphics chip, and whether the game chose it (read by telemetry)
+  get gfx() { return { preset: settings.quality, gpu: gfx.gpu, auto: gfx.auto, guess: gfx.guess?.preset ?? null, tune: autoTune.last ?? null }; },
+  autoTune,
 };
 
 build();
