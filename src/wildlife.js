@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { heightAt, groundHeight, riverX, RIVER_HALF, WATER_Y, resolveCollisions, WILD, warpR, JUNGLE_HOMES, layout } from './world.js';
 import { quadruped, eyes, consolidate, gaitPolish, headShape, Peacock, Rabbit, Goat } from './animals.js';
 import { ellipsoid, limb, limbZ, bodyZ, taperTube, lathe, furMat } from './shapes.js';
+import { kept } from './mats.js';
 import { rng } from './noise.js';
 
 const mat = (c, r = 0.85, o = {}) => (r >= 0.85 && !Object.keys(o).length ? furMat(c, { rough: r }) : new THREE.MeshStandardMaterial({ color: c, roughness: r, ...o }));
@@ -18,7 +19,7 @@ const damp = (dt, r) => 1 - Math.exp(-dt * r);
 const wrap = (a) => ((((a + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
 const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 
-function tigerCoat() {
+const tigerCoat = kept(() => {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 512;
   const g = c.getContext('2d');
@@ -40,8 +41,8 @@ function tigerCoat() {
     }
   }
   return tex(c);
-}
-function leopardCoat() {
+});
+const leopardCoat = kept(() => {
   // golden fur covered in rosettes: broken dark rings with a tawny centre
   const c = document.createElement('canvas');
   c.width = 256; c.height = 512;
@@ -57,7 +58,7 @@ function leopardCoat() {
     for (let k = 0; k < 4; k++) { const a0 = (k / 4) * Math.PI * 2 + R(); g.beginPath(); g.arc(x, y, r, a0, a0 + 1.1); g.stroke(); }
   }
   return tex(c);
-}
+});
 function crocSkin() {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 256;
@@ -346,13 +347,13 @@ function animateCat(a, dt, rest, crouch, legH) {
 }
 
 // ---------------- wolf pack ----------------
-function hyenaCoat() {
+const hyenaCoat = kept(() => {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const g = c.getContext('2d'); g.fillStyle = '#a89068'; g.fillRect(0, 0, 256, 256);
   const R = rng(91); g.fillStyle = '#3a2c1e';
   for (let i = 0; i < 150; i++) { g.beginPath(); g.ellipse(R() * 256, R() * 256, 4 + R() * 5, 3 + R() * 4, R() * 3, 0, 7); g.fill(); }
   return tex(c);
-}
+});
 class Wolf {
   constructor(home, R, leader = null, i = 0, kind = 'wolf') {
     this.kind = kind;
@@ -799,15 +800,15 @@ class Snake {
 // ---------------- the jungle's grazers and browsers: spotted deer, zebras and giraffes ----------------
 function coatCanvas(draw, w = 256, h = 512) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return tex(c); }
 // (u runs round the body — the belly at both edges, the spine down the middle — and v along it)
-const chitalCoat = () => coatCanvas((g, w, h) => {
+const chitalCoat = kept(() => coatCanvas((g, w, h) => {
   const grd = g.createLinearGradient(0, 0, w, 0);
   grd.addColorStop(0, '#efe6d4'); grd.addColorStop(0.2, '#c47a3c'); grd.addColorStop(0.5, '#a65a26'); grd.addColorStop(0.8, '#c47a3c'); grd.addColorStop(1, '#efe6d4');
   g.fillStyle = grd; g.fillRect(0, 0, w, h);
   g.fillStyle = 'rgba(60,34,18,0.7)'; g.fillRect(w * 0.485, 0, w * 0.03, h); // the dark line down the back
   const R = rng(141); g.fillStyle = '#f6eedf';
   for (let i = 0; i < 300; i++) { const u = 0.17 + R() * 0.66; if (Math.abs(u - 0.5) < 0.035) continue; g.beginPath(); g.ellipse(u * w, R() * h, 2.6 + R() * 2.4, 2.8 + R() * 2.6, R(), 0, 7); g.fill(); }
-});
-const zebraCoat = () => coatCanvas((g, w, h) => {
+}));
+const zebraCoat = kept(() => coatCanvas((g, w, h) => {
   g.fillStyle = '#f3f0e8'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#131313';
   const R = rng(151);
@@ -819,8 +820,8 @@ const zebraCoat = () => coatCanvas((g, w, h) => {
     for (let x = w; x >= 0; x -= 6) { const k = 0.25 + 0.75 * Math.sin((x / w) * Math.PI); g.lineTo(x, y + Math.sin(x * 0.045 + wob) * 5 + th * k * 0.5); }
     g.closePath(); g.fill();
   }
-});
-const giraffeCoat = () => coatCanvas((g, w, h) => {
+}));
+const giraffeCoat = kept(() => coatCanvas((g, w, h) => {
   g.fillStyle = '#efe0bc'; g.fillRect(0, 0, w, h);
   const R = rng(161);
   // big chestnut patches, each a rounded many-sided shape, with the pale net of lines between them
@@ -831,7 +832,7 @@ const giraffeCoat = () => coatCanvas((g, w, h) => {
     for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.283 + R() * 0.3; g.lineTo(cx + Math.cos(a) * r * (0.82 + R() * 0.25), cy + Math.sin(a) * r * (0.82 + R() * 0.25)); }
     g.closePath(); g.fill();
   }
-});
+}));
 const SPEC = {
   deer: { fleeAt: 13, flee: 6.5, walk: 0.9, legH: 0.78, rad: 0.35 },
   zebra: { fleeAt: 11, flee: 5.5, walk: 1.0, legH: 0.88, rad: 0.6 },
