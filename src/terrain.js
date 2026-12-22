@@ -10,6 +10,7 @@ import {
 import { detailCanvas, toTexture } from './textures.js';
 import { microBumpGLSL } from './realism.js';
 import { WX, snowGLSL } from './weatherfx.js';
+import { releaseArray } from './perf.js';
 
 const C = {
   g1: [78, 112, 46], g2: [108, 136, 58], dry: [158, 148, 88], dirt: [178, 134, 90], dirt2: [150, 108, 72],
@@ -126,7 +127,7 @@ function detailMaterial(params) {
 
 // big static meshes: once the GPU has them, the JavaScript copies are just dead weight
 function freeAfterUpload(geo) {
-  const drop = function () { this.array = new this.array.constructor(0); };
+  const drop = function () { const old = this.array; this.array = new old.constructor(0); releaseArray(old); };
   for (const a of Object.values(geo.attributes)) a.onUpload(drop);
   if (geo.index) geo.index.onUpload(drop);
 }
@@ -142,12 +143,12 @@ export function buildTerrain(heights, colors, rings = {}) {
   map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
   map.anisotropy = 16;
   map.needsUpdate = true;
-  map.onUpdate = () => { map.image = { data: null, width: CN, height: CN }; map.onUpdate = null; }; // the GPU has it now
+  map.onUpdate = () => { releaseArray(map.image.data); map.image = { data: null, width: CN, height: CN }; map.onUpdate = null; }; // the GPU has it now
 
   // The inner land is cut into square tiles that share one colour map: tiles out of view are skipped, and
   // far tiles draw every third vertex (same vertices, a lighter index list).
   const W = Math.round(Math.sqrt(heights.length)), GRID = W - 1, TILES = 16, TN = GRID / TILES, STEP = (INNER_HALF * 2) / GRID, COARSE = 3;
-  const hgt = heights;
+  let hgt = heights; // (let go of once the tiles are made: see below)
   const H = (i, j) => hgt[Math.min(GRID, Math.max(0, j)) * W + Math.min(GRID, Math.max(0, i))];
   const indexFor = (st) => {
     const idx = [], w = TN + 1;
@@ -176,17 +177,20 @@ export function buildTerrain(heights, colors, rings = {}) {
       for (const [k, a] of Object.entries(attrs)) tg.setAttribute(k, a);
       tg.setIndex(index);
       tg.computeBoundingSphere();
+      tg.userData.freeable = true; // (uploaded in idle moments even if out of sight, so its arrays go: perf.js)
       const m = new THREE.Mesh(tg, mat);
       m.receiveShadow = true;
       group.add(m);
       return m;
     };
     const fine = make(fineIdx), coarse = make(coarseIdx);
-    for (const at of Object.values(attrs)) at.onUpload(function () { this.array = new Float32Array(0); });
+    for (const at of Object.values(attrs)) at.onUpload(function () { const old = this.array; this.array = new Float32Array(0); releaseArray(old); });
     coarse.visible = false;
     tiles.push({ fine, coarse, c: fine.geometry.boundingSphere.center, r: fine.geometry.boundingSphere.radius });
   }
-  for (const a of [fineIdx, coarseIdx]) a.onUpload(function () { this.array = new Uint16Array(0); });
+  for (const a of [fineIdx, coarseIdx]) a.onUpload(function () { const old = this.array; this.array = new Uint16Array(0); releaseArray(old); });
+  releaseArray(heights); // (the bake's grid: the tiles have their own copies now)
+  hgt = heights = null; // (the update closure below would otherwise keep the whole grid alive)
   group.userData.update = (camPos) => {
     for (const t of tiles) {
       const near = camPos.distanceTo(t.c) - t.r < 420;
@@ -235,7 +239,9 @@ export function buildTerrain(heights, colors, rings = {}) {
     group.add(m);
   };
   ring(MID_HALF, 6, INNER_HALF, -0.03, rings.a);
+  releaseArray(rings.a);
   ring(OUTER_HALF, 24, MID_HALF - 24, -0.2, rings.b);
+  releaseArray(rings.b);
   // over each tunnel, a strip of hillside laid back across the hollowed-out bore
   for (const T of TRACKS) for (const [a, b] of T.tunnels) {
     const P = T.path, q = {}, verts = [], cols = [], idx = [];
@@ -278,6 +284,6 @@ export function buildGrassData(data) {
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
   // nothing reads it back on the CPU: let the 50 MB array go once it's uploaded
-  tex.onUpdate = () => { tex.image = { data: null, width: N, height: N }; tex.onUpdate = null; };
+  tex.onUpdate = () => { releaseArray(tex.image.data); tex.image = { data: null, width: N, height: N }; tex.onUpdate = null; };
   return tex;
 }

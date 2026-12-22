@@ -5,9 +5,11 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "vite --host 127.0.0.1 --port 5173",
-    "build": "vite build",
-    "deploy:preview": "vite build && npx wrangler pages deploy dist --project-name gaon-game --branch preview",
+    "dev": "node scripts/bake.mjs && vite --host 127.0.0.1 --port 5173",
+    "build": "node scripts/bake.mjs && vite build",
+    "bake": "node scripts/bake.mjs",
+    "deploy:preview": "npm run build && npx wrangler pages deploy dist --project-name gaon-game --branch preview",
+    "deploy": "npm run build && npx wrangler pages deploy dist --project-name gaon-game --branch main",
     "stats": "node scripts/stats.mjs"
   },
   "keywords": [],

@@ -1,9 +1,11 @@
 // Runs the big bakes (terrain heights and colours, grass data, the area map) on several CPU cores at once.
-// Each worker builds its own copy of the world, then takes bands of rows off a shared queue until every job
-// is done; the bands are stitched into one array per job. If workers aren't available, the same functions run
+// Each worker builds its own copy of the world, then works through its share of the bands; the bands are stitched into one array per job. If workers aren't available, the same functions run
 // here on the main thread instead.
 import { BAKE, bakeRows } from './bakers.js';
 import workerUrl from './bake.worker.js?worker&url';
+// the terrain heights baked at build time (scripts/bake.mjs), if this build has them: the workers fetch them
+// and skip the costly part of every bake (a glob, so a checkout that hasn't baked yet still runs, baking it all)
+const PREBAKED = Object.values(import.meta.glob('./generated/terrain.bin', { query: '?url', import: 'default', eager: true }))[0];
 
 const BAND = 48; // rows per piece of work
 
@@ -40,24 +42,29 @@ export function startBakes(kinds) {
     // starts, so past a point more workers only means more copies and stragglers
     const n = Math.max(2, Math.min(9, (navigator.hardwareConcurrency || 4) - 3));
     // deal the bands out in the order the game needs them (heights, colours, grass, then the map), round-robin
-    // so every worker has some of each and they finish together. Each worker's list goes in its name: it can
-    // start the moment it loads, with no message from this (busy) thread.
+    // so every worker has some of each and they finish together. Each worker's list is posted to it at once,
+    // before this thread gets busy: it can start the moment it loads.
     const lists = Array.from({ length: n }, () => []);
     queue.forEach((q, i) => lists[i % n].push(q));
     queue.length = 0;
+    // the prebaked heights are fetched once, by the first worker, which hands the bytes on to the others
+    const pre = PREBAKED ? new URL(PREBAKED, location.href).href : null;
+    const chans = pre ? Array.from({ length: n - 1 }, () => new MessageChannel()) : [];
     for (let i = 0; i < n; i++) {
       const mine = lists[i], got = new Set();
-      const w = new Worker(workerUrl, { type: 'module', name: JSON.stringify({ list: mine }) });
+      const ports = !pre ? [] : i === 0 ? chans.map((c) => c.port1) : [chans[i - 1].port2];
+      const w = new Worker(workerUrl, { type: 'module' });
+      w.postMessage({ list: mine, pre: pre && i === 0 ? pre : null, ports }, ports);
       const fail = (why) => {
         // this worker can't do its share: bake whatever it hadn't sent back here instead
         console.warn('bake worker failed, finishing its share here:', why);
         w.terminate(); workers = workers.filter((o) => o !== w);
+        if (i === 0 && pre) for (const o of workers) o.postMessage({ nopre: true }); // (nobody's fetching for them now)
         for (const q of mine) if (!got.has(q.kind + q.j0)) queue.push(q);
         runHere();
       };
       w.onmessage = (e) => {
         const m = e.data;
-        if (m.ready) { w.postMessage({ list: mine }); return; } // (a browser that didn't pass the name on)
         if (m.finished) { w.terminate(); workers = workers.filter((o) => o !== w); return; }
         if (m.error) { fail(m.error); return; }
         got.add(m.kind + m.j0);

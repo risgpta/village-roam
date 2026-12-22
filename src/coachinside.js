@@ -4,7 +4,7 @@
 // There's only ever one, moved into whichever coach you board (the coaches themselves are solid boxes).
 // Coach-local coordinates: length along z (16 m), width along x (2.9 m), floor at y = 1.6.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './merge.js';
 import { Person } from './people.js';
 
 export const FLOOR = 1.6, WIN_Y0 = 2.45, WIN_Y1 = 3.35, CEIL = 3.95, WALL_X = 1.38;

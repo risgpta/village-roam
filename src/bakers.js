@@ -1,7 +1,9 @@
 // The big one-off bakes, written so they can run in pieces: each function fills a band of rows [j0, j1) and
 // returns it as a plain array buffer. Web Workers run them in parallel at load (see bakepool.js); they also
 // run on the main thread as a fallback. Every worker builds the same world (the layout is seeded), so the
-// bands join up seamlessly.
+// bands join up seamlessly. The heights they all need (heightAt, by far the costliest part) normally come
+// prebaked from the build (scripts/bake.mjs, bakecodec.js: see usePrebaked); without them they're worked out
+// here.
 import { smoothstep, fbm } from './noise.js';
 import {
   INNER_HALF, DATA_HALF, RIVER_HALF, PLAY_RADIUS, heightAt, riverX, riverDist, dirtMask, fieldType, isBund, trackDist, waterfallMask, fallsRock, GARDEN,
@@ -33,11 +35,17 @@ function toHalf(v) {
 // mesh's own grid points (2.97 m apart) for the rows the band covers, and everything in between is interpolated
 // — which is exactly how the mesh itself shapes the ground between its vertices, so the colours, the grass and
 // the map line up with it. Outside the mesh's square it falls back to heightAt.
+// the terrain mesh's rows a band of another bake reaches over, from z0 to z1
+function meshRows(z0, z1) {
+  const { N, half } = BAKE.height, step = (half * 2) / (N - 1);
+  return [Math.max(0, Math.floor((z0 + half) / step)), Math.min(N - 1, Math.ceil((z1 + half) / step))];
+}
 function bandHeights(z0, z1, bore) {
   const { N, half } = BAKE.height, step = (half * 2) / (N - 1);
-  const r0 = Math.max(0, Math.floor((z0 + half) / step)), r1 = Math.min(N - 1, Math.ceil((z1 + half) / step));
+  const [r0, r1] = meshRows(z0, z1);
   const H = new Float32Array((r1 - r0 + 1) * N);
-  for (let r = r0; r <= r1; r++) { const z = -half + r * step; for (let i = 0; i < N; i++) H[(r - r0) * N + i] = heightAt(-half + i * step, z, bore); }
+  if (PRE) for (let r = r0; r <= r1; r++) H.set(PRE.row('height', r, bore), (r - r0) * N);
+  else for (let r = r0; r <= r1; r++) { const z = -half + r * step; for (let i = 0; i < N; i++) H[(r - r0) * N + i] = heightAt(-half + i * step, z, bore); }
   return (x, z) => {
     const fx = (x + half) / step, fz = (z + half) / step;
     if (fx < 0 || fx > N - 1 || fz < r0 || fz > r1) return heightAt(x, z, bore);
@@ -48,8 +56,22 @@ function bandHeights(z0, z1, bore) {
   };
 }
 
+// The prebaked heights (bakecodec.js), once this worker has them: row(grid, j, bore) gives a row of a grid's
+// heights. Without them, every height is worked out here with heightAt, as before.
+let PRE = null;
+export function usePrebaked(p) { PRE = p; }
+// which rows of which height grid a band [j0, j1) of a bake reads (so a worker keeps only those)
+const cz = (kind) => { const { N, half } = BAKE[kind]; return (j) => -half + ((j + 0.5) / N) * half * 2; };
+export function bandNeeds(kind, j0, j1) {
+  if (kind === 'height' || kind.startsWith('ring')) return [kind, j0, j1 - 1];
+  if (kind === 'map') { const { N, half: E } = BAKE.map, r0 = Math.max(0, j0 - 1), r1 = Math.min(N, j1 + 1); return ['height', ...meshRows((r0 / N) * 2 * E - E, ((r1 - 1) / N) * 2 * E - E)]; }
+  const z = cz(kind);
+  return ['height', ...meshRows(z(j0), z(j1 - 1))];
+}
+
 function heightRows(j0, j1) {
   const { N, half } = BAKE.height, step = (half * 2) / (N - 1), out = new Float32Array((j1 - j0) * N);
+  if (PRE) { for (let j = j0; j < j1; j++) out.set(PRE.row('height', j, true), (j - j0) * N); return out.buffer; }
   for (let j = j0; j < j1; j++) for (let i = 0; i < N; i++) out[(j - j0) * N + i] = heightAt(-half + i * step, -half + j * step);
   return out.buffer;
 }
@@ -158,8 +180,8 @@ function ringRows(kind) {
     for (let j = j0; j < j1; j++) for (let i = 0; i < N; i++) {
       const x = -half + i * S, z = -half + j * S, k = ((j - j0) * N + i) * 4;
       if (x - S >= -hole && x + S <= hole && z - S >= -hole && z + S <= hole) continue;
-      out[k] = heightAt(x, z) + dy;
-      terrainColor(x, z, col);
+      if (PRE) { out[k] = PRE.row(kind, j, true)[i] + dy; terrainColor(x, z, col, PRE.row(kind, j, false)[i]); }
+      else { out[k] = heightAt(x, z) + dy; terrainColor(x, z, col); }
       out[k + 1] = col[0] / 255; out[k + 2] = col[1] / 255; out[k + 3] = col[2] / 255;
     }
     return out.buffer;

@@ -1,7 +1,7 @@
 // A small black roadster bicycle the boy can ride: spoked wheels, steerable fork, turning cranks,
 // and an IK pose that puts his feet on the pedals and hands on the handlebar.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './merge.js';
 import { ellipsoid, lathe } from './shapes.js';
 
 const WR = 0.3; // wheel radius

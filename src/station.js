@@ -5,7 +5,7 @@
 // stands at the platform, passengers climb down from the coach doors and walk off home, and the waiting
 // ones walk to the doors and board — up to 40 aboard a train.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './merge.js';
 import { Person } from './people.js';
 import { streetLight } from './lights.js';
 import { colliders, surfaces, heightAt, groundHeight, TRACK_Y } from './world.js';

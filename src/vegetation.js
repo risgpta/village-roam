@@ -1,6 +1,6 @@
 // Instanced trees: neem/mango broadleaf, coconut palms, bushes, rocks, and the great banyan.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './merge.js';
 import { rng } from './noise.js';
 import { applyFoliageWind } from './wind.js';
 import { layout, heightAt } from './world.js';

@@ -5,7 +5,7 @@
 // dunes, stopping at the oasis to let them drink. The plants are merged tile by tile (streamed in and out by
 // distance); the animals are made the first time the boy comes near.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './merge.js';
 import { DESERT, OASIS, FORT, desertBig, dirtMask, heightAt, groundHeight, colliders, layout } from './world.js';
 import { rng } from './noise.js';
 import { khejriGeos } from './fort.js';

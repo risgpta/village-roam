@@ -1,7 +1,7 @@
 // Farming life: sugarcane and sunflower crops, flooded rice paddies, the flower garden's beds,
 // and a little red tractor ploughing its field (with a farmer at the wheel and puffs of exhaust).
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from './merge.js';
 import { FIELDS, PADDY_Y, heightAt, isBund, layout, GARDEN, dirtMask } from './world.js';
 import { applyFoliageWind } from './wind.js';
 import { rng } from './noise.js';

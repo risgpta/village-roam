@@ -203,3 +203,98 @@ export function updateTinyCull(camera, heightPx) {
     t.level = lv;
   }
 }
+
+// Memory: every merged static geometry (marked by merge.js and by consolidate) keeps its vertex arrays on this
+// side only until the GPU has them — after that nothing reads them (their bounds are worked out first, and
+// kept). freeStatic hooks them all, once the world is built (before anything is drawn); uploadStatic then hands
+// them all to the GPU in idle moments — even the ones out of sight or streamed out — without drawing a thing,
+// so their arrays go now rather than whenever the boy first comes near. (An index array goes the first time
+// its mesh is actually drawn.)
+const noop = () => {};
+// An array nothing will read again: its memory handed back at once (an ArrayBuffer transferred away is freed
+// on the spot, rather than whenever the garbage collector next comes round). Only for an array that is the
+// whole of its buffer: a view into a bigger, shared one is just let go.
+export function releaseArray(a) {
+  try { if (a && a.byteOffset === 0 && a.byteLength === a.buffer.byteLength && a.byteLength > 4096) a.buffer.transfer?.(0); } catch { /* (not transferable: let go) */ }
+}
+function hookFree(geo) {
+  if (geo.userData.freeHooked || geo.userData.dynamic || Object.keys(geo.morphAttributes).length) return false;
+  const at = Object.values(geo.attributes);
+  if (!at.length || at.some((a) => a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage)) return false;
+  let bounded = false;
+  const once = function () {
+    if (!bounded) {
+      // (the first of its arrays to go: the bounds are worked out now, while the positions are still here, and
+      // kept — nothing can be worked out from the arrays after this)
+      bounded = true;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      geo.computeBoundingBox = geo.computeBoundingSphere = geo.computeVertexNormals = noop;
+    }
+    const old = this.array;
+    this.array = new old.constructor(0);
+    releaseArray(old);
+  };
+  for (const a of at) a.onUpload(once);
+  if (geo.index) geo.index.onUpload(once);
+  geo.userData.freeHooked = true;
+  return true;
+}
+const freeMeshes = [];
+const allRoots = (scene) => [...new Set([...scene.children, ...streams.filter((s) => !s.on).map((s) => s.c)])];
+export function freeStatic(scene) {
+  for (const r of allRoots(scene)) r.traverse((o) => {
+    if (o.isMesh && !o.isBatchedMesh && o.geometry?.userData.freeable && hookFree(o.geometry)) freeMeshes.push(o);
+  });
+  return freeMeshes.length;
+}
+export function uploadStatic(renderer, scene, camera) {
+  if (!freeMeshes.length) return;
+  const rt = new THREE.WebGLRenderTarget(1, 1);
+  const hooked = new Set(freeMeshes);
+  // a root at a time: each top-level group, and the streamed-out pieces in bunches (held for the pass by a
+  // stand-in group, without being adopted by it: out of the scene, they have no parent of their own)
+  const roots = scene.children.filter((r) => !r.isLight && !r.isCamera);
+  const out = streams.filter((s) => !s.on).map((s) => s.c);
+  for (let i = 0; i < out.length; i += 200) roots.push(out.slice(i, i + 200));
+  const step = () => {
+    const t0 = performance.now();
+    while (roots.length && performance.now() - t0 < 8) {
+      let root = roots.shift(), pieces = null;
+      if (Array.isArray(root)) {
+        pieces = root.filter((c) => !c.parent); // (one streamed back in meanwhile is in its group again: left be)
+        root = new THREE.Group();
+        for (const c of pieces) root.children.push(c);
+      }
+      const saved = [], mats = new Set();
+      root.traverse((o) => {
+        if (o.isLight) return;
+        if (!o.visible) { saved.push(() => { o.visible = false; }); o.visible = true; }
+        if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite)) return;
+        const mask = o.layers.mask, fc = o.frustumCulled;
+        saved.push(() => { o.layers.mask = mask; o.frustumCulled = fc; });
+        if (hooked.has(o)) { o.layers.mask = camera.layers.mask; o.frustumCulled = false; for (const m of Array.isArray(o.material) ? o.material : [o.material]) mats.add(m); }
+        else o.layers.mask = 0; // (everything else left out of it)
+      });
+      if (mats.size) {
+        // drawn with its materials switched off: the renderer still sends each mesh's arrays to the GPU, but
+        // draws nothing (and makes no shadows)
+        const mv = [...mats].map((m) => [m, m.visible]), sh = renderer.shadowMap.autoUpdate, target = renderer.getRenderTarget();
+        for (const [m] of mv) m.visible = false;
+        renderer.shadowMap.autoUpdate = false;
+        renderer.setRenderTarget(rt);
+        try { renderer.render(root, camera); } catch (err) { console.warn('upload pass:', err); }
+        renderer.setRenderTarget(target);
+        renderer.shadowMap.autoUpdate = sh;
+        for (const [m, v] of mv) m.visible = v;
+      }
+      for (const f of saved) f();
+      // (world matrices worked out afresh next time, from their real parents)
+      if (pieces) { root.children.length = 0; for (const c of pieces) c.matrixWorldNeedsUpdate = true; }
+      else root.matrixWorldNeedsUpdate = true;
+    }
+    if (roots.length) setTimeout(step, 0);
+    else rt.dispose();
+  };
+  setTimeout(step, 0);
+}
