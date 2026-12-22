@@ -5,6 +5,7 @@ import { Goat } from './animals.js';
 import { Person } from './people.js';
 import { TRACK, TRACK3, TRACK5, RING, TRACK_Y, heightAt, groundHeight, riverDist, RIVER_HALF, CROSSING, CROSSING3, jungleMask, RING_SIGHTS, resolveCollisions } from './world.js';
 import { rng } from './noise.js';
+import { onDemand, adopt } from './ondemand.js';
 
 const damp = (dt, r) => 1 - Math.exp(-dt * r);
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -54,17 +55,20 @@ export function buildTrackside(scene, railway, hooks = {}) {
   }
   { const D = RING_SIGHTS.dip; herds.push({ home: { x: D.x - D.tz * 30, z: D.z + D.tx * 30, r: 12 }, sp: null, sd: 1, low: true }); }
   const animals = [];
-  herds.forEach((H, k) => {
+  // (each group made when the boy, or his train, first comes within reach: they're seen from 320 m)
+  herds.forEach((H, k) => onDemand({ name: 'cattle by the line', x: H.home.x, z: H.home.z, r: 800, *build() {
+    const R = rng(5151 + k);
     const goats = k % 4 === 2;
     const n = goats ? 4 + Math.floor(R() * 3) : 2 + Math.floor(R() * 3);
     for (let j = 0; j < n; j++) {
       const a = goats ? new Goat(GOAT_COATS[(k + j) % GOAT_COATS.length], 0.9 + R() * 0.15, H.home, R)
         : new Goat(COW_COATS[(k * 2 + j) % COW_COATS.length], j === n - 1 && n > 2 ? 0.6 : 0.95, H.home, R, null, 'cow');
       a.H = H; a.spook = 0; a.away = null;
-      scene.add(a.root);
       animals.push(a);
+      adopt(scene, a.root);
+      yield;
     }
-  });
+  } }));
 
   // people on the footpath beside the line, each walking up and down a stretch of it
   const walkers = [];
@@ -73,11 +77,14 @@ export function buildTrackside(scene, railway, hooks = {}) {
     const sp = spots[(i + Math.floor(wStride / 2)) % spots.length], sd = k % 2 ? 1 : -1;
     if (!okGround(side(sp, sd * 6))) continue;
     const o = { ...WALKERS[k], skin: SKIN[k % SKIN.length] };
-    const p = new Person(o);
-    if (o.carry) p.prop(o.carry, true);
-    scene.add(p.root);
     const span = 70 + R() * 60;
-    walkers.push({ p, T: sp.T, s0: sp.s - span / 2, s1: sp.s + span / 2, s: sp.s + (R() - 0.5) * span, dir: R() < 0.5 ? 1 : -1, sd, off: 5.6 + R() * 0.8, step: 0, pause: 0, x: 0, z: 0, face: 0, carry: o.carry });
+    const w = { p: null, T: sp.T, s0: sp.s - span / 2, s1: sp.s + span / 2, s: sp.s + (R() - 0.5) * span, dir: R() < 0.5 ? 1 : -1, sd, off: 5.6 + R() * 0.8, step: 0, pause: 0, x: 0, z: 0, face: 0, carry: o.carry };
+    onDemand({ name: 'a walker by the line', x: sp.x, z: sp.z, r: 800, build() {
+      w.p = new Person(o);
+      if (o.carry) w.p.prop(o.carry, true);
+      adopt(scene, w.p.root);
+      walkers.push(w);
+    } });
     k++;
   }
 

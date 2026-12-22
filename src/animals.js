@@ -5,6 +5,7 @@ import { layout, roadX, heightAt, groundHeight, resolveCollisions, localToWorld,
 import { Puffs } from './particles.js';
 import { WATER, warp } from './world.js';
 import { rng } from './noise.js';
+import { onDemand, adopt } from './ondemand.js';
 import { lathe, limb, limbZ, bodyZ, ellipsoid, taperTube, furMat } from './shapes.js';
 
 const mat = (c, r = 0.9) => (r >= 0.85 ? furMat(c, { rough: r }) : new THREE.MeshStandardMaterial({ color: c, roughness: r }));
@@ -1187,6 +1188,15 @@ export function buildAnimals(scene) {
   const R = rng(5150);
   const houses = layout.houses.filter((h) => h.side !== 0);
   const goats = [];
+  // those that live well away from the village: made when the boy first comes within reach of them
+  let night = false;
+  const later = (home, makers) => {
+    for (let i = 0; i < makers.length * 5; i++) R(); // (what each of them used to draw here: the rest stay as they were)
+    onDemand({ name: 'animals', x: home.x, z: home.z, r: 600, *build() {
+      const R2 = rng(5151 + Math.round(home.x));
+      for (const make of makers) { const g = make(R2); g.night = night; goats.push(g); adopt(scene, g.root); yield; }
+    } });
+  };
   const goatHomes = [
     { x: -33, z: -8, r: 8 },
     { x: 30, z: 4, r: 7 },
@@ -1208,13 +1218,13 @@ export function buildAnimals(scene) {
   // camels in Marudhar
   if (layout.rv) {
     const camelHome = { x: layout.rv.x + 22, z: layout.rv.z + 26, r: 18 };
-    for (const [i, coat] of [['#c49a62', 1], ['#b08454', 0], ['#d2aa72', 0]].entries()) goats.push(new Goat([coat[0], '#e2c89a', coat[1]], 1 - i * 0.05, camelHome, R, null, 'camel'));
+    later(camelHome, [['#c49a62', 1], ['#b08454', 0], ['#d2aa72', 0]].map((coat, i) => (R) => new Goat([coat[0], '#e2c89a', coat[1]], 1 - i * 0.05, camelHome, R, null, 'camel')));
   }
   // chital herds on the hill meadows, and the village cats
   for (const [hx0, hz0, n] of [[-200, -470, 6], [360, 420, 5], [-470, 330, 5]]) {
     const { x: hx, z: hz } = warp(hx0, hz0);
     const home = { x: hx, z: hz, r: 26 };
-    for (let i = 0; i < n; i++) goats.push(new Goat(['#b8743a', '#f2e8d8', i === 0 ? 1 : 0], i === 0 ? 1.1 : 0.85 + R() * 0.15, home, R, null, 'deer'));
+    later(home, Array.from({ length: n }, (_, i) => { const k = i === 0 ? 1.1 : 0.85 + R() * 0.15; return (R) => new Goat(['#b8743a', '#f2e8d8', i === 0 ? 1 : 0], k, home, R, null, 'deer'); }));
   }
   for (const [i, [hx, hz]] of [[10, 40], [-12, -30], [6, 64], [-170, 182]].entries()) goats.push(new Goat([['#d8863a', '#f2e2c8'], ['#3a3632', '#e8e2d8'], ['#8a8278', '#d8d0c4'], ['#e8e2d8', '#f6f2ea']][i], 1, { x: hx, z: hz, r: 10 }, R, null, 'cat'));
   const hens = [];
@@ -1242,7 +1252,7 @@ export function buildAnimals(scene) {
   return {
     goats, hens,
     peacocks, rabbits, squirrels,
-    setNight(v) { for (const a of goats) a.night = v; for (const a of hens) a.night = v; for (const a of peacocks) a.night = v; },
+    setNight(v) { night = v; for (const a of goats) a.night = v; for (const a of hens) a.night = v; for (const a of peacocks) a.night = v; },
     update(dt, boy) {
       for (const g of goats) {
         if (Math.abs(g.p.x - boy.x) > 120 || Math.abs(g.p.z - boy.z) > 120) { g.root.visible = false; continue; }

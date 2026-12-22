@@ -21,6 +21,9 @@ function steerWheels(v, steer, dt) {
 // split by a centre groove, and a raised lettering band on each wall. rim: a dished steel wheel with vent
 // holes, a hub cap and wheel nuts. Geometry is cached per size, so many wheels cost little.
 const _wcache = new Map();
+// (a wheel's shapes keep their arrays on this side, unlike other merged ones: a vehicle built later on merges them
+// into its own again)
+const kept = (g) => { g.userData.freeable = false; return g; };
 function tyreGeos(r, w) {
   const key = r.toFixed(3) + ':' + w.toFixed(3);
   if (_wcache.has(key)) return _wcache.get(key);
@@ -56,6 +59,7 @@ function tyreGeos(r, w) {
   }
   const cap = mergeGeometries([-1, 1].map((sx) => new THREE.SphereGeometry(ri * 0.26, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(-sx * Math.PI / 2).scale(0.55, 1, 1).translate(sx * w * 0.1, 0, 0)));
   const out = { carcass, tread, letters, dishes, vents: mergeGeometries(vents), nuts: mergeGeometries(nuts), cap };
+  for (const k in out) kept(out[k]);
   _wcache.set(key, out);
   return out;
 }
@@ -91,8 +95,8 @@ function wheelMesh(r, w, rubber, hub, { wall = null } = {}) {
   const mesh = (geo, m, shadow = true) => { const o = new THREE.Mesh(geo, m); o.castShadow = shadow; g.add(o); return o; };
   // two meshes per wheel (rubber and steel) rather than seven: the tread, the sidewall lettering and the dark
   // vent slots share the rubber; the dish, the nuts and the hub cap share the steel
-  G.rubberAll ??= mergeGeometries([G.carcass, G.tread, G.vents, ...(wall ? [] : [G.letters])]);
-  G.steelAll ??= mergeGeometries([G.dishes, G.nuts, G.cap]);
+  G.rubberAll ??= kept(mergeGeometries([G.carcass, G.tread, G.vents, ...(wall ? [] : [G.letters])]));
+  G.steelAll ??= kept(mergeGeometries([G.dishes, G.nuts, G.cap]));
   mesh(G.rubberAll, rub);
   mesh(G.steelAll, steel);
   if (wall) mesh(G.letters, wmat(wall, { roughness: 0.6 }), false);
@@ -1613,7 +1617,7 @@ function tractorTyreGeos(r, w, front = false) {
   if (!front) for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + 0.3; for (const sx of [-1, 1]) dark.push(new THREE.CylinderGeometry(ri * 0.11, ri * 0.11, 0.01, 12).rotateZ(Math.PI / 2).translate(sx * w * 0.11, Math.cos(a) * ri * 0.62, Math.sin(a) * ri * 0.62)); }
   dark.push(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 5).rotateZ(Math.PI / 2).translate(w * 0.36, ri * 0.85, 0));
   const strip = (list) => mergeGeometries(list.map((g) => { const q = g.index ? g.toNonIndexed() : g; for (const a of Object.keys(q.attributes)) if (a !== 'position' && a !== 'normal') q.deleteAttribute(a); return q; }));
-  const out = { rubber: strip([...rubber, ...dark]), steel: strip(steel) };
+  const out = { rubber: kept(strip([...rubber, ...dark])), steel: kept(strip(steel)) };
   _ttCache.set(key, out);
   return out;
 }

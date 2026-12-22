@@ -5,22 +5,23 @@ import * as THREE from 'three';
 // World matrices, worked out only when something moved. Stock three.js recomposes every object's matrix and
 // multiplies it into its parent's every frame — all ~75k of them, though most never move — and it walks into
 // hidden or frozen subtrees too. Here each object remembers the position/rotation/scale its matrix was made
-// from (in one shared array, by object id) and is only recomposed when one of them changed; an object whose
+// from (in shared arrays, by object id) and is only recomposed when one of them changed; an object whose
 // parent didn't change keeps its world matrix as it is; and a subtree marked matrixWorldAutoUpdate = false
 // (hidden this frame, or frozen terrain) is skipped unless its parent moved. Same results, a fraction of the work.
 {
-  let tc = new Float64Array(10 * 131072).fill(NaN);
-  const grow = (id) => { let n = tc.length; while (n <= id * 10 + 9) n *= 2; const t = new Float64Array(n).fill(NaN); t.set(tc); tc = t; };
+  // (in pages of 64 ids, each made when one of its objects first needs it: most ids belong to things that were
+  // only stepping stones while the world was built, merged away long since)
+  const pages = [];
+  const pageOf = (i) => (pages[i] = new Float64Array(640).fill(NaN));
   const O = THREE.Object3D.prototype;
   const stock = { updateMatrix: O.updateMatrix, updateMatrixWorld: O.updateMatrixWorld };
   // (testing) __gaonStockMatrices(true) puts three's own back, to compare
-  globalThis.__gaonStockMatrices = (on) => { if (on) { mine.updateMatrix = O.updateMatrix; mine.updateMatrixWorld = O.updateMatrixWorld; Object.assign(O, stock); } else if (mine.updateMatrix) Object.assign(O, mine); tc.fill(NaN); };
+  globalThis.__gaonStockMatrices = (on) => { if (on) { mine.updateMatrix = O.updateMatrix; mine.updateMatrixWorld = O.updateMatrixWorld; Object.assign(O, stock); } else if (mine.updateMatrix) Object.assign(O, mine); for (const t of pages) t?.fill(NaN); };
   const mine = {};
   // (also what getWorldPosition and friends call on every ancestor up to the scene: stock, that marks the whole
   // scene as needing a new world matrix, every frame anyone asks where something is)
   O.updateMatrix = function () {
-    const k = this.id * 10;
-    if (k + 9 >= tc.length) grow(this.id);
+    const id = this.id, tc = pages[id >> 6] ?? pageOf(id >> 6), k = (id & 63) * 10;
     const p = this.position, q = this.quaternion, s = this.scale;
     if (tc[k] !== p.x || tc[k + 1] !== p.y || tc[k + 2] !== p.z || tc[k + 3] !== q._x || tc[k + 4] !== q._y || tc[k + 5] !== q._z || tc[k + 6] !== q._w || tc[k + 7] !== s.x || tc[k + 8] !== s.y || tc[k + 9] !== s.z) {
       tc[k] = p.x; tc[k + 1] = p.y; tc[k + 2] = p.z; tc[k + 3] = q._x; tc[k + 4] = q._y; tc[k + 5] = q._z; tc[k + 6] = q._w; tc[k + 7] = s.x; tc[k + 8] = s.y; tc[k + 9] = s.z;
@@ -81,13 +82,18 @@ export function updateCull(camPos) {
 const streams = [];
 const _box = new THREE.Box3(), _sph = new THREE.Sphere();
 export function streamGroup(group) {
+  streaming.add(group);
   group.updateMatrixWorld(true);
-  for (const c of [...group.children]) {
-    _box.setFromObject(c);
-    if (_box.isEmpty()) continue;
-    _box.getBoundingSphere(_sph);
-    streams.push({ c, g: group, x: _sph.center.x, z: _sph.center.z, r: _sph.radius, maxD: Math.min(2400, 220 + _sph.radius * 90), on: true });
-  }
+  for (const c of [...group.children]) streamPiece(group, c);
+}
+// (one piece: something built later, into a group that's streamed already — before then streamGroup sees to it)
+const streaming = new Set();
+export function streamPiece(group, c) {
+  if (!streaming.has(group)) return;
+  _box.setFromObject(c);
+  if (_box.isEmpty()) return;
+  _box.getBoundingSphere(_sph);
+  streams.push({ c, g: group, x: _sph.center.x, z: _sph.center.z, r: _sph.radius, maxD: Math.min(2400, 220 + _sph.radius * 90), on: true });
 }
 let streamCursor = 0;
 export function updateStream(camPos, haze = 2400) {
@@ -208,8 +214,7 @@ export function updateTinyCull(camera, heightPx) {
 // side only until the GPU has them — after that nothing reads them (their bounds are worked out first, and
 // kept). freeStatic hooks them all, once the world is built (before anything is drawn); uploadStatic then hands
 // them all to the GPU in idle moments — even the ones out of sight or streamed out — without drawing a thing,
-// so their arrays go now rather than whenever the boy first comes near. (An index array goes the first time
-// its mesh is actually drawn.)
+// so their arrays go now rather than whenever the boy first comes near.
 const noop = () => {};
 // An array nothing will read again: its memory handed back at once (an ArrayBuffer transferred away is freed
 // on the spot, rather than whenever the garbage collector next comes round). Only for an array that is the
@@ -217,84 +222,108 @@ const noop = () => {};
 export function releaseArray(a) {
   try { if (a && a.byteOffset === 0 && a.byteLength === a.buffer.byteLength && a.byteLength > 4096) a.buffer.transfer?.(0); } catch { /* (not transferable: let go) */ }
 }
+const usedBy = new WeakMap(); // (each array's geometries)
 function hookFree(geo) {
   if (geo.userData.freeHooked || geo.userData.dynamic || Object.keys(geo.morphAttributes).length) return false;
   const at = Object.values(geo.attributes);
   if (!at.length || at.some((a) => a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a.usage !== THREE.StaticDrawUsage)) return false;
+  // (before the first of its arrays goes, its bounds are worked out, while the positions are still here, and
+  // kept — nothing can be worked out from the arrays after this)
   let bounded = false;
-  const once = function () {
-    if (!bounded) {
-      // (the first of its arrays to go: the bounds are worked out now, while the positions are still here, and
-      // kept — nothing can be worked out from the arrays after this)
-      bounded = true;
-      if (!geo.boundingBox) geo.computeBoundingBox();
-      if (!geo.boundingSphere) geo.computeBoundingSphere();
-      geo.computeBoundingBox = geo.computeBoundingSphere = geo.computeVertexNormals = noop;
-    }
-    const old = this.array;
-    this.array = new old.constructor(0);
-    releaseArray(old);
+  const bound = () => {
+    if (bounded) return;
+    bounded = true;
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    geo.computeBoundingBox = geo.computeBoundingSphere = geo.computeVertexNormals = noop;
   };
-  for (const a of at) a.onUpload(once);
-  if (geo.index) geo.index.onUpload(once);
+  for (const a of geo.index ? [...at, geo.index] : at) {
+    // (an array can belong to more than one geometry: each has its say first)
+    if (usedBy.has(a)) { usedBy.get(a).push(bound); continue; }
+    usedBy.set(a, [bound]);
+    a.onUpload(function () {
+      for (const f of usedBy.get(this)) f();
+      const old = this.array;
+      this.array = new old.constructor(0);
+      releaseArray(old);
+    });
+  }
   geo.userData.freeHooked = true;
   return true;
 }
-const freeMeshes = [];
+const freeMeshes = new Set();
 const allRoots = (scene) => [...new Set([...scene.children, ...streams.filter((s) => !s.on).map((s) => s.c)])];
-export function freeStatic(scene) {
-  for (const r of allRoots(scene)) r.traverse((o) => {
-    if (o.isMesh && !o.isBatchedMesh && o.geometry?.userData.freeable && hookFree(o.geometry)) freeMeshes.push(o);
+export function freeStaticIn(root) {
+  root.traverse((o) => {
+    if (o.isMesh && !o.isBatchedMesh && o.geometry?.userData.freeable && hookFree(o.geometry)) freeMeshes.add(o);
   });
-  return freeMeshes.length;
 }
+export function freeStatic(scene) { for (const r of allRoots(scene)) freeStaticIn(r); }
+
+// what's still to be sent: each a thing to walk through, or a bunch of streamed-out pieces (held for the pass by
+// a stand-in group, without being adopted by it: out of the scene, they have no parent of their own)
+const toSend = [];
+let sendRT = null, sendMat = null;
+export function uploadQueue(root) { if (freeMeshes.size) toSend.push(root); }
 export function uploadStatic(renderer, scene, camera) {
-  if (!freeMeshes.length) return;
-  const rt = new THREE.WebGLRenderTarget(1, 1);
-  const hooked = new Set(freeMeshes);
-  // a root at a time: each top-level group, and the streamed-out pieces in bunches (held for the pass by a
-  // stand-in group, without being adopted by it: out of the scene, they have no parent of their own)
-  const roots = scene.children.filter((r) => !r.isLight && !r.isCamera);
+  // (a big group — a whole village, a railway — a bunch of its pieces at a time)
+  for (const g of scene.children) {
+    if (g.isLight || g.isCamera) continue;
+    if (g.children.length < 60 || g.isMesh) toSend.push(g);
+    else for (let i = 0; i < g.children.length; i += 60) toSend.push({ g, list: g.children.slice(i, i + 60) });
+  }
   const out = streams.filter((s) => !s.on).map((s) => s.c);
-  for (let i = 0; i < out.length; i += 200) roots.push(out.slice(i, i + 200));
-  const step = () => {
-    const t0 = performance.now();
-    while (roots.length && performance.now() - t0 < 8) {
-      let root = roots.shift(), pieces = null;
-      if (Array.isArray(root)) {
-        pieces = root.filter((c) => !c.parent); // (one streamed back in meanwhile is in its group again: left be)
-        root = new THREE.Group();
-        for (const c of pieces) root.children.push(c);
-      }
-      const saved = [], mats = new Set();
-      root.traverse((o) => {
-        if (o.isLight) return;
-        if (!o.visible) { saved.push(() => { o.visible = false; }); o.visible = true; }
-        if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite)) return;
-        const mask = o.layers.mask, fc = o.frustumCulled;
-        saved.push(() => { o.layers.mask = mask; o.frustumCulled = fc; });
-        if (hooked.has(o)) { o.layers.mask = camera.layers.mask; o.frustumCulled = false; for (const m of Array.isArray(o.material) ? o.material : [o.material]) mats.add(m); }
-        else o.layers.mask = 0; // (everything else left out of it)
-      });
-      if (mats.size) {
-        // drawn with its materials switched off: the renderer still sends each mesh's arrays to the GPU, but
-        // draws nothing (and makes no shadows)
-        const mv = [...mats].map((m) => [m, m.visible]), sh = renderer.shadowMap.autoUpdate, target = renderer.getRenderTarget();
-        for (const [m] of mv) m.visible = false;
-        renderer.shadowMap.autoUpdate = false;
-        renderer.setRenderTarget(rt);
-        try { renderer.render(root, camera); } catch (err) { console.warn('upload pass:', err); }
-        renderer.setRenderTarget(target);
-        renderer.shadowMap.autoUpdate = sh;
-        for (const [m, v] of mv) m.visible = v;
-      }
-      for (const f of saved) f();
-      // (world matrices worked out afresh next time, from their real parents)
-      if (pieces) { root.children.length = 0; for (const c of pieces) c.matrixWorldNeedsUpdate = true; }
-      else root.matrixWorldNeedsUpdate = true;
-    }
-    if (roots.length) setTimeout(step, 0);
-    else rt.dispose();
+  for (let i = 0; i < out.length; i += 200) toSend.push(out.slice(i, i + 200));
+  const idle = () => {
+    if (uploadStep(renderer, camera, 8)) { setTimeout(idle, 0); return; }
+    // all sent: the plain material goes, and with it what the renderer had noted down for each of those
+    // thousands of meshes drawn in it. (A new one stands ready, its shader made, for what's built later.)
+    sendMat?.dispose(); sendMat = null;
+    const one = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial());
+    freeMeshes.add(one); toSend.push(one); uploadStep(renderer, camera, 1);
   };
-  setTimeout(step, 0);
+  setTimeout(idle, 0);
+}
+// send for up to so many milliseconds; true if there's more to do
+export function uploadStep(renderer, camera, ms) {
+  if (!toSend.length) return false;
+  sendRT ??= new THREE.WebGLRenderTarget(1, 1);
+  // Each mesh is "drawn" with none of its triangles, in one plain material that writes nothing: that alone
+  // sends all its arrays to the GPU, the index with them.
+  sendMat ??= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, fog: false });
+  const t0 = performance.now();
+  while (toSend.length && performance.now() - t0 < ms) {
+    const next = toSend.shift(), holder = new THREE.Scene();
+    // (one streamed back in meanwhile is in its group again, and one not in the scene yet comes round later: left be)
+    const pieces = Array.isArray(next) ? next.filter((c) => !c.parent) : next.list ? next.list.filter((c) => c.parent === next.g) : [next];
+    holder.overrideMaterial = sendMat;
+    for (const c of pieces) holder.children.push(c);
+    const undo = [], sent = [];
+    for (const c of pieces) c.traverse((o) => {
+      if (o.isLight) return;
+      if (!o.visible) { undo.push(() => { o.visible = false; }); o.visible = true; }
+      if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite)) return;
+      const mask = o.layers.mask;
+      if (freeMeshes.has(o)) {
+        const fc = o.frustumCulled, { start, count } = o.geometry.drawRange;
+        undo.push(() => { o.layers.mask = mask; o.frustumCulled = fc; o.geometry.setDrawRange(start, count); });
+        o.layers.mask = camera.layers.mask; o.frustumCulled = false; o.geometry.setDrawRange(0, 0);
+        sent.push(o);
+      } else { undo.push(() => { o.layers.mask = mask; }); o.layers.mask = 0; } // (everything else left out of it)
+    });
+    if (sent.length) {
+      const sh = renderer.shadowMap.autoUpdate, need = renderer.shadowMap.needsUpdate, target = renderer.getRenderTarget();
+      renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
+      renderer.setRenderTarget(sendRT);
+      try { renderer.render(holder, camera); } catch (err) { console.warn('upload pass:', err); }
+      renderer.setRenderTarget(target);
+      renderer.shadowMap.autoUpdate = sh; renderer.shadowMap.needsUpdate = need;
+      for (const o of sent) freeMeshes.delete(o);
+    }
+    for (let i = undo.length - 1; i >= 0; i--) undo[i]();
+    // (world matrices worked out afresh next time, from their real parents)
+    holder.children.length = 0;
+    for (const c of pieces) c.matrixWorldNeedsUpdate = true;
+  }
+  return toSend.length > 0;
 }

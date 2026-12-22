@@ -1417,24 +1417,71 @@ export function pushOut(p, radius, o) {
   }
   return false;
 }
-// The colliders filed in a grid of 8 m cells (each in every cell its box touches), so a collision check only
-// looks at what is nearby instead of all ~18,000 of them (every tree has one). New colliders — pushed by any
-// module at any time — are filed the next time anyone asks; if the list ever shrinks, the grid is rebuilt.
-const COL_CELL = 8, colGrid = new Map();
-let colIndexed = 0, colStamp = 0;
-const colKey = (i, j) => i * 73856093 ^ j * 19349663;
-function indexColliders() {
-  if (colliders.length < colIndexed) { colGrid.clear(); colIndexed = 0; }
-  for (; colIndexed < colliders.length; colIndexed++) {
-    const o = colliders[colIndexed], r = o.kind === 'c' ? o.r : Math.hypot(o.hw, o.hd);
-    for (let i = Math.floor((o.x - r) / COL_CELL); i <= Math.floor((o.x + r) / COL_CELL); i++)
-      for (let j = Math.floor((o.z - r) / COL_CELL); j <= Math.floor((o.z + r) / COL_CELL); j++) {
-        const k = colKey(i, j);
-        let c = colGrid.get(k);
-        if (!c) colGrid.set(k, (c = []));
-        c.push(o);
+// Things filed by number in a grid of cells: each cell a ring of entries in two shared number arrays, in the
+// order they were filed (the map holds the last entry of each ring, whose next is the first).
+class CellIndex {
+  constructor(cell) { this.cell = cell; this.clear(); }
+  clear() { this.last = new Map(); this.n = 0; this.item = new Int32Array(4096); this.next = new Int32Array(4096); }
+  // file number i in every cell a box of half-size r round (x, z) touches
+  add(i, x, z, r) {
+    const C = this.cell;
+    for (let a = Math.floor((x - r) / C); a <= Math.floor((x + r) / C); a++)
+      for (let b = Math.floor((z - r) / C); b <= Math.floor((z + r) / C); b++) {
+        const k = colKey(a, b), e = this.n++, t = this.last.get(k);
+        if (e >= this.item.length) { this.item = grown(this.item); this.next = grown(this.next); }
+        this.item[e] = i;
+        if (t === undefined) this.next[e] = e; else { this.next[e] = this.next[t]; this.next[t] = e; }
+        this.last.set(k, e);
       }
   }
+  // (nothing more to come for a while: no room kept spare)
+  trim() { this.item = this.item.slice(0, this.n); this.next = this.next.slice(0, this.n); }
+}
+const grown = (a, n = a.length * 2) => { const b = new a.constructor(Math.max(n, 64)); b.set(a); return b; };
+
+// The colliders filed in a grid of 8 m cells (each in every cell its box touches), so a collision check only
+// looks at what is nearby instead of all ~28,000 of them (every tree has one). New colliders — pushed by any
+// module at any time — are filed the next time anyone asks; if the list ever shrinks, the grid is rebuilt.
+const COL_CELL = 8;
+let colIndexed = 0, colStamp = 0;
+const colKey = (i, j) => i * 73856093 ^ j * 19349663;
+let colGrid = null, colSeen = new Uint32Array(0);
+// The plain round ones (the trees, nearly all of them) are kept as three numbers each once the world is built
+// (packColliders): their places in the list are then empty, and one is only made an object again, for a while,
+// when something comes near it.
+let colPack = new Float64Array(0);
+const colMade = new Map();
+function indexColliders() {
+  colGrid ??= new CellIndex(COL_CELL);
+  if (colliders.length < colIndexed) { colGrid.clear(); colIndexed = 0; }
+  if (colliders.length > colSeen.length) colSeen = grown(colSeen, colliders.length + 256);
+  for (; colIndexed < colliders.length; colIndexed++) {
+    const o = colliders[colIndexed];
+    colGrid.add(colIndexed, o.x, o.z, o.kind === 'c' ? o.r : Math.hypot(o.hw, o.hd));
+  }
+}
+export function packColliders() {
+  indexColliders();
+  colPack = new Float64Array(colliders.length * 3);
+  for (let i = 0; i < colliders.length; i++) {
+    const o = colliders[i];
+    if (!o || o.kind !== 'c') continue;
+    let plain = true;
+    for (const k in o) if (k !== 'kind' && k !== 'x' && k !== 'z' && k !== 'r') { plain = false; break; }
+    if (!plain) continue;
+    colPack[i * 3] = o.x; colPack[i * 3 + 1] = o.z; colPack[i * 3 + 2] = o.r;
+    colliders[i] = null;
+  }
+  colGrid.trim(); occGrid.trim();
+  occX = occX.slice(0, occN); occZ = occZ.slice(0, occN); occR = occR.slice(0, occN);
+}
+function packedCollider(i) {
+  let o = colMade.get(i);
+  if (!o) {
+    if (colMade.size > 1500) colMade.clear();
+    colMade.set(i, (o = { kind: 'c', x: colPack[i * 3], z: colPack[i * 3 + 1], r: colPack[i * 3 + 2] }));
+  }
+  return o;
 }
 // call fn(o) once for every collider whose cell is within r of (x, z)
 export function forColliders(x, z, r, fn) {
@@ -1442,8 +1489,14 @@ export function forColliders(x, z, r, fn) {
   const st = ++colStamp;
   for (let i = Math.floor((x - r) / COL_CELL); i <= Math.floor((x + r) / COL_CELL); i++)
     for (let j = Math.floor((z - r) / COL_CELL); j <= Math.floor((z + r) / COL_CELL); j++) {
-      const c = colGrid.get(colKey(i, j));
-      if (c) for (const o of c) { if (o._st === st) continue; o._st = st; fn(o); }
+      const last = colGrid.last.get(colKey(i, j));
+      if (last === undefined) continue;
+      for (let e = last; ;) {
+        e = colGrid.next[e];
+        const n = colGrid.item[e];
+        if (colSeen[n] !== st) { colSeen[n] = st; fn(colliders[n] ?? packedCollider(n)); }
+        if (e === last) break;
+      }
     }
 }
 export function resolveCollisions(p, radius, y, npc = false) {
@@ -1458,23 +1511,25 @@ export function resolveCollisions(p, radius, y, npc = false) {
 // ---------- layout ----------
 // Everything placed so far, as circles, kept in a grid of 16 m cells (each circle is filed in every cell its
 // box touches), so "is this spot free?" only looks at the few circles nearby instead of all of them.
-const OCC_CELL = 16, occGrid = new Map();
-const occKey = (i, j) => i * 73856093 ^ j * 19349663;
+const occGrid = new CellIndex(16);
+let occN = 0, occX = new Float64Array(4096), occZ = new Float64Array(4096), occR = new Float64Array(4096);
 const occupy = (x, z, r) => {
-  const o = { x, z, r };
-  for (let i = Math.floor((x - r) / OCC_CELL); i <= Math.floor((x + r) / OCC_CELL); i++)
-    for (let j = Math.floor((z - r) / OCC_CELL); j <= Math.floor((z + r) / OCC_CELL); j++) {
-      const k = occKey(i, j);
-      let c = occGrid.get(k);
-      if (!c) occGrid.set(k, (c = []));
-      c.push(o);
-    }
+  if (occN >= occX.length) { occX = grown(occX); occZ = grown(occZ); occR = grown(occR); }
+  occX[occN] = x; occZ[occN] = z; occR[occN] = r;
+  occGrid.add(occN++, x, z, r);
 };
 export function isFree(x, z, r) {
-  for (let i = Math.floor((x - r) / OCC_CELL); i <= Math.floor((x + r) / OCC_CELL); i++)
-    for (let j = Math.floor((z - r) / OCC_CELL); j <= Math.floor((z + r) / OCC_CELL); j++) {
-      const c = occGrid.get(occKey(i, j));
-      if (c) for (const o of c) { const dx = x - o.x, dz = z - o.z, rr = r + o.r; if (dx * dx + dz * dz < rr * rr) return false; }
+  const C = occGrid.cell;
+  for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++)
+    for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) {
+      const last = occGrid.last.get(colKey(i, j));
+      if (last === undefined) continue;
+      for (let e = last; ;) {
+        e = occGrid.next[e];
+        const n = occGrid.item[e], dx = x - occX[n], dz = z - occZ[n], rr = r + occR[n];
+        if (dx * dx + dz * dz < rr * rr) return false;
+        if (e === last) break;
+      }
     }
   return true;
 }
