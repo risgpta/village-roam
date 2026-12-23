@@ -9,6 +9,7 @@
 // A job's build is a function, or a generator that yields between steps. It must not put anything in the way
 // that a player could reach before it runs: colliders and walkable surfaces belong at load, with the layout.
 import { addTinyCull, freeStaticIn, uploadQueue, uploadStep } from './perf.js';
+import { shareLate } from './mats.js';
 import { warmUp } from './warm.js';
 
 const jobs = []; // not begun yet, or part way through
@@ -42,6 +43,7 @@ export function buildAround(x, z, k = 1) {
 // scene once it's complete); later, each new thing gets the same finishing touches on its own.
 export function adopt(scene, o, { tiny = true, parent = scene } = {}) {
   if (!live) { parent.add(o); return o; }
+  shareLate(o);
   live.grain?.(o);
   parent.updateWorldMatrix(true, false);
   parent.add(o); o.updateMatrixWorld(true);

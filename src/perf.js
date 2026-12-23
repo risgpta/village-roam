@@ -5,23 +5,32 @@ import * as THREE from 'three';
 // World matrices, worked out only when something moved. Stock three.js recomposes every object's matrix and
 // multiplies it into its parent's every frame — all ~75k of them, though most never move — and it walks into
 // hidden or frozen subtrees too. Here each object remembers the position/rotation/scale its matrix was made
-// from (in shared arrays, by object id) and is only recomposed when one of them changed; an object whose
+// from (in one shared array, a place each) and is only recomposed when one of them changed; an object whose
 // parent didn't change keeps its world matrix as it is; and a subtree marked matrixWorldAutoUpdate = false
 // (hidden this frame, or frozen terrain) is skipped unless its parent moved. Same results, a fraction of the work.
+export let packMatrixCache;
 {
-  // (in pages of 64 ids, each made when one of its objects first needs it: most ids belong to things that were
-  // only stepping stones while the world was built, merged away long since)
-  const pages = [];
-  const pageOf = (i) => (pages[i] = new Float64Array(640).fill(NaN));
+  // (each object's place in the array is handed out the first time its matrix is made: `_tc`, less `base`)
+  let tc = new Float64Array(10 * 65536).fill(NaN), next = 0, base = 0;
+  const place = (o) => {
+    const i = o._tc = next++, need = (i - base + 1) * 10;
+    if (need > tc.length) { const t = new Float64Array(Math.ceil(tc.length * 1.5 / 10) * 10).fill(NaN); t.set(tc); tc = t; }
+    return i;
+  };
+  // Building the world makes (and throws away) many times more objects than are left at the end: once it's done,
+  // everything starts again with a small array, each thing taking a new place in it as its matrix is next made.
+  packMatrixCache = () => { base = next; tc = new Float64Array(10 * 65536).fill(NaN); };
   const O = THREE.Object3D.prototype;
   const stock = { updateMatrix: O.updateMatrix, updateMatrixWorld: O.updateMatrixWorld };
   // (testing) __gaonStockMatrices(true) puts three's own back, to compare
-  globalThis.__gaonStockMatrices = (on) => { if (on) { mine.updateMatrix = O.updateMatrix; mine.updateMatrixWorld = O.updateMatrixWorld; Object.assign(O, stock); } else if (mine.updateMatrix) Object.assign(O, mine); for (const t of pages) t?.fill(NaN); };
+  globalThis.__gaonStockMatrices = (on) => { if (on) { mine.updateMatrix = O.updateMatrix; mine.updateMatrixWorld = O.updateMatrixWorld; Object.assign(O, stock); } else if (mine.updateMatrix) Object.assign(O, mine); tc.fill(NaN); };
   const mine = {};
   // (also what getWorldPosition and friends call on every ancestor up to the scene: stock, that marks the whole
   // scene as needing a new world matrix, every frame anyone asks where something is)
   O.updateMatrix = function () {
-    const id = this.id, tc = pages[id >> 6] ?? pageOf(id >> 6), k = (id & 63) * 10;
+    let i = this._tc;
+    if (i === undefined || i < base) i = place(this);
+    const k = (i - base) * 10;
     const p = this.position, q = this.quaternion, s = this.scale;
     if (tc[k] !== p.x || tc[k + 1] !== p.y || tc[k + 2] !== p.z || tc[k + 3] !== q._x || tc[k + 4] !== q._y || tc[k + 5] !== q._z || tc[k + 6] !== q._w || tc[k + 7] !== s.x || tc[k + 8] !== s.y || tc[k + 9] !== s.z) {
       tc[k] = p.x; tc[k + 1] = p.y; tc[k + 2] = p.z; tc[k + 3] = q._x; tc[k + 4] = q._y; tc[k + 5] = q._z; tc[k + 6] = q._w; tc[k + 7] = s.x; tc[k + 8] = s.y; tc[k + 9] = s.z;
@@ -49,9 +58,14 @@ import * as THREE from 'three';
     for (let i = 0, l = ch.length; i < l; i++) { const c = ch[i]; if (f || c.matrixWorldAutoUpdate === true) c.updateMatrixWorld(f); }
   };
   // an object put under a new parent needs its world matrix made afresh, even if its own transform didn't change
-  const add = O.add;
+  const add = O.add, VIEW_M = new THREE.Matrix4().elements, NORMAL_M = new THREE.Matrix3().elements;
   O.add = function (...objs) {
-    for (const o of objs) if (o && o.isObject3D) o.matrixWorldNeedsUpdate = true;
+    for (const o of objs) if (o && o.isObject3D) {
+      o.matrixWorldNeedsUpdate = true;
+      // Memory: the renderer works out each thing's place before the camera into the thing's own two matrices, uses
+      // them at once to draw it, and never looks at them again — so everything can write into the same two.
+      o.modelViewMatrix.elements = VIEW_M; o.normalMatrix.elements = NORMAL_M;
+    }
     return add.apply(this, objs);
   };
 }
@@ -168,8 +182,9 @@ export function addTinyCull(o) {
   const info = meshesUnder(o);
   if (info) addTinyRoot(o, info, true);
 }
-export function updateTinyCull(camera, heightPx) {
-  const focal = (heightPx / 2) / Math.tan((camera.fov * Math.PI) / 360);
+// (px: how much bigger than usual a thing must be to be drawn — more than 1 on the Low picture)
+export function updateTinyCull(camera, heightPx, px = 1) {
+  const focal = (heightPx / 2) / Math.tan((camera.fov * Math.PI) / 360) / px;
   const kHide = 1.2 / (2 * focal), kShow = 1.5 / (2 * focal); // a mesh of radius r at distance d is 2·r·focal/d px across
   // and a little bigger than that, still drawn but its shadow left out: a shadow under 3 px (a hand, an ear at
   // 30 m) is lost in the soft edge of the bigger ones round it

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { heightAt, groundHeight, riverX, RIVER_HALF, WATER_Y, resolveCollisions, WILD, warpR, JUNGLE_HOMES, layout } from './world.js';
 import { quadruped, eyes, consolidate, gaitPolish, headShape, Peacock, Rabbit, Goat } from './animals.js';
 import { ellipsoid, limb, limbZ, bodyZ, taperTube, lathe, furMat } from './shapes.js';
+import { kept } from './mats.js';
 import { rng } from './noise.js';
 import { onDemand, adopt } from './ondemand.js';
 
@@ -19,8 +20,7 @@ const damp = (dt, r) => 1 - Math.exp(-dt * r);
 const wrap = (a) => ((((a + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
 const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 
-const once = (fn) => { let v; return () => (v ??= fn()); }; // (one coat, drawn the first time, for all of its kind)
-const tigerCoat = once(() => {
+const tigerCoat = kept(() => {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 512;
   const g = c.getContext('2d');
@@ -43,7 +43,7 @@ const tigerCoat = once(() => {
   }
   return tex(c);
 });
-const leopardCoat = once(() => {
+const leopardCoat = kept(() => {
   // golden fur covered in rosettes: broken dark rings with a tawny centre
   const c = document.createElement('canvas');
   c.width = 256; c.height = 512;
@@ -60,7 +60,7 @@ const leopardCoat = once(() => {
   }
   return tex(c);
 });
-const crocSkin = once(() => {
+const crocSkin = kept(() => {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 256;
   const g = c.getContext('2d');
@@ -348,7 +348,7 @@ function animateCat(a, dt, rest, crouch, legH) {
 }
 
 // ---------------- wolf pack ----------------
-const hyenaCoat = once(() => {
+const hyenaCoat = kept(() => {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256;
   const g = c.getContext('2d'); g.fillStyle = '#a89068'; g.fillRect(0, 0, 256, 256);
   const R = rng(91); g.fillStyle = '#3a2c1e';
@@ -801,7 +801,7 @@ class Snake {
 // ---------------- the jungle's grazers and browsers: spotted deer, zebras and giraffes ----------------
 function coatCanvas(draw, w = 256, h = 512) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return tex(c); }
 // (u runs round the body — the belly at both edges, the spine down the middle — and v along it)
-const chitalCoat = once(() => coatCanvas((g, w, h) => {
+const chitalCoat = kept(() => coatCanvas((g, w, h) => {
   const grd = g.createLinearGradient(0, 0, w, 0);
   grd.addColorStop(0, '#efe6d4'); grd.addColorStop(0.2, '#c47a3c'); grd.addColorStop(0.5, '#a65a26'); grd.addColorStop(0.8, '#c47a3c'); grd.addColorStop(1, '#efe6d4');
   g.fillStyle = grd; g.fillRect(0, 0, w, h);
@@ -809,7 +809,7 @@ const chitalCoat = once(() => coatCanvas((g, w, h) => {
   const R = rng(141); g.fillStyle = '#f6eedf';
   for (let i = 0; i < 300; i++) { const u = 0.17 + R() * 0.66; if (Math.abs(u - 0.5) < 0.035) continue; g.beginPath(); g.ellipse(u * w, R() * h, 2.6 + R() * 2.4, 2.8 + R() * 2.6, R(), 0, 7); g.fill(); }
 }));
-const zebraCoat = once(() => coatCanvas((g, w, h) => {
+const zebraCoat = kept(() => coatCanvas((g, w, h) => {
   g.fillStyle = '#f3f0e8'; g.fillRect(0, 0, w, h);
   g.fillStyle = '#131313';
   const R = rng(151);
@@ -822,7 +822,7 @@ const zebraCoat = once(() => coatCanvas((g, w, h) => {
     g.closePath(); g.fill();
   }
 }));
-const giraffeCoat = once(() => coatCanvas((g, w, h) => {
+const giraffeCoat = kept(() => coatCanvas((g, w, h) => {
   g.fillStyle = '#efe0bc'; g.fillRect(0, 0, w, h);
   const R = rng(161);
   // big chestnut patches, each a rounded many-sided shape, with the pale net of lines between them

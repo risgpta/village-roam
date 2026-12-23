@@ -65,10 +65,11 @@ import './audio2.js';
 import { Ambulance, FireTruck } from './emergency.js'; // lifelike horns, whistle, brakes, helicopter and animal voices
 import { windUniforms } from './wind.js';
 import { createEnvironment, addSurfaceGrain } from './realism.js';
+import { shareLook, dropShapes } from './mats.js';
 import { sampleAtmo, WEATHERS, TIMES, clockText } from './daycycle.js';
-import { updateCull, streamGroup, updateStream, setupTinyCull, updateTinyCull, freeStatic, uploadStatic } from './perf.js';
 import { onDemand, adopt, buildAround, demandLive, pumpDemand, demandStats } from './ondemand.js';
 import { warmUp } from './warm.js';
+import { updateCull, streamGroup, updateStream, setupTinyCull, updateTinyCull, freeStatic, uploadStatic, packMatrixCache } from './perf.js';
 import { wheelRig, groundPose, settleWheels } from './suspension.js';
 import { WaterJet } from './waterjet.js';
 import { buildTrackPonds } from './trackponds.js';
@@ -2285,6 +2286,11 @@ async function build() {
   applySharedLink();
   buildAround(player.x, player.z); // (what's far from here is made as the boy comes near it: see ondemand.js)
   lap('near by');
+  // every identical material, and every identical shape, made one (see mats.js): before the grain, which gives
+  // each material a shader hook of its own
+  const shared = shareLook(scene); dropShapes();
+  if (PROF) loadTimes.shared = shared;
+  lap('sharing');
   {
     // grain on every plain surface — walls, wood, tin, and the weave of people's clothes (skin is left smooth)
     if (REAL) addSurfaceGrain(scene);
@@ -2319,7 +2325,7 @@ async function build() {
   // meshes too small to see left out of each frame (see perf.js)
   setupTinyCull(scene, { skip: [terrainObj, vegGroup], streamed: scene.children.filter((c) => c.userData.stream || c === village.group) });
   // (memory: the merged static meshes' arrays go once the GPU has them, see perf.js; the shape caches too)
-  freeStatic(scene); dropShapeCache(); dropBoxCache(); packColliders();
+  freeStatic(scene); dropShapeCache(); dropBoxCache(); packMatrixCache(); packColliders();
   lap('tiny-mesh culling');
   await shadersReady;
   demandLive({ scene, renderer, camera, target: () => composer.readBuffer, grain: REAL ? addSurfaceGrain : null });
@@ -2540,13 +2546,15 @@ function applyGrassDensity() {
 //  high: as built — sharp, soft sun shadows, a gentle bloom, trees and houses far out
 //  medium: a little less sharp, lighter shadows, not quite so far
 //  low: for older machines — no sun shadows, no bloom or heat shimmer, no multisampling, a shorter view, thinner
-//       grass, far-off people left out sooner, and the picture drawn at a lower resolution
+//       grass, far-off people and trees' details left out sooner, and the picture drawn at a lower resolution
 // (pr: the most pixels per screen pixel; minPr: how far the dynamic resolution may go below that; grass: the
-// share of grass blades drawn; folk: how far away people are still drawn, as a share of 260 m; samples: MSAA)
+// share of grass blades drawn; folk: how far away people are still drawn, as a share of 260 m; samples: MSAA;
+// trees: how far out trees are drawn in full, as a share of the usual; tiny: how many times bigger than a pixel or so
+// a thing must look to be drawn at all)
 const QUALITY = {
   high: { pr: 1.5, minPr: 0.85, shadow: 2048, shadows: true, bloom: true, heat: true, view: 1, grass: 1, folk: 1, samples: 4 },
   medium: { pr: 1.15, minPr: 0.85, shadow: 1024, shadows: true, bloom: true, heat: true, view: 0.8, grass: 0.7, folk: 0.85, samples: 4 },
-  low: { pr: 0.85, minPr: 0.75, shadow: 512, shadows: false, bloom: false, heat: false, view: 0.55, grass: 0.35, folk: 0.65, samples: 0 },
+  low: { pr: 0.85, minPr: 0.75, shadow: 512, shadows: false, bloom: false, heat: false, view: 0.55, grass: 0.3, folk: 0.65, samples: 0, trees: 0.5, tiny: 1.7 },
 };
 const settings = { quality: 'high', sens: 1, invertY: false, fov: 55 };
 let savedSettings = null;
@@ -4125,7 +4133,7 @@ function frame(now) {
   shadowTick++;
   updateShadows(); renderer.shadowMap.needsUpdate = true;
 
-  updateVegetation(camera.position, scene.fog.density / settingsView());
+  updateVegetation(camera.position, scene.fog.density / settingsView(), QUALITY[settings.quality]?.trees);
   terrainObj.userData.update(camera.position);
   updateCull(camera.position);
   updateStream(camera.position, (2.6 / Math.max(scene.fog.density, 0.0012)) * settingsView());
@@ -4288,7 +4296,7 @@ function frame(now) {
   }
   // whatever is hidden this frame needs no matrix update (it picks up again the frame it shows)
   for (const c of scene.children) if (!c.userData.frozen) c.matrixWorldAutoUpdate = c.visible;
-  updateTinyCull(camera, renderer.domElement.height);
+  updateTinyCull(camera, renderer.domElement.height, QUALITY[settings.quality]?.tiny);
   composer.render();
   for (const r of farFolk) r.visible = true;
   mark('render');
