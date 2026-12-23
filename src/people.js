@@ -2581,32 +2581,32 @@ function buildTravellers(scene, hooks) {
     list.push({ kind: 'walker', holder: person.root, person, carry: w.carry, loop, s: (w.frac !== undefined ? w.frac : (wi * 0.618 + 0.37) % 1) * loop.total, v: w.kid ? 1.6 : 1.1 + Math.random() * 0.2, speed: 1, heading: 0, p: { x: 0, z: 0 }, nightHide });
   }
   // what the map calls each bus and jeep
-  const JEEP_RUN = { jeepA: 'Gaon – Thennoor', jeepB: 'Gaon – Bamboo hill', outer: 'the outer road', rann: 'the Rannvas road', khet: 'the farm road', jeepK: 'Gaon – Kheri Kalan', west: 'the west road', dk: 'Dhaniyapur – Kheri Kalan', seem: 'the frontier road' };
+  const JEEP_RUN = { jeepA: 'Marigold – Palm Grove', jeepB: 'Marigold – Bamboo Hill', outer: 'the outer road', rann: 'the Whitesands road', khet: 'the farm road', jeepK: 'Marigold – Sunnymead', west: 'the west road', dk: 'Greenleaf – Sunnymead', seem: 'the frontier road' };
   const title = (w) => w.toLowerCase().split('-').map((x) => x[0].toUpperCase() + x.slice(1)).join(' – ');
-  const trafficName = (tr) => tr.Kind === VillageBus ? `Bus · ${title(tr.opt.dest ?? 'GAON')}` : tr.Kind === Jeep ? `Jeep · ${JEEP_RUN[tr.route] ?? 'country roads'}` : 'Car';
+  const trafficName = (tr) => tr.Kind === VillageBus ? `Bus · ${title(tr.opt.dest ?? 'MARIGOLD')}` : tr.Kind === Jeep ? `Jeep · ${JEEP_RUN[tr.route] ?? 'country roads'}` : 'Car';
   // buses and jeeps: a driver at the wheel and passengers aboard, pausing at each end of the run
   const traffic = [
-    { Kind: VillageBus, opt: { color: '#b8322b', band: '#e8e2d0', dest: 'GAON-MARUDHAR' }, route: 'busA', v: 7.5, s0: 0 },
-    { Kind: VillageBus, opt: { color: '#2e6aa8', band: '#f2e6c8', dest: 'GAON-VITTHALWADI' }, route: 'busB', v: 7, s0: 200 },
+    { Kind: VillageBus, opt: { color: '#b8322b', band: '#e8e2d0', dest: 'MARIGOLD-BLUESTONE' }, route: 'busA', v: 7.5, s0: 0 },
+    { Kind: VillageBus, opt: { color: '#2e6aa8', band: '#f2e6c8', dest: 'MARIGOLD-EMBERWELL' }, route: 'busB', v: 7, s0: 200 },
     { Kind: Jeep, opt: { color: '#f2efe6' }, route: 'jeepA', v: 9, s0: 50 },
     { Kind: Jeep, opt: { color: '#4a5a3a' }, route: 'jeepB', v: 9.5, s0: 120 },
     // out to the far villages, unhurried
     ...(routes.outer ? [{ Kind: Jeep, opt: { color: '#2e4a6a' }, route: 'outer', v: 8, s0: 900 }] : []),
     ...(routes.rann ? [{ Kind: Jeep, opt: { color: '#8a2a22' }, route: 'rann', v: 8, s0: 200 }] : []),
     // cars, another jeep and a bus out on the far roads
-    ...(routes.outer ? [{ Kind: TrafficCar, opt: { color: '#e8e6e0' }, route: 'outer', v: 10, frac: 0.5 }, { Kind: VillageBus, opt: { color: '#2e7a4a', band: '#f2e6c8', dest: 'DHANIYAPUR-NADIPAR' }, route: 'outer', v: 7, frac: 0.15 }] : []),
+    ...(routes.outer ? [{ Kind: TrafficCar, opt: { color: '#e8e6e0' }, route: 'outer', v: 10, frac: 0.5 }, { Kind: VillageBus, opt: { color: '#2e7a4a', band: '#f2e6c8', dest: 'GREENLEAF-RIVERBEND' }, route: 'outer', v: 7, frac: 0.15 }] : []),
     ...(routes.khet ? [{ Kind: TrafficCar, opt: { color: '#c0392b' }, route: 'khet', v: 10, frac: 0.6 }, { Kind: Jeep, opt: { color: '#3a5a8a' }, route: 'khet', v: 8.5, frac: 0.2 }] : []),
     // the long runs out to the canal country: a bus to Naharpur, a jeep to Kheri Kalan, a car on the high road
-    ...(routes.busN ? [{ Kind: VillageBus, opt: { color: '#1f7a7a', band: '#f4e6b8', dest: 'GAON-NAHARPUR' }, route: 'busN', v: 7.5, frac: 0.3 }] : []),
+    ...(routes.busN ? [{ Kind: VillageBus, opt: { color: '#1f7a7a', band: '#f4e6b8', dest: 'MARIGOLD-LOCKGATE' }, route: 'busN', v: 7.5, frac: 0.3 }] : []),
     ...(routes.jeepK ? [{ Kind: Jeep, opt: { color: '#b0402a' }, route: 'jeepK', v: 8.5, frac: 0.55 }] : []),
     ...(routes.nahar ? [{ Kind: TrafficCar, opt: { color: '#f2efe6' }, route: 'nahar', v: 10, frac: 0.2 }] : []),
     { Kind: TrafficCar, opt: { color: '#2a5aa8' }, route: 'ne', v: 9.5, frac: 0.4 },
     { Kind: Jeep, opt: { color: '#c9a95e' }, route: 'west', v: 8.5, frac: 0.7 },
     // the far north road: a bus between the two villages, a jeep
-    ...(routes.dk ? [{ Kind: VillageBus, opt: { color: '#5a3a7a', band: '#f2e2c0', dest: 'DHANIYAPUR-KHERI' }, route: 'dk', v: 7.5, frac: 0.25 }, { Kind: Jeep, opt: { color: '#e8e2d0' }, route: 'dk', v: 8.5, frac: 0.7 }] : []),
+    ...(routes.dk ? [{ Kind: VillageBus, opt: { color: '#5a3a7a', band: '#f2e2c0', dest: 'GREENLEAF-SUNNYMEAD' }, route: 'dk', v: 7.5, frac: 0.25 }, { Kind: Jeep, opt: { color: '#e8e2d0' }, route: 'dk', v: 8.5, frac: 0.7 }] : []),
     // the Seemant road: a bus through the three big villages, a jeep, two cars
     ...(routes.seem ? [
-      { Kind: VillageBus, opt: { color: '#c46a1a', band: '#f6e2b0', dest: 'RANNVAS-DEVGARH' }, route: 'seem', v: 7.5, frac: 0.1 },
+      { Kind: VillageBus, opt: { color: '#c46a1a', band: '#f6e2b0', dest: 'WHITESANDS-REDROCK' }, route: 'seem', v: 7.5, frac: 0.1 },
       { Kind: Jeep, opt: { color: '#6a4a2a' }, route: 'seem', v: 8.5, frac: 0.45 },
       { Kind: TrafficCar, opt: { color: '#e8e6e0' }, route: 'seem', v: 10, frac: 0.7 },
       { Kind: TrafficCar, opt: { color: '#8a2a2a' }, route: 'seem', v: 9.5, frac: 0.9 },

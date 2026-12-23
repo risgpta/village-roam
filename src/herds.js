@@ -18,10 +18,10 @@ const HERDS = [
     calls: ['Hurrr… move along!', 'Hey… over here!', 'Come on, come on!'], spots: [[0.35, 0.3], [-0.2, 0.45], [0.1, -0.1]], wait: 0 },
   { kind: 'goat', n: 8, young: 2, coats: [['#1d1a19', '#2a2524'], ['#5a3a26', '#e8e0d2'], ['#efe9dd', '#d9cdb8'], ['#7a5236', '#2a1f1a'], ['#2a2422', '#e9e2d6']],
     herder: { dress: 'saree', k: 0.74, headScale: 1.18, top: '#f2b705', bottom: '#c2185b', pallu: false, braids: true, veil: false, skin: '#8a5a3c' },
-    calls: ['Come on, goats!', 'Hup… hup!', 'Munni, this way!'], spots: [[-0.45, -0.15], [-0.1, -0.5], [-0.5, 0.25]], wait: 60 },
+    calls: ['Come on, goats!', 'Hup… hup!', 'Pepper, this way!'], spots: [[-0.45, -0.15], [-0.1, -0.5], [-0.5, 0.25]], wait: 60 },
   { kind: 'cow', n: 5, young: 1, coats: [['#ece6da'], ['#b98e64'], ['#f2ede4'], ['#8a6a4a'], ['#d8cfc0']],
     herder: { dress: 'kurta', top: '#e9dcc3', bottom: '#f4f1e8', headwear: 'cap', turban: '#f2efe6', mustache: true, skin: '#5e3a28' },
-    calls: ['Ho… ho… come on, cows!', 'Walk on, Laali!'], spots: [[0.5, -0.35], [0.2, -0.55], [0.55, 0.05]], wait: 120 },
+    calls: ['Ho… ho… come on, cows!', 'Walk on, Buttercup!'], spots: [[0.5, -0.35], [0.2, -0.55], [0.55, 0.05]], wait: 120 },
 ];
 
 export function buildHerds(scene, P, hooks = {}) {

@@ -853,7 +853,7 @@ const noticeTexture = kept(() => {
   const nt = new THREE.CanvasTexture(nc); nt.colorSpace = THREE.SRGBColorSpace; return nt;
 });
 export class VillageBus {
-  constructor({ color = '#b8322b', band = '#f2e6c8', stripe = '#1a1a1a', dest = 'GAON-MARUDHAR', name = 'VILLAGE SERVICE' } = {}) {
+  constructor({ color = '#b8322b', band = '#f2e6c8', stripe = '#1a1a1a', dest = 'MARIGOLD-BLUESTONE', name = 'VILLAGE SERVICE' } = {}) {
     this.kind = 'bus';
     const paint = paintM(color, { gloss: 0.7 }), bandM = paintM(band, { gloss: 0.6 });
     const { black, chrome, glass, rubber } = M; // (glass casts no shadow, so you can see the driver and everyone aboard)
@@ -1328,7 +1328,7 @@ export class MiniBus {
     for (let i = 0; i < 26; i++) add(new THREE.BoxGeometry(0.42, 0.008, 0.03), std('#2a322e'), 0, floorY + 0.014, -fz + 0.4 + i * 0.22);
     // the yellow belt right round, a chrome strip where the green meets the cream, the livery on each side
     add(band2(open, base + 0.88, 0.1, 0.014), bandM); add(band2(open, floorY, 0.03, 0.014), chrome);
-    const liv = liveryMat({ base: '#f2ead6', band: color, stripe: band, en: 'GAON MINI BUS' });
+    const liv = liveryMat({ base: '#f2ead6', band: color, stripe: band, en: 'MARIGOLD MINIBUS' });
     for (const sx of [-1, 1]) add(sidePanel(P, sx, -fz + 0.35, doorZ0 - 0.15, base + 0.33, base + 0.8, null, 0.004), liv);
     // the glasshouse: slim pillars, a pane in each bay in its rubber, a sliding rail, curtains bunched at the pillars
     for (const sx of [-1, 1]) {

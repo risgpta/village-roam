@@ -1,7 +1,8 @@
-# Cloudflare Pages config for Gaon (https://gaon-game.pages.dev).
-# Deploy: npm run build && npx wrangler pages deploy dist --project-name gaon-game [--branch preview]
+# Cloudflare Pages config for Marigold Vale (https://the-village-game.pages.dev).
+# Deploy: npm run build && npx wrangler pages deploy dist --project-name the-village-game [--branch preview]
+# The old address (gaon-game.pages.dev) gets the little redirect site in redirect/: npm run deploy:redirect
 # The GitHub Pages workflow ignores this file and functions/ (vite only builds index.html + public/).
-name = "gaon-game"
+name = "the-village-game"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-12-01"
 

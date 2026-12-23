@@ -33,7 +33,7 @@ export function installGuard({ canvas, audio, onResume, onRestored }) {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault(); // (lets the browser hand the context back, if it can)
     state.lost = true;
-    const el = showScreen(`<h1>Gaon</h1><div class="gs-sub">a village in Marigold Vale</div>
+    const el = showScreen(`<h1>Marigold Vale</h1><div class="gs-sub">a village game</div>
       <h2 style="margin-top:22px">Graphics were reset — click to reload</h2>
       <p>Your computer’s graphics took a break (a driver reset, or another app needed them). The walk is paused.
       Click anywhere to reload the village.</p>`, { dim: true });

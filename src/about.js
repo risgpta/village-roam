@@ -1,4 +1,4 @@
-// The About panel: what Gaon is, who made it, the privacy note, credits and licences, and a feedback form
+// The About panel: what the game is, who made it, the privacy note, credits and licences, and a feedback form
 // (posted to /api/feedback). Opened from a link on the start card and an "About" button in the bottom bar.
 // Self-contained: it adds its own markup and styles, in the look of the Settings panel.
 import { tele } from './telemetry.js';
@@ -34,9 +34,9 @@ const css = `
 
 const html = `
 <div class="ab-card" role="dialog" aria-modal="true" aria-labelledby="ab-title">
-  <div class="ab-head"><span class="ab-title" id="ab-title">About Gaon</span><button class="ab-close" title="Close (Esc)" aria-label="Close">✕</button></div>
-  <p class="lead">A peaceful country village to wander in your browser: steam trains in the hills, canal country, street cricket, tea at the stall, and postcards hidden around Marigold Vale.</p>
-  <p>Gaon is a desktop game for keyboard and mouse. It is free, with no download and no account; nothing about your walk is saved. All places and names in it are made up.</p>
+  <div class="ab-head"><span class="ab-title" id="ab-title">About Marigold Vale</span><button class="ab-close" title="Close (Esc)" aria-label="Close">✕</button></div>
+  <p class="lead">A peaceful country village to wander in your browser: steam trains in the hills, canal country, street cricket, tea at the stall, and postcards hidden all around the vale.</p>
+  <p>Marigold Vale, a village game, is made for a desktop or laptop computer with a keyboard and mouse. It is free, with no download and no account; nothing about your walk is saved. All places and names in it are made up.</p>
   <p>${MADE_BY}${CONTACT ? ` Contact: <a href="mailto:${CONTACT}">${CONTACT}</a>` : ''}</p>
 
   <h3>Feedback</h3>
@@ -114,7 +114,7 @@ form.addEventListener('submit', async (e) => {
   link.querySelector('button').addEventListener('click', (e) => { e.stopPropagation(); toggleAbout(true); });
   document.querySelector('#overlay .card')?.append(link);
   const btn = document.createElement('button');
-  btn.id = 'aboutbtn'; btn.title = 'About Gaon, privacy and feedback'; btn.textContent = 'ⓘ About';
+  btn.id = 'aboutbtn'; btn.title = 'About Marigold Vale, privacy and feedback'; btn.textContent = 'ⓘ About';
   btn.addEventListener('click', (e) => { e.stopPropagation(); toggleAbout(); btn.blur(); });
   for (const ev of ['mousedown', 'pointerdown']) btn.addEventListener(ev, (e) => e.stopPropagation());
   document.querySelector('#hud .btns')?.append(btn);

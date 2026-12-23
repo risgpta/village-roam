@@ -24,8 +24,8 @@ const SEATS = {
   tonga: [[0.42, 1.18, 0.0], [0.25, 1.18, -0.93, Math.PI], [-0.25, 1.18, -0.93, Math.PI]],
 };
 const MAX_FRIENDS = 3;
-const NAMES_M = ['Ramu', 'Shyam', 'Mohan', 'Raju', 'Gopal', 'Bablu', 'Kishan', 'Hari'];
-const NAMES_F = ['Sita', 'Radha', 'Meena', 'Geeta', 'Lakshmi', 'Pinki', 'Kamla', 'Savitri'];
+const NAMES_M = ['Tom', 'Leo', 'Sam', 'Ben', 'Joe', 'Max', 'Finn', 'Ned'];
+const NAMES_F = ['Rose', 'Lily', 'Maya', 'Nina', 'Daisy', 'Ruby', 'Clara', 'Ivy'];
 const damp = (dt, r) => 1 - Math.exp(-dt * r);
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 

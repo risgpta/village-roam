@@ -579,11 +579,11 @@ export function buildRailway(scene) {
   const LL = OUTER_LOOP.path.L;
   const G = new Train(scene, TRACK5, { service: OUTER_LOOP, livery: { base: '#6a2e62', line: '#f2e2c0', dark: '#46193f', door: '#552350' }, end: '#6a2e62', coaches: 4, startS: 40, boiler: '#221a20', name: 'Edgeway Express — the outer line' });
   const H = new Train(scene, TRACK5, { service: OUTER_LOOP, livery: { base: '#9a7414', line: '#2a2010', dark: '#6a4f0c', door: '#7a5c10' }, end: '#9a7414', coaches: 4, startS: LL / 2, boiler: '#201c14', name: 'Mustard Flyer — the mustard train' });
-  // the Naharpur shuttle: to and fro on the branch, between the bay at Nahar Road and the canal country
+  // the Lockgate shuttle: to and fro on the branch, between the bay at Lockgate Road and the canal country
   const I = new Train(scene, TRACK6, { livery: { base: '#1f6a6a', line: '#f4e6b8', dark: '#134646', door: '#185656' }, end: '#1f6a6a', coaches: 3, first: 18, boiler: '#1a2222', name: 'Canal Shuttle — the canal branch' });
-  // the far north line's train, to and fro between Dhaniyapur and Kheri Kalan
+  // the far north line's train, to and fro between Greenleaf and Sunnymead
   const J = new Train(scene, TRACK7, { livery: { base: '#5a3a7a', line: '#f2e2c0', dark: '#3c2652', door: '#4a2f66' }, end: '#5a3a7a', coaches: 4, first: 30, boiler: '#1e1a24', name: 'Northern Queen — Greenleaf–Sunnymead' });
-  // the Seemant line's train, to and fro between the bay at Rannvas and Devgarh through the big villages
+  // the Seemant line's train, to and fro between the bay at Whitesands and Redrock through the big villages
   const S8 = new Train(scene, TRACK8, { livery: { base: '#a8501a', line: '#f6e6c0', dark: '#743610', door: '#8a4214' }, end: '#a8501a', coaches: 5, first: 20, boiler: '#201a16', name: 'Frontier Express — Whitesands–Redrock–Causeway–Sunnymead Road' });
   // a long passenger train round the ring: six coaches
   const RL = RING.path.L;
@@ -930,7 +930,7 @@ function buildLine(group, T) {
     tunnelPortal(group, P, t, dir, stone, trim);
   }
 
-  // level crossings on the main road (the old one, spanning the main and Mail lines; the Mariapur line's)
+  // level crossings on the main road (the old one, spanning the main and Mail lines; the Chapel Green line's)
 
   // Through the stations the lines are electrified (out in the hills and fields they run bare): a steel portal over the track every 45 m — a mast either side and a lattice
   // beam across — carrying the contact wire with its sagging catenary and droppers over the rails, and a

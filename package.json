@@ -8,8 +8,9 @@
     "dev": "node scripts/bake.mjs && vite --host 127.0.0.1 --port 5173",
     "build": "node scripts/bake.mjs && vite build",
     "bake": "node scripts/bake.mjs",
-    "deploy:preview": "npm run build && npx wrangler pages deploy dist --project-name gaon-game --branch preview",
-    "deploy": "npm run build && npx wrangler pages deploy dist --project-name gaon-game --branch main",
+    "deploy:preview": "npm run build && npx wrangler pages deploy dist --project-name the-village-game --branch preview",
+    "deploy": "npm run build && npx wrangler pages deploy dist --project-name the-village-game --branch main",
+    "deploy:redirect": "d=$(mktemp -d) && cp redirect/_redirects redirect/index.html \"$d\" && npx wrangler pages deploy . --cwd \"$d\" --project-name gaon-game --branch main",
     "stats": "node scripts/stats.mjs"
   },
   "keywords": [],

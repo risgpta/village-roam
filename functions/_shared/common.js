@@ -99,7 +99,7 @@ export function device(request) {
 
 export const today = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
 
-// test traffic: preview deployments (<hash or branch>.gaon-game.pages.dev), localhost, or ?log=test in the page
+// test traffic: preview deployments (<hash or branch>.the-village-game.pages.dev), localhost, or ?log=test in the page
 export function isTest(request, body) {
   const host = new URL(request.url).hostname;
   return body?.test === 1 || /^localhost$|^127\./.test(host) || (host.endsWith('.pages.dev') && host.split('.').length > 3) ? 1 : 0;
