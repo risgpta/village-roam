@@ -13,7 +13,7 @@ import { khejriGeos } from './fort.js';
 import { Goat } from './animals.js';
 import { Person } from './people.js';
 import { makeHerd, updateHerd } from './hillife.js';
-import { addTinyCull, streamPiece } from './perf.js';
+import { streamPiece } from './perf.js';
 import { onDemand, adopt } from './ondemand.js';
 
 const damp = (dt, r) => 1 - Math.exp(-dt * r);
@@ -137,7 +137,7 @@ export function buildDesert(scene, hooks = {}) {
   const raj = (i) => ({ dress: 'dhoti', top: ['#f4f1e8', '#f2efe6', '#e9dcc3'][i % 3], bottom: '#f4f1e8', skin: ['#6e4530', '#7a4c33', '#5e3a28'][i % 3], mustache: true, beard: i % 2 === 1, headwear: 'turban', turban: ['#c4241c', '#e0612b', '#f2b705'][i % 3] });
   const herdSpots = [{ x: OASIS.x - 60, z: OASIS.z + 45 }, { x: DESERT.x - 230, z: DESERT.z - 260 }, { x: DESERT.x + 260, z: DESERT.z + 160 }];
   const herds = [];
-  let made = false, night = false;
+  let night = false;
   // the caravan's loop: from the desert's north-west edge (near the fort road) east over the dunes, down to the
   // oasis, round the south and back
   const loopPts = [[880, 2830], [1180, 2760], [1480, 2800], [1660, 2930], [OASIS.x - 18, OASIS.z - 22], [1880, 3170], [1700, 3420], [1380, 3460], [1100, 3300], [930, 3050]].map(([x, z]) => ({ x, z }));
@@ -145,13 +145,12 @@ export function buildDesert(scene, hooks = {}) {
   const at = (s) => { s = ((s % loop.L) + loop.L) % loop.L; let i = 0; while (loop.S[i + 1] < s) i++; const a = loopPts[i], b = loopPts[(i + 1) % loopPts.length], t = (s - loop.S[i]) / (loop.S[i + 1] - loop.S[i]); return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }; };
   const oasisS = loop.S[4];
   let caravan = null;
-  function make() {
-    made = true;
+  function* make() {
     const R2 = rng(6650);
-    herdSpots.forEach((sp, i) => { const h = makeHerd(scene, { kind: 'camel', at: sp, R: R2, herder: raj(i), rangeM: 90 }); herds.push(h); });
+    for (const [i, sp] of herdSpots.entries()) herds.push(yield* makeHerd(scene, { kind: 'camel', at: sp, R: R2, herder: raj(i), rangeM: 90 }));
     // the caravan: the herder on foot leading four camels in a string, the first ridden-saddled, the others laden
     const man = new Person({ ...raj(3), turban: '#c4241c', vest: '#5a3a26' });
-    man.prop('stick', true); scene.add(man.root);
+    man.prop('stick', true);
     const lead = { x: loopPts[0].x, z: loopPts[0].z, facing: 0, moving: true, home: { x: loopPts[0].x, z: loopPts[0].z, r: 10 } };
     const camels = [];
     const packM = [new THREE.MeshStandardMaterial({ color: '#d8c8a0', roughness: 0.95 }), new THREE.MeshStandardMaterial({ color: '#b8322b', roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: '#2a5a8a', roughness: 0.9 })];
@@ -159,11 +158,13 @@ export function buildDesert(scene, hooks = {}) {
       const c = new Goat([['#c49a62', '#e2c89a', 1], ['#b08454', '#e2c89a', 0], ['#d2aa72', '#e2c89a', 0], ['#a87a4a', '#e2c89a', 0]][i], 1.0 + R2() * 0.06, lead.home, R2, null, 'camel');
       c.leader = lead; c.slot = { b: 1.6 + i * 3.9, s: 0 };
       if (i > 0) for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 7).scale(0.8, 1, 1.15), packM[(i + (sx > 0 ? 1 : 0)) % 3]); b.position.set(sx * 0.42, 0.25, -0.05); b.castShadow = true; c.body.add(b); }
-      scene.add(c.root); c.root.position.set(lead.x, heightAt(lead.x, lead.z), lead.z); addTinyCull(c.root); camels.push(c);
+      c.root.position.set(lead.x, heightAt(lead.x, lead.z), lead.z); adopt(scene, c.root); camels.push(c);
+      yield;
     }
-    man.root.position.set(lead.x, heightAt(lead.x, lead.z), lead.z); addTinyCull(man.root);
+    man.root.position.set(lead.x, heightAt(lead.x, lead.z), lead.z); adopt(scene, man.root);
     caravan = { man, lead, camels, s: 0, wait: 0, drank: false };
   }
+  onDemand({ name: 'the desert herds', x: DESERT.x, z: DESERT.z, r: DESERT.r + 900, build: make });
   return {
     get caravan() { return caravan; },
     setNight(v) { night = v; },
@@ -180,8 +181,6 @@ export function buildDesert(scene, hooks = {}) {
       return o;
     },
     update(dt, player) {
-      const dD = Math.hypot(player.x - DESERT.x, player.z - DESERT.z);
-      if (!made) { if (dD < DESERT.r + 900) make(); else return; }
       for (const h of herds) {
         const d = Math.hypot(h.lead.x - player.x, h.lead.z - player.z), on = d < 450;
         h.man.root.visible = on; for (const a of h.animals) a.root.visible = on;

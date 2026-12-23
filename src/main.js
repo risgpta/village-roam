@@ -549,8 +549,9 @@ const vehicles = [
 // ask for it before that (v.obj)
 function parkedLater(v, make) {
   v.made = false;
-  const put = (o) => {
-    Object.defineProperty(v, 'obj', { value: o, writable: true, enumerable: true, configurable: true });
+  let o = null;
+  const put = () => {
+    Object.defineProperty(v, 'obj', { value: (o ??= make()), writable: true, enumerable: true, configurable: true });
     v.made = true;
     consolidate(o.root); // (its fixed parts merged, as for the rest)
     dropBoxCache();
@@ -558,8 +559,11 @@ function parkedLater(v, make) {
     adopt(scene, o.root);
     return o;
   };
-  Object.defineProperty(v, 'obj', { get: () => put(make()), configurable: true, enumerable: false });
-  onDemand({ name: v.name, r: 750, dist: (x, z) => Math.hypot(v.park.x - x, v.park.z - z), build: () => { void v.obj; } });
+  Object.defineProperty(v, 'obj', { get: put, configurable: true, enumerable: false });
+  onDemand({ name: v.name, r: 750, dist: (x, z) => Math.hypot(v.park.x - x, v.park.z - z), *build() {
+    if (!v.made) { o = make(); yield; }
+    if (!v.made) put();
+  } });
   return v;
 }
 // more autos and bikes parked about to pick from: a row in the mela's parking lot, and a few by the road

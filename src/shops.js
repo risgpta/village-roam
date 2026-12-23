@@ -114,6 +114,7 @@ export function buildShops(scene) {
   for (const [i, S] of (layout.shops ?? []).entries()) onDemand({ name: 'a shop', x: S.x, z: S.z, r: 800, *build() {
     const R = rng(7331 + i * 17);
     const g = buildShop(S, R);
+    yield;
     g.position.set(S.x, heightAt(S.x, S.z) - 0.05, S.z);
     g.rotation.y = S.rot;
     adopt(scene, g);

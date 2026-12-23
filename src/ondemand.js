@@ -14,7 +14,8 @@ import { warmUp } from './warm.js';
 const jobs = []; // not begun yet, or part way through
 let live = null; // { scene, renderer, camera, grain } once the game is running
 let lastX = 0, lastZ = 0, look = 0;
-export const demandStats = { built: 0, maxStep: 0, slowest: '', waiting: () => jobs.map((j) => j.name) };
+// (testing: set log to an array and every step's name and milliseconds are noted in it)
+export const demandStats = { built: 0, log: null, waiting: () => jobs.map((j) => j.name) };
 
 // dist: how far it is from the boy (by default from x, z); r: build within this
 export function onDemand({ name, x, z, r, dist, build }) {
@@ -28,9 +29,8 @@ function step(j) {
     if (!j.it) { const g = j.build(); if (g && typeof g.next === 'function') { j.it = g; done = false; } }
     else done = !!j.it.next().done;
   } catch (err) { console.error(`building ${j.name}:`, err); } // (dropped, rather than tried again every frame)
-
   const ms = performance.now() - t0;
-  if (live && ms > demandStats.maxStep) { demandStats.maxStep = ms; demandStats.slowest = j.name; }
+  demandStats.log?.push([j.name, ms]);
   if (done) { jobs.splice(jobs.indexOf(j), 1); demandStats.built++; }
 }
 // everything within reach of a place, all at once (while loading, or after a jump across the map)

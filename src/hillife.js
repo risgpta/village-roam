@@ -3,7 +3,7 @@
 // go racing off across the slopes after each other, cats round a shepherd's hut, and people walking the hill
 // paths from one grazing ground to the next — a woman with a pot on her head, a man with a bundle, a boy with a
 // stick. Everything is made only when the boy first comes within reach of it (most of the land is never visited
-// in a session), and only what's near him moves.
+// in a session: see ondemand.js), and only what's near him moves.
 import * as THREE from 'three';
 import { Goat, Dog } from './animals.js';
 import { Person } from './people.js';
@@ -12,7 +12,7 @@ import {
   isFree, FORT, PEAK, DESERT, RIVER_HALF, PLAY_RADIUS,
 } from './world.js';
 import { rng } from './noise.js';
-import { addTinyCull } from './perf.js';
+import { onDemand, adopt } from './ondemand.js';
 
 const damp = (dt, r) => 1 - Math.exp(-dt * r);
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -27,11 +27,14 @@ export const HERD_KINDS = {
   sheep: { coats: [['#ece6d6', '#2a2420'], ['#f2ede2', '#3a302a'], ['#e2d9c4', '#1e1a18'], ['#d8cdb4', '#efe9dc']], n: [8, 12], young: 2, roam: 10, spread: [4, 4] },
   camel: { coats: [['#c49a62', '#e2c89a', 0], ['#b08454', '#e2c89a', 0], ['#d2aa72', '#e2c89a', 0], ['#a87a4a', '#e2c89a', 1]], n: [3, 5], young: 1, roam: 18, spread: [8, 6] },
 };
-export function makeHerd(scene, { kind, at, R, herder, patches, rangeM = 70 }) {
+// (made an animal at a time: `const h = yield* makeHerd(…)` in a job for ondemand.js)
+export function* makeHerd(scene, { kind, at, R, herder, patches, rangeM = 70 }) {
   const K = HERD_KINDS[kind];
   const man = new Person(herder);
   man.prop('stick', true);
-  scene.add(man.root);
+  const put = (o) => { o.position.set(at.x, heightAt(at.x, at.z), at.z); adopt(scene, o); };
+  put(man.root);
+  yield;
   const lead = { x: at.x, z: at.z, facing: R() * 6.28, moving: false, home: { x: at.x, z: at.z, r: K.roam } };
   const animals = [];
   const n = K.n[0] + Math.floor(R() * (K.n[1] - K.n[0] + 1));
@@ -40,11 +43,10 @@ export function makeHerd(scene, { kind, at, R, herder, patches, rangeM = 70 }) {
     const scale = kind === 'cow' ? 0.92 + R() * 0.12 : kind === 'camel' ? 0.95 + R() * 0.1 : 0.9 + R() * 0.18;
     const a = new Goat(coat, scale, lead.home, R, null, kind);
     a.leader = lead; a.slot = { b: R() * K.spread[0], s: (R() - 0.5) * K.spread[1] };
-    animals.push(a);
+    animals.push(a); put(a.root);
+    yield;
   }
-  for (let i = 0; i < K.young; i++) { const y = new Goat(K.coats[(i + 1) % K.coats.length], kind === 'camel' ? 0.62 : kind === 'cow' ? 0.6 : 0.55, lead.home, R, animals[i], kind); animals.push(y); }
-  for (const a of animals) scene.add(a.root);
-  for (const o of [man.root, ...animals.map((a) => a.root)]) { o.position.set(at.x, heightAt(at.x, at.z), at.z); addTinyCull(o); } // (their tiny parts left out at a distance)
+  for (let i = 0; i < K.young; i++) { const y = new Goat(K.coats[(i + 1) % K.coats.length], kind === 'camel' ? 0.62 : kind === 'cow' ? 0.6 : 0.55, lead.home, R, animals[i], kind); animals.push(y); put(y.root); yield; }
   // the patches it moves between: a few spots round where it lives
   const P = patches ?? Array.from({ length: 4 }, () => { const a = R() * 6.28, d = 15 + R() * rangeM; return { x: at.x + Math.cos(a) * d, z: at.z + Math.sin(a) * d }; });
   return { kind, man, lead, animals, patches: P, spot: 0, target: null, timer: 20 + R() * 60, callT: 10 + R() * 20, soundT: 4 + R() * 6, R };
@@ -136,7 +138,7 @@ export function buildHillLife(scene, hooks = {}) {
   const groups = spots.map((s, i) => {
     const nearDesert = Math.hypot(s.x - DESERT.x, s.z - DESERT.z) < DESERT.r + 1300;
     const herd = nearDesert && i % 2 === 0 ? 'camel' : ['cow', 'goat', 'sheep', 'cow', 'goat'][i % 5];
-    return { ...s, i, herd, dogs: i % 3 !== 1, cats: i % 4 === 2, walkers: i % 2 === 0 ? 2 : 1, made: false, R: rng(9100 + i) };
+    return { ...s, i, herd, dogs: i % 3 !== 1, cats: i % 4 === 2, walkers: i % 2 === 0 ? 2 : 1, R: rng(9100 + i) };
   });
   const herds = [], packs = [], cats = [], walkers = [], huts = [];
   let night = false;
@@ -156,19 +158,18 @@ export function buildHillLife(scene, hooks = {}) {
     add(new THREE.BoxGeometry(0.9, 0.12, 1.9), hutMats.wood, 3.4, 0.45, 0.8).rotation.y = 0.3;
     for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; if (Math.abs(a - Math.PI / 2) < 0.5) continue; add(new THREE.IcosahedronGeometry(0.55, 0).scale(1.2, 0.7, 1), hutMats.thorn, Math.cos(a) * 6.5, 0.35, Math.sin(a) * 6.5); }
     g.position.set(x, y, z); g.rotation.y = rotY;
-    scene.add(g);
+    adopt(scene, g);
     return { g, x, z };
   }
-  function make(G) {
-    G.made = true;
+  function* make(G) {
     const R2 = G.R;
-    const h = makeHerd(scene, { kind: G.herd, at: G, R: R2, herder: G.herd === 'goat' && R2() < 0.5 ? looks.woman(G.i) : looks.man(G.i) });
+    const h = yield* makeHerd(scene, { kind: G.herd, at: G, R: R2, herder: G.herd === 'goat' && R2() < 0.5 ? looks.woman(G.i) : looks.man(G.i) });
     h.G = G; herds.push(h); G.herdObj = h;
     if (G.dogs) {
       const n = 2 + Math.floor(R2() * 3), home = { x: G.x + (R2() - 0.5) * 30, z: G.z + (R2() - 0.5) * 30 };
       const cols = [['#c89a5a', '#efe2c8'], ['#2a2420', '#d8c8a8'], ['#e8dcc4', '#f4ece0'], ['#8a5a32', '#e2c8a0'], ['#5a4a3a', '#c8b498']];
       const dogs = [];
-      for (let k = 0; k < n; k++) { const c = cols[(G.i + k) % cols.length], d = new Dog(c[0], c[1], false, { x: home.x + (R2() - 0.5) * 6, z: home.z + (R2() - 0.5) * 6 }, home); scene.add(d.root); d.root.position.set(d.p.x, d.y, d.p.z); addTinyCull(d.root); dogs.push(d); }
+      for (let k = 0; k < n; k++) { const c = cols[(G.i + k) % cols.length], d = new Dog(c[0], c[1], false, { x: home.x + (R2() - 0.5) * 6, z: home.z + (R2() - 0.5) * 6 }, home); d.root.position.set(d.p.x, d.y, d.p.z); adopt(scene, d.root); dogs.push(d); yield; }
       const pack = { G, home, dogs, playT: 8 + R2() * 25, R: R2 };
       packs.push(pack); G.pack = pack;
     }
@@ -177,10 +178,11 @@ export function buildHillLife(scene, hooks = {}) {
       const H = hut(hx, hz, R2() * 6.28); huts.push(H); G.hut = H;
       const cc = [['#d8893a', '#f2e2c8'], ['#2a2420', '#efe6d8'], ['#9a8a7a', '#e8e0d4'], ['#f2ece0', '#d8893a']];
       G.catList = [];
-      for (let k = 0; k < 2 + Math.floor(R2() * 2); k++) { const c = new Goat(cc[(G.i + k) % cc.length], 1, { x: hx + 3, z: hz + 3, r: 9 }, R2, null, 'cat'); scene.add(c.root); c.root.position.set(c.p.x, c.y, c.p.z); addTinyCull(c.root); cats.push(c); G.catList.push(c); }
-      const wmn = new Person({ ...looks.woman(G.i + 1) }); wmn.prop('pot', true); scene.add(wmn.root);
-      wmn.root.position.set(hx + 3.2, heightAt(hx + 3.2, hz + 2.5), hz + 2.5); wmn.root.rotation.y = R2() * 6.28; addTinyCull(wmn.root);
+      for (let k = 0; k < 2 + Math.floor(R2() * 2); k++) { const c = new Goat(cc[(G.i + k) % cc.length], 1, { x: hx + 3, z: hz + 3, r: 9 }, R2, null, 'cat'); c.root.position.set(c.p.x, c.y, c.p.z); adopt(scene, c.root); cats.push(c); G.catList.push(c); yield; }
+      const wmn = new Person({ ...looks.woman(G.i + 1) }); wmn.prop('pot', true);
+      wmn.root.position.set(hx + 3.2, heightAt(hx + 3.2, hz + 2.5), hz + 2.5); wmn.root.rotation.y = R2() * 6.28; adopt(scene, wmn.root);
       G.hutWoman = wmn;
+      yield;
     }
     // walkers: along a hill path from here to the nearest other grazing ground and back, pausing at each end
     const others = groups.filter((o) => o !== G).sort((a, b) => Math.hypot(a.x - G.x, a.z - G.z) - Math.hypot(b.x - G.x, b.z - G.z));
@@ -190,14 +192,15 @@ export function buildHillLife(scene, hooks = {}) {
       const p = new Person(look);
       const carry = kind === 0 ? 'potHead' : kind === 1 ? 'bundle' : kind === 2 ? 'stick' : 'stick';
       p.prop(carry, true);
-      scene.add(p.root);
-      p.root.position.set(G.x, heightAt(G.x, G.z), G.z); addTinyCull(p.root);
+      p.root.position.set(G.x, heightAt(G.x, G.z), G.z); adopt(scene, p.root);
       const pts = [{ x: G.x + (R2() - 0.5) * 20, z: G.z + (R2() - 0.5) * 20 }, { x: mx, z: mz }, { x: O.x + (R2() - 0.5) * 20, z: O.z + (R2() - 0.5) * 20 }];
       const segs = []; let L = 0;
       for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z); segs.push({ a: pts[i], b: pts[i + 1], s0: L, l }); L += l; }
       walkers.push({ G, p, carry, segs, L, s: R2() * L, dir: R2() < 0.5 ? 1 : -1, wait: 0, v: kind === 3 ? 1.35 : 1.0 + R2() * 0.2, x: pts[0].x, z: pts[0].z, facing: 0 });
+      yield;
     }
   }
+  for (const G of groups) onDemand({ name: 'hill life', x: G.x, z: G.z, r: 800, build: () => make(G) });
   // a point along a walker's path (a fresh object each time: callers read two of them at once)
   const along = (w, s) => { for (const g of w.segs) if (s <= g.s0 + g.l || g === w.segs[w.segs.length - 1]) { const t = Math.max(0, Math.min(1, (s - g.s0) / g.l)); return { x: g.a.x + (g.b.x - g.a.x) * t, z: g.a.z + (g.b.z - g.a.z) * t }; } return { x: w.x, z: w.z }; };
   let frame = 0;
@@ -220,8 +223,6 @@ export function buildHillLife(scene, hooks = {}) {
     },
     update(dt, player) {
       frame++;
-      // make what's coming near (one group a frame at most, so nothing hitches)
-      for (const G of groups) if (!G.made && Math.abs(G.x - player.x) + Math.abs(G.z - player.z) < 900) { make(G); break; }
       for (const h of herds) {
         const d = Math.hypot(h.lead.x - player.x, h.lead.z - player.z), on = d < 400;
         if (on !== h.man.root.visible) herdVisible(h, on);
