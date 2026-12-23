@@ -2091,9 +2091,10 @@ function paxCamera(dt) {
 
 // ---------------- build ----------------
 async function build() {
-  // the heavy bakes (terrain heights and colours, grass, the map) start at once on the other CPU cores, while
-  // this thread builds the trees, the village, the railway and the people
-  const bakes = startBakes(['height', 'color', 'ringA', 'ringB', 'grass', 'map']);
+  // the heavy bakes (terrain heights and colours, grass, the map) are under way on the other CPU cores (begun in
+  // gate.js), while this thread builds the trees, the village, the railway and the people
+  const bakes = window.__gaonBakes ?? startBakes(['height', 'color', 'ringA', 'ringB', 'grass', 'map']);
+  window.__gaonBakes = null; // (or what they made would never be let go)
   status('Planting neem, banyan and coconut trees…');
   await nextFrame();
   const vegGroup = buildVegetation();

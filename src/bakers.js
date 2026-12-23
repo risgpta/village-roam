@@ -10,16 +10,18 @@ import {
   desertMask, desertBig, FORT, OASIS, tunnelMask, jungleMask, pondDist, TRACK_PONDS, tribDist, TRIB, layout, canalDist, CANAL, MID_HALF, OUTER_HALF,
 } from './world.js';
 import { terrainColor } from './terrain.js';
+import { BAKE_N } from './bakesizes.js';
 
 export const BAKE = {
-  height: { N: 2737, half: INNER_HALF }, // terrain mesh heights: a grid of N × N vertices (3.0 m apart; N − 1 = 16 tiles × 3 × 57)
-  color: { N: 4096, half: INNER_HALF }, // the terrain's colour map (2 m a pixel)
-  grass: { N: 4096, half: DATA_HALF }, // grass height / density / crop type (2 m a texel)
-  map: { N: 2900, half: 3360 }, // the painted area map
+  height: { N: BAKE_N.height, half: INNER_HALF }, // terrain mesh heights: a grid of N × N vertices (3.0 m apart; N − 1 = 16 tiles × 3 × 57)
+  color: { N: BAKE_N.color, half: INNER_HALF }, // the terrain's colour map (2 m a pixel)
+  grass: { N: BAKE_N.grass, half: DATA_HALF }, // grass height / density / crop type (2 m a texel)
+  map: { N: BAKE_N.map, half: 3360 }, // the painted area map
   // the two rings of land round the inner terrain (see buildTerrain): per vertex, its height and colour
   ringA: { N: Math.round((MID_HALF * 2) / 6) + 1, half: MID_HALF, S: 6, hole: INNER_HALF, dy: -0.03 },
   ringB: { N: Math.round((OUTER_HALF * 2) / 24) + 1, half: OUTER_HALF, S: 24, hole: MID_HALF - 24, dy: -0.2 },
 };
+for (const k in BAKE_N) if (BAKE[k].N !== BAKE_N[k]) throw new Error(`bakesizes.js: ${k} should be ${BAKE[k].N}`);
 
 // float32 → float16 bits (as THREE.DataUtils.toHalfFloat, without needing three here)
 const _f = new Float32Array(1), _i = new Uint32Array(_f.buffer);
