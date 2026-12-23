@@ -8,12 +8,13 @@ import { consolidate } from './animals.js';
 import { heightAt, groundHeight, layout } from './world.js';
 import { cullBeyond } from './perf.js';
 import { rng } from './noise.js';
+import { kept } from './mats.js';
 
 const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o });
 const SIGNS = [['GROCERY', 'DAILY NEEDS'], ['GENERAL STORE', 'EVERYTHING YOU NEED'], ['CORNER SHOP', 'SWEETS · SNACKS'], ['TEA & SNACKS', 'OPEN ALL DAY'], ['PROVISIONS', 'RICE · FLOUR · OIL']];
 const WALLS = ['#3f8fb0', '#2e8b67', '#d4648a', '#e0b23a', '#8a6ac4', '#d8774a'];
 
-function signTexture([title, en], bg) {
+const signTexture = kept(([title, en], bg) => {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128;
   const g = c.getContext('2d');
   g.fillStyle = bg; g.fillRect(0, 0, 512, 128);
@@ -23,7 +24,7 @@ function signTexture([title, en], bg) {
   g.font = '600 24px Inter, Arial, sans-serif'; g.fillText(en, 256, 100, 470);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
-}
+});
 // a strip of sachets: little bright foil packets in a column, drawn once and shared
 let sachetTex = null;
 function sachets() {

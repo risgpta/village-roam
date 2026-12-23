@@ -107,6 +107,7 @@ export function buildDesert(scene, hooks = {}) {
   const root = new THREE.Group();
   root.userData.stream = true;
   for (const t of tiles.values()) { const m = new THREE.Mesh(mergeGeometries(t), vegMat); m.castShadow = m.receiveShadow = true; root.add(m); }
+  tiles.clear(); // (the thousands of little pieces they were made from can go)
   scene.add(root);
 
   // ---- the animals ----

@@ -1,6 +1,8 @@
 // Two more rides: a green-and-yellow auto rickshaw the boy can drive, and a wooden rowing boat at the ghat.
 import * as THREE from 'three';
 import { mergeGeometries } from './merge.js';
+import { kept } from './mats.js';
+import { consolidate } from './animals.js';
 import { ellipsoid, lathe } from './shapes.js';
 import { ik2 } from './bicycle.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -181,7 +183,7 @@ export function randomPlate() {
   const L = 'ABCDEFGHJKLMNPRSTUVWXYZ', F = 'EFQVXYZ', r = (s) => s[Math.floor(Math.random() * s.length)], d = () => Math.floor(Math.random() * 10);
   return Math.random() < 0.5 ? `${r(F)}${r(L)}${r(L)} ${1 + Math.floor(Math.random() * 9)}${d()}${d()}${d()}` : `${r(F)}${r(L)} ${d()}${1 + Math.floor(Math.random() * 9)} ${r(L)}${r(L)}`;
 }
-function plateTexture(text) {
+const plateTexture = kept((text) => {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 64;
   const g = c.getContext('2d');
@@ -192,7 +194,7 @@ function plateTexture(text) {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
-}
+});
 export const AUTO = {
   saddle: V(0, 0.76, 0.3), bar: V(0, 1.03, 0.78), stack: V(0.42, 0.3, -1.1),
 };
@@ -605,7 +607,7 @@ function boatTexture(outside) {
   t.repeat.set(6, 1);
   return t;
 }
-function eyeTexture() {
+const eyeTexture = kept(() => {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 72;
   const g = c.getContext('2d');
@@ -614,15 +616,15 @@ function eyeTexture() {
   g.fillStyle = '#c4241c'; g.beginPath(); g.arc(64, 36, 20, 0, 7); g.fill();
   g.fillStyle = '#111'; g.beginPath(); g.arc(64, 36, 11, 0, 7); g.fill();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
-function netTexture() {
+});
+const netTexture = kept(() => {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d');
   g.strokeStyle = '#fff'; g.lineWidth = 1.5;
   for (let i = 0; i < 64; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 32, 64); g.stroke(); g.beginPath(); g.moveTo(i + 32, 0); g.lineTo(i, 64); g.stroke(); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 2); return t;
-}
+});
 export class RowBoat {
   constructor() {
     this.kind = 'boat';
@@ -789,7 +791,7 @@ export function poseRower(rig, boat) {
 }
 
 // ---------------- village bus & jeep (driven by villagers along the roads) ----------------
-function boardTexture(en, bg = '#1a1a1a', fg = '#ffd84a') {
+const boardTexture = kept((en, bg = '#1a1a1a', fg = '#ffd84a') => {
   const c = document.createElement('canvas');
   c.width = 512; c.height = 64;
   const g = c.getContext('2d');
@@ -798,12 +800,12 @@ function boardTexture(en, bg = '#1a1a1a', fg = '#ffd84a') {
   g.font = 'bold 30px "Courier New", monospace';
   g.fillText(en, 256, 34);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
+});
 // a proper road wheel: rounded tyre with tread blocks, a dished steel rim, hub cap and wheel nuts
 function roadWheel(r, w, { rim = '#c9cdd1', tyre = '#1c1b1a', wall = null } = {}) {
   return wheelMesh(r, w, wmat(tyre, { roughness: 0.92 }), wmat(rim, { metalness: 0.75, roughness: 0.3 }), { wall });
 }
-function liveryTexture({ base, band, stripe, en }) {
+const liveryTexture = kept(({ base, band, stripe, en }) => {
   const c = document.createElement('canvas');
   c.width = 1024; c.height = 128;
   const g = c.getContext('2d');
@@ -813,7 +815,16 @@ function liveryTexture({ base, band, stripe, en }) {
   g.fillStyle = band; g.textBaseline = 'middle';
   g.font = 'bold 40px Georgia, serif'; g.fillText(en, 250, 68);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
+});
+const noticeTexture = kept(() => {
+  const nc = document.createElement('canvas'); nc.width = 512; nc.height = 64;
+  const nx = nc.getContext('2d');
+  nx.fillStyle = '#f2e6c8'; nx.fillRect(0, 0, 512, 64);
+  nx.fillStyle = '#8a1e1a'; nx.textAlign = 'center'; nx.textBaseline = 'middle';
+  nx.font = 'bold 28px Georgia, serif';
+  nx.fillText('Please buy a ticket  •  Safe journey', 256, 34);
+  const nt = new THREE.CanvasTexture(nc); nt.colorSpace = THREE.SRGBColorSpace; return nt;
+});
 export class VillageBus {
   constructor({ color = '#b8322b', band = '#f2e6c8', stripe = '#1a1a1a', dest = 'GAON-MARUDHAR', name = 'VILLAGE SERVICE' } = {}) {
     this.kind = 'bus';
@@ -932,13 +943,7 @@ export class VillageBus {
     // a frill of red cloth along the tops of the windows, and a painted notice over the windscreen
     for (const sx of [-1, 1]) for (let i = 0; i < 30; i++) add(new THREE.CylinderGeometry(0.075, 0.075, 0.01, 10, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2), seatM, sx * (W / 2 - 0.08), winY + 0.4, -fz + 0.45 + i * 0.28).rotation.x = Math.PI;
     {
-      const nc = document.createElement('canvas'); nc.width = 512; nc.height = 64;
-      const nx = nc.getContext('2d');
-      nx.fillStyle = '#f2e6c8'; nx.fillRect(0, 0, 512, 64);
-      nx.fillStyle = '#8a1e1a'; nx.textAlign = 'center'; nx.textBaseline = 'middle';
-      nx.font = 'bold 28px Georgia, serif';
-      nx.fillText('Please buy a ticket  •  Safe journey', 256, 34);
-      const nt = new THREE.CanvasTexture(nc); nt.colorSpace = THREE.SRGBColorSpace;
+      const nt = noticeTexture();
       add(new THREE.PlaneGeometry(1.7, 0.2), new THREE.MeshStandardMaterial({ map: nt, roughness: 0.7 }), 0, winY + 0.5, fz - 0.1).rotation.y = Math.PI;
     }
     // a little fan clipped up by the driver, turning
@@ -1112,7 +1117,7 @@ export class Jeep {
 // ---------------- the village police jeep ----------------
 // A white Gypsy-style jeep of the state police: a blue band and POLICE along the sides and across the bonnet,
 // a red-and-blue light bar on the hood, a loudspeaker horn. With the siren on, the bar flashes in turn.
-function policeTex(w, h, text, bg = '#f4f4f0') {
+const policeTex = kept((w, h, text, bg = '#f4f4f0') => {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d');
   g.fillStyle = bg; g.fillRect(0, 0, w, h);
@@ -1123,7 +1128,7 @@ function policeTex(w, h, text, bg = '#f4f4f0') {
   g.fillStyle = '#ffffff'; g.font = `bold ${Math.round(h * 0.14)}px Arial`; g.fillText('POLICE · 112', w / 2, h * 0.66);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
-}
+});
 export class PoliceJeep extends Jeep {
   constructor() {
     super({ color: '#f2f2ee' });
@@ -1617,6 +1622,11 @@ function tractorTyreGeos(r, w, front = false) {
   _ttCache.set(key, out);
   return out;
 }
+const badgeTexture = kept((color) => {
+  const badgeC = document.createElement('canvas'); badgeC.width = 128; badgeC.height = 32;
+  { const bg = badgeC.getContext('2d'); bg.fillStyle = '#f2efe6'; bg.fillRect(0, 0, 128, 32); bg.fillStyle = color; bg.font = 'bold 22px Arial'; bg.textAlign = 'center'; bg.fillText('TR 575', 64, 24); }
+  const badgeT = new THREE.CanvasTexture(badgeC); badgeT.colorSpace = THREE.SRGBColorSpace; return badgeT;
+});
 
 // ---------------- tractors ----------------
 // A village tractor: a long bonnet with the grille and two lamps, big lugged rear tyres under curved mudguards,
@@ -1707,9 +1717,7 @@ export function makeTractor({ color = '#c0281e', trolley = false, load = 'hay', 
   add(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 10), steel, 0.12, 1.33, 1.25); // radiator cap
   add(RB(0.5, 0.24, 0.16, 0.03), dark, 0, 1.36, 0.0); // the dashboard
   for (const sx of [-0.12, 0.12]) { add(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14).rotateX(Math.PI / 2 - 0.5), white, sx, 1.4, -0.08); add(new THREE.TorusGeometry(0.05, 0.008, 4, 14), steel, sx, 1.4, -0.085).rotation.x = -0.5; }
-  const badgeC = document.createElement('canvas'); badgeC.width = 128; badgeC.height = 32;
-  { const bg = badgeC.getContext('2d'); bg.fillStyle = '#f2efe6'; bg.fillRect(0, 0, 128, 32); bg.fillStyle = color; bg.font = 'bold 22px Arial'; bg.textAlign = 'center'; bg.fillText('TR 575', 64, 24); }
-  const badgeT = new THREE.CanvasTexture(badgeC); badgeT.colorSpace = THREE.SRGBColorSpace;
+  const badgeT = badgeTexture(color);
   for (const sx of [-1, 1]) {
     add(new THREE.BoxGeometry(0.01, 0.05, 1.4), white, sx * 0.365, 1.18, 0.66);
     const bd = add(new THREE.PlaneGeometry(0.34, 0.085), std('#ffffff', { map: badgeT, roughness: 0.5 }), sx * 0.367, 1.06, 0.9); bd.rotation.y = sx * Math.PI / 2;
@@ -1747,6 +1755,7 @@ export function makeTractor({ color = '#c0281e', trolley = false, load = 'hay', 
     else { const brick = std('#a8452a', { roughness: 0.95 }); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) add(new THREE.BoxGeometry(0.55, 0.22, 0.85), brick, -0.62 + i * 0.41, 1.17 + j * 0.0, -1.5 - j * 0.98, trol); add(new THREE.BoxGeometry(1.8, 0.25, 2.8), brick, 0, 1.4, -2.5, trol); }
     len = 6.6; back = -5.4;
   }
+  consolidate(root); // (fixed parts merged by material; the wheels, the steering wheel, the rain cap and the trolley move on their own)
   const front = 1.55, mid = (front + back) / 2;
   // the body's centre sits ahead of the seat: a vehicle frame with the seat at driverSeat
   let t = Math.random() * 10, steerNow = 0;

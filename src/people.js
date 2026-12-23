@@ -2216,6 +2216,7 @@ export function makeTonga(coat = '#7a4a2a', hood = '#2a2a2a') {
   // the shafts: from under the seat forward either side of the horse to its harness
   for (const sx of [-1, 1]) { const sh = part(new THREE.BoxGeometry(0.05, 0.05, 2.6), wood, g, sx * 0.36, 1.12, 1.95); sh.rotation.x = 0.06; }
   part(new THREE.BoxGeometry(0.78, 0.05, 0.05), wood, g, 0, 1.06, 1.0);
+  consolidate(vroot);
   const horse = makeHorse(coat);
   horse.g.position.set(0, 0, 1.75); vroot.add(horse.g);
   return {
@@ -2258,6 +2259,7 @@ function cartModel() {
   pole.rotation.x = -Math.atan2(p1.y - p0.y, p1.z - p0.z);
   part(new THREE.CylinderGeometry(0.06, 0.06, 1.75, 8).rotateZ(Math.PI / 2), wood, g, 0, 1.12, 4.85); // the yoke
   for (const sx of [-0.3, -0.8, 0.3, 0.8]) part(new THREE.CylinderGeometry(0.018, 0.018, 0.34, 5), dark, g, sx, 0.98, 4.85); // yoke pins
+  consolidate(g);
   return { g, wheels };
 }
 function buildTravellers(scene, hooks) {
