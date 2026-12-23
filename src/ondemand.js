@@ -42,6 +42,9 @@ export function buildAround(x, z, k = 1) {
 // Put something new in the world. While loading that's all there is to it (what follows is done for the whole
 // scene once it's complete); later, each new thing gets the same finishing touches on its own.
 export function adopt(scene, o, { tiny = true, parent = scene } = {}) {
+  // (someone whose owner hasn't put them anywhere yet stays out of sight till it does, a moment later: not
+  // standing on the road at the middle of the map for the traffic to run into)
+  if (!o.isMesh && !o.position.x && !o.position.z) o.visible = false;
   if (!live) { parent.add(o); return o; }
   shareLate(o);
   live.grain?.(o);
