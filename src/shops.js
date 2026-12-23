@@ -2,12 +2,14 @@
 // painted shed with a tin roof sloping out over a wooden counter, shelves of packets, tins and jars behind,
 // strings of shampoo and snack sachets hanging from the roof edge, a signboard, sacks of grain out front, and a
 // bulb that comes on after dark. The shopkeeper sits behind the counter; now and then a customer comes by.
+// Each is built when the boy first comes within reach (they're seen from 420 m).
 import * as THREE from 'three';
 import { Person } from './people.js';
 import { consolidate } from './animals.js';
 import { heightAt, groundHeight, layout } from './world.js';
 import { cullBeyond } from './perf.js';
 import { rng } from './noise.js';
+import { onDemand, adopt } from './ondemand.js';
 import { kept } from './mats.js';
 
 const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o });
@@ -109,27 +111,31 @@ function buildShop(S, R) {
 }
 
 export function buildShops(scene) {
-  const R = rng(7331), shops = [];
-  for (const S of layout.shops ?? []) {
+  const shops = [];
+  for (const [i, S] of (layout.shops ?? []).entries()) onDemand({ name: 'a shop', x: S.x, z: S.z, r: 800, *build() {
+    const R = rng(7331 + i * 17);
     const g = buildShop(S, R);
+    yield;
     g.position.set(S.x, heightAt(S.x, S.z) - 0.05, S.z);
     g.rotation.y = S.rot;
-    scene.add(g);
+    adopt(scene, g);
     cullBeyond(g, 420);
+    yield;
     // the shopkeeper on his stool behind the counter, and a customer who comes and goes
     const keeper = new Person(R() < 0.6
       ? { dress: 'kurta', top: ['#f4f2ec', '#e9dcc3', '#c9d8e8'][Math.floor(R() * 3)], bottom: '#f4f1e8', skin: '#7a4c33', mustache: true, headwear: R() < 0.4 ? 'cap' : undefined, turban: '#f2efe6' }
       : { dress: 'saree', top: '#2e8b57', bottom: '#f2b705', veil: false, skin: '#80523a' });
     keeper.noHit = true; keeper.seatH = 0.5;
-    scene.add(keeper.root);
+    adopt(scene, keeper.root);
+    yield;
     const cust = new Person(R() < 0.5
       ? { dress: 'saree', k: 0.92, top: ['#c4241c', '#7a2b6e', '#1e6fa8'][Math.floor(R() * 3)], bottom: '#f2b705', veil: true, skin: '#86573b' }
       : { dress: 'dhoti', top: '#dfe6ea', bottom: '#f4f1e8', skin: '#6e4530', headwear: 'turban', turban: '#e07a1e', mustache: true });
-    scene.add(cust.root);
+    adopt(scene, cust.root);
     const fx = Math.sin(S.rot), fz = Math.cos(S.rot);
     const front = { x: S.x + fx * 2.25, z: S.z + fz * 2.25 }, away = { x: S.x + fx * 14 + fz * 6, z: S.z + fz * 14 - fx * 6 };
     shops.push({ S, keeper, cust, front, away, t: R() * 40, state: 'away', cx: away.x, cz: away.z, face: 0 });
-  }
+  } });
   let night = false;
   return {
     shops,

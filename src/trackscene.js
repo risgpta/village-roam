@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { layout, CANAL, canalDist, NEW_VILLAGES, TRACK, TRACK3, TRACK5, RING, TRACK_Y, heightAt, groundHeight, riverDist, RIVER_HALF, CROSSING, CROSSING3, jungleMask, fieldType, dirtMask, trackDist, tunnelMask, isFree, colliders, PLAY_RADIUS } from './world.js';
 import { rng, fbm } from './noise.js';
+import { onDemand, adopt } from './ondemand.js';
 import { treeKit, plantForest } from './vegetation.js';
 import { roundHut, rectHouse, haystack, charpai, woodpile, bananaPlant, temple } from './props.js';
 import { Dog, Peacock, consolidate } from './animals.js';
@@ -173,21 +174,25 @@ export function buildTrackScenery(scene, railway, hooks = {}) {
       const toW = (lx, lz) => ({ x: cx + lx * Math.cos(face) + lz * Math.sin(face), z: cz - lx * Math.sin(face) + lz * Math.cos(face) });
       for (const [lx, lz, r] of [[-6, -3, h1.r + 0.3], [5.5, -4, h2.r + 0.3], [0, -10, 3.6], [10, 3, 1.8]]) colliders.push({ kind: 'c', ...toW(lx, lz), r });
       // someone resting on the charpai
-      const who = new Person(R() < 0.5 ? { dress: 'dhoti', top: '#f4f1e8', bottom: '#f4f1e8', headwear: 'turban', turban: ['#e07a1e', '#c4241c', '#f2f0ea'][Math.floor(R() * 3)], mustache: true, skin: '#7a4c33' }
+      const look = (R() < 0.5 ? { dress: 'dhoti', top: '#f4f1e8', bottom: '#f4f1e8', headwear: 'turban', turban: ['#e07a1e', '#c4241c', '#f2f0ea'][Math.floor(R() * 3)], mustache: true, skin: '#7a4c33' }
         : { dress: 'saree', top: ['#c4241c', '#2e8b57', '#1e6fa8'][Math.floor(R() * 3)], bottom: '#f2b705', veil: true, skin: '#93613f' });
-      who.seatH = 0.43;
       const cp = toW(-2, 3.5);
-      who.root.position.set(cp.x, groundHeight(cp.x, cp.z), cp.z);
-      who.root.rotation.y = face + 0.4 + Math.PI / 2;
-      scene.add(who.root);
-      sitters.push(who);
-      // the hamlet's dog
+      // and the hamlet's dog (the two of them made when the boy first comes within reach: they're seen from 420 m)
       const coat = DOG_COATS[hamlets.length % DOG_COATS.length];
       const home = toW(1, 6);
-      const d = new Dog(coat[0], coat[1], false, home, { x: home.x, z: home.z });
-      d.T = T; d.chaseT = 0; d.coolT = 0;
-      scene.add(d.root);
-      dogs.push(d);
+      onDemand({ name: 'a hamlet by the line', x: cx, z: cz, r: 850, *build() {
+        const who = new Person(look);
+        who.seatH = 0.43;
+        who.root.position.set(cp.x, groundHeight(cp.x, cp.z), cp.z);
+        who.root.rotation.y = face + 0.4 + Math.PI / 2;
+        adopt(scene, who.root);
+        sitters.push(who);
+        yield;
+        const d = new Dog(coat[0], coat[1], false, home, { x: home.x, z: home.z });
+        d.T = T; d.chaseT = 0; d.coolT = 0;
+        adopt(scene, d.root);
+        dogs.push(d);
+      } });
       hamlets.push({ x: cx, z: cz, g });
     }
   }
@@ -202,12 +207,17 @@ export function buildTrackScenery(scene, railway, hooks = {}) {
       const x = q.x - q.tz * sd * off, z = q.z + q.tx * sd * off;
       if (!clearLand(x, z, 4)) continue;
       const n = 2 + Math.floor(R() * 2);
-      for (let i = 0; i < n; i++) {
-        const pc = new Peacock({ x, z, r: 8 }, R);
-        pc.onCall = (dd) => hooks.peacock?.(dd);
-        scene.add(pc.root);
-        peacocks.push(pc);
-      }
+      for (let i = 0; i < n * 4; i++) R(); // (the four each of them used to draw here: what's placed after them stays where it is)
+      onDemand({ name: 'peacocks by the line', x, z, r: 750, *build() {
+        const R2 = rng(7320 + Math.round(x + z));
+        for (let i = 0; i < n; i++) {
+          const pc = new Peacock({ x, z, r: 8 }, R2);
+          pc.onCall = (dd) => hooks.peacock?.(dd);
+          adopt(scene, pc.root);
+          peacocks.push(pc);
+          yield;
+        }
+      } });
     }
   }
 

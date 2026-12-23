@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { Person } from './people.js';
 import { Jeep, TrafficCar } from './vehicles.js';
 import { consolidate } from './animals.js';
-import { addTinyCull } from './perf.js';
+import { onDemand, adopt } from './ondemand.js';
 import { layout, heightAt, groundHeight, FORT, FORT_ROAD, OASIS } from './world.js';
 import { rng } from './noise.js';
 
@@ -68,12 +68,11 @@ export function buildOutLife(scene, hooks = {}) {
     local: (i) => (i % 2 ? { dress: 'saree', k: 0.92, top: ['#c4241c', '#f2b705', '#e0612b'][i % 3], bottom: ['#f2b705', '#c4241c', '#2e3fa8'][i % 3], veil: true, skin: SKIN[i % 5] }
       : { dress: 'dhoti', top: '#f4f1e8', bottom: '#f4f1e8', headwear: 'turban', turban: ['#e0612b', '#c4241c', '#f2b705'][i % 3], mustache: true, skin: SKIN[(i + 2) % 5] }),
   };
-  const person = (look, carry) => { const p = new Person(look); if (carry) p.prop(carry, true); scene.add(p.root); addTinyCull(p.root); return p; };
+  const person = (look, carry) => { const p = new Person(look); if (carry) p.prop(carry, true); adopt(scene, p.root); return p; };
 
   // ---- Sonagarh: visitors up the fort road and round the ruins ----
   const fort = { made: false, walkers: [], x: FORT.x, z: FORT.z };
-  function makeFort() {
-    fort.made = true;
+  function* makeFort() {
     const road = FORT_ROAD.pts.map((q) => ({ x: q.x, z: q.z, y: q.y }));
     // inside the walls: on from the gate past the stepped tank to the middle and round
     const K = FORT.kund, inner = [{ x: FORT.x + 18, z: FORT.z + 8 }, { x: K.x - 2, z: K.z + K.rim + 2.5 }, { x: K.x + K.rim + 3, z: K.z + 2 }, { x: FORT.x - 25, z: FORT.z - 12 }, { x: FORT.x - 32, z: FORT.z + 30 }, { x: FORT.x + 5, z: FORT.z + 40 }];
@@ -82,6 +81,7 @@ export function buildOutLife(scene, hooks = {}) {
     for (const [i, f] of groups) {
       const p = person(looks.tourist(i + 1), i === 0 ? 'stick' : null);
       fort.walkers.push({ p, path, s: f * path.L + i * 1.6, dir: i % 2 ? -1 : 1, v: i % 3 === 2 ? 1.25 : 1.0 + R() * 0.15, wait: 0, y: FORT.y, x: 0, z: 0, facing: 0, kid: i % 3 === 2 });
+      yield;
     }
     // and a guide waiting by the gate, and two sitting on the steps of the tank
     const G = FORT_ROAD.gate;
@@ -91,49 +91,58 @@ export function buildOutLife(scene, hooks = {}) {
     for (const [i, dx] of [[9, -1.2], [10, 1.2]].map(([i, dx]) => [i, dx])) {
       const p = person(looks.tourist(i)), x = K.x + dx, z = K.z + K.half + 0.35;
       fort.stand.push({ p, x, z, face: Math.PI, act: 'sit', y: groundHeight(x, z + 0.3) - 0.46 });
+      yield;
     }
+    fort.made = true;
   }
 
   // ---- the oasis: folk resting by the pool ----
   const oasis = { made: false, x: OASIS.x, z: OASIS.z, stand: [], walkers: [] };
   const slabs = new THREE.MeshStandardMaterial({ color: '#c8a874', roughness: 0.95 });
-  function makeOasis() {
-    oasis.made = true;
+  function* makeOasis() {
     const O = layout.oasis ?? OASIS, r = O.r + 3.2;
     const spots = [[0.5, 'sit'], [0.75, 'sit'], [2.1, 'idle'], [2.25, 'idle'], [3.9, 'sit'], [5.2, 'idle']];
-    spots.forEach(([a, act], i) => {
+    for (const [i, [a, act]] of spots.entries()) {
       const x = O.x + Math.cos(a) * r, z = O.z + Math.sin(a) * r, y = groundHeight(x, z);
       const p = person(i < 3 ? looks.tourist(i + 20) : looks.local(i));
-      if (act === 'sit') { const s = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.42, 0.6), slabs); s.position.set(x, y + 0.21, z); s.rotation.y = Math.atan2(O.x - x, O.z - z); s.castShadow = s.receiveShadow = true; scene.add(s); }
+      if (act === 'sit') { const s = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.42, 0.6), slabs); s.position.set(x, y + 0.21, z); s.rotation.y = Math.atan2(O.x - x, O.z - z); s.castShadow = s.receiveShadow = true; adopt(scene, s); }
       oasis.stand.push({ p, x, z, y: act === 'sit' ? y - 0.04 : y, face: Math.atan2(O.x - x, O.z - z) + (act === 'idle' ? (i % 2 ? 0.9 : -0.9) : 0), act });
-    });
+      yield;
+    }
     // a woman carrying water from the pool back toward the caravan's camp, and back
     const a = 1.4, from = { x: O.x + Math.cos(a) * (O.r + 2), z: O.z + Math.sin(a) * (O.r + 2) }, to = { x: O.x + Math.cos(a) * (O.r + 70), z: O.z + Math.sin(a) * (O.r + 70) };
     const p = person(looks.local(1), 'potHead');
     oasis.walkers.push({ p, path: track([from, { x: (from.x + to.x) / 2 + 8, z: (from.z + to.z) / 2 }, to]), s: 0, dir: 1, v: 0.95, wait: 0, x: from.x, z: from.z, facing: 0, carry: true });
+    oasis.made = true;
   }
 
   // ---- the desert safari ----
   const safari = { made: false, cars: [], x: OASIS.x, z: OASIS.z };
-  function makeSafari() {
-    safari.made = true;
+  function* makeSafari() {
     const S = layout.safari;
     if (!S) return;
     const loop = loopOf(S.pts.map(([x, z]) => ({ x, z })));
     const viewS = loop.sOf(S.view);
     const kinds = [() => new SafariJeep('#d8c8a0', 'DESERT SAFARI'), () => new SafariJeep('#4a6a3a', 'DESERT SAFARI'), () => new TrafficCar({ color: '#f2efe6' })];
-    kinds.forEach((mk, i) => {
-      const holder = new THREE.Group(); scene.add(holder);
-      const veh = mk(); consolidate(veh.root); holder.add(veh.root);
+    for (const [i, mk] of kinds.entries()) {
+      const holder = new THREE.Group();
+      const veh = mk(); yield;
+      consolidate(veh.root); holder.add(veh.root); yield;
       const driver = new Person({ dress: 'kurta', top: '#f4f2ec', bottom: '#f4f1e8', headwear: 'turban', turban: ['#e0612b', '#c4241c', '#f2b705'][i], mustache: true, skin: '#6e4530' });
       driver.noHit = true; driver.seatH = 0; driver.root.position.copy(veh.driverSeat); holder.add(driver.root);
       const riders = veh.seats.map((q, k) => { const p = new Person(looks.tourist(i * 3 + k + 4)); p.noHit = true; p.seatH = 0; p.root.position.copy(q); holder.add(p.root); return p; });
       // (the open jeeps: two more on the back benches)
       if (veh instanceof Jeep) for (const q of [new THREE.Vector3(-0.55, 1.06, -1.55), new THREE.Vector3(0.55, 1.06, -0.75)]) { const p = new Person(looks.tourist(i + 30 + q.z * 10)); p.noHit = true; p.seatH = 0; p.root.position.copy(q); p.root.rotation.y = q.x < 0 ? Math.PI / 2 : -Math.PI / 2; holder.add(p.root); riders.push(p); }
-      addTinyCull(holder);
+      yield;
+      adopt(scene, holder);
       safari.cars.push({ holder, veh, driver, riders, loop, s: (i / kinds.length) * loop.L + 5, v: 0, cruise: 6.2 - i * 0.4, viewS, wait: 0, done: -1, len: veh.len ?? 4.3, x: 0, z: 0, heading: 0, pitch: 0, roll: 0, steer: 0 });
-    });
+      yield;
+    }
+    safari.made = true;
   }
+  onDemand({ name: 'visitors at the fort', x: FORT.x, z: FORT.z, r: 900, build: makeFort });
+  onDemand({ name: 'folk at the oasis', x: OASIS.x, z: OASIS.z, r: 800, build: makeOasis });
+  onDemand({ name: 'the desert safari', x: OASIS.x, z: OASIS.z, r: 1100, build: makeSafari });
 
   const walk = (w, dt) => {
     let sp = 0;
@@ -213,10 +222,6 @@ export function buildOutLife(scene, hooks = {}) {
     update(dt, player, obstacles = () => []) {
       frame++;
       const near = (o, r) => Math.abs(o.x - player.x) + Math.abs(o.z - player.z) < r;
-      // made as the boy comes within reach (one a frame at most)
-      if (!fort.made && near(fort, 900)) makeFort();
-      else if (!oasis.made && near(oasis, 800)) makeOasis();
-      else if (!safari.made && near(safari, 1000)) makeSafari();
       if (fort.made) {
         const on = near(fort, 650) && !night;
         show(fort.walkers, on); show(fort.stand, on);

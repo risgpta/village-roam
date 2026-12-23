@@ -1,6 +1,6 @@
 // Two more rides: a green-and-yellow auto rickshaw the boy can drive, and a wooden rowing boat at the ghat.
 import * as THREE from 'three';
-import { mergeGeometries } from './merge.js';
+import { mergeGeometries, keepArrays } from './merge.js';
 import { kept } from './mats.js';
 import { ellipsoid, lathe } from './shapes.js';
 import { ik2 } from './bicycle.js';
@@ -22,6 +22,8 @@ function steerWheels(v, steer, dt) {
 // blocks. rim: a pressed steel wheel — a rolled lip, a dished well, a raised ring with cooling slots, a domed hub
 // cap and wheel nuts. Geometry is cached per size, so many wheels cost little.
 const _wcache = new Map();
+// (a wheel's shapes keep their arrays on this side, unlike other merged ones: a vehicle built later on merges them
+// into its own again)
 function tyreGeos(r, w) {
   const key = r.toFixed(3) + ':' + w.toFixed(3);
   if (_wcache.has(key)) return _wcache.get(key);
@@ -45,6 +47,7 @@ function tyreGeos(r, w) {
   for (let k = 0; k < 5; k++) for (const sx of [-1, 1]) { const a = (k / 5) * Math.PI * 2; steel.push(new THREE.CylinderGeometry(ri * 0.05, ri * 0.05, w * 0.1, 6).rotateZ(Math.PI / 2).translate(sx * w * 0.22, Math.cos(a) * ri * 0.33, Math.sin(a) * ri * 0.33)); }
   for (const sx of [-1, 1]) steel.push(new THREE.SphereGeometry(ri * 0.23, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).rotateZ(-sx * Math.PI / 2).scale(0.5, 1, 1).translate(sx * w * 0.2, 0, 0));
   const out = { letters, rubberAll: mergeGeometries([carcass, tread, ...vents]), steelAll: mergeGeometries(steel) };
+  for (const k in out) keepArrays(out[k]);
   _wcache.set(key, out);
   return out;
 }
@@ -150,7 +153,7 @@ export function consolidateFlat(group, kind = null) {
         return gg;
       }));
       geo.computeBoundingSphere();
-      if (key) { geo.userData.shared = true; MERGED.set(key, geo); } // (shared: consolidate() mustn't fold it into something else)
+      if (key) { keepArrays(geo).userData.shared = true; MERGED.set(key, geo); } // (shared: consolidate() mustn't fold it into something else)
     }
     const merged = new THREE.Mesh(geo, m);
     merged.castShadow = !m.transparent; merged.receiveShadow = true; // (glass throws no shadow)
@@ -1723,7 +1726,7 @@ function tractorTyreGeos(r, w, front = false) {
   if (!front) for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + 0.3; for (const sx of [-1, 1]) dark.push(new THREE.CylinderGeometry(ri * 0.11, ri * 0.11, 0.01, 12).rotateZ(Math.PI / 2).translate(sx * w * 0.11, Math.cos(a) * ri * 0.62, Math.sin(a) * ri * 0.62)); }
   dark.push(new THREE.CylinderGeometry(0.008, 0.008, 0.06, 5).rotateZ(Math.PI / 2).translate(w * 0.36, ri * 0.85, 0));
   const strip = (list) => mergeGeometries(list.map((g) => { const q = g.index ? g.toNonIndexed() : g; for (const a of Object.keys(q.attributes)) if (a !== 'position' && a !== 'normal') q.deleteAttribute(a); return q; }));
-  const out = { rubber: strip([...rubber, ...dark]), steel: strip(steel) };
+  const out = { rubber: keepArrays(strip([...rubber, ...dark])), steel: keepArrays(strip(steel)) };
   _ttCache.set(key, out);
   return out;
 }

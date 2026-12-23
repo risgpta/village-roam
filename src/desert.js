@@ -2,8 +2,9 @@
 // and prickly pear, dark ker bushes, tufts of pale sewan grass, a few weathered rocks and old bones; three
 // little sandstone chhatris (cenotaphs) on a platform by the oasis; two herds of camels with their herders,
 // and a camel caravan — a herder in a red turban leading a string of laden camels on a long loop through the
-// dunes, stopping at the oasis to let them drink. The plants are merged tile by tile (streamed in and out by
-// distance); the animals are made the first time the boy comes near.
+// dunes, stopping at the oasis to let them drink. Where everything stands (and what blocks the way) is settled at
+// load; the plants themselves are made and merged tile by tile as the boy comes toward them, from further off than
+// the haze lets anyone see (then streamed in and out by distance), and the animals the first time he comes near.
 import * as THREE from 'three';
 import { mergeGeometries } from './merge.js';
 import { DESERT, OASIS, FORT, desertBig, dirtMask, heightAt, groundHeight, colliders, layout } from './world.js';
@@ -12,7 +13,8 @@ import { khejriGeos } from './fort.js';
 import { Goat } from './animals.js';
 import { Person } from './people.js';
 import { makeHerd, updateHerd } from './hillife.js';
-import { addTinyCull } from './perf.js';
+import { streamPiece } from './perf.js';
+import { onDemand, adopt } from './ondemand.js';
 
 const damp = (dt, r) => 1 - Math.exp(-dt * r);
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -61,20 +63,29 @@ export function buildDesert(scene, hooks = {}) {
     stone: new THREE.MeshStandardMaterial({ color: '#d0aa72', roughness: 0.9 }),
   };
   // the plants and rocks, tile by tile (600 m tiles), each tile one mesh: every kind of thing in it told apart by
-  // its colour per vertex (one draw for a whole tile of desert)
+  // its colour per vertex (one draw for a whole tile of desert). Each thing is noted down here as where it stands
+  // and how to make it, from its own seed.
   const TILE = 600, tiles = new Map();
-  const tileOf = (x, z) => { const k = Math.floor(x / TILE) * 1000 + Math.floor(z / TILE); let t = tiles.get(k); if (!t) tiles.set(k, (t = [])); return t; };
+  let nThings = 0;
+  const add = (x, z, make, sink = 0.05) => {
+    const i = Math.floor(x / TILE), j = Math.floor(z / TILE), k = i * 1000 + j;
+    if (!tiles.has(k)) tiles.set(k, { x: (i + 0.5) * TILE, z: (j + 0.5) * TILE, things: [] });
+    tiles.get(k).things.push({ x, z, make, sink, seed: 6641 + 131 * nThings++ });
+  };
   const _c = new THREE.Color();
-  const add = (x, z, mat, geos, ry = 0, sink = 0.05) => {
-    const t = tileOf(x, z), y = heightAt(x, z) - sink;
-    _c.copy(mats[mat].color).offsetHSL(0, 0, (R() - 0.5) * 0.06);
-    for (const g of geos) {
-      const q = g.index ? g.toNonIndexed() : g; q.rotateY(ry); q.translate(x, y, z);
-      for (const a of Object.keys(q.attributes)) if (a !== 'position' && a !== 'normal') q.deleteAttribute(a);
-      const n = q.attributes.position.count, c = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { c[i * 3] = _c.r; c[i * 3 + 1] = _c.g; c[i * 3 + 2] = _c.b; }
-      q.setAttribute('color', new THREE.BufferAttribute(c, 3));
-      t.push(q);
+  // (parts: [material, geometries, turned by])
+  const buildThing = (t, out) => {
+    const R = rng(t.seed), y = heightAt(t.x, t.z) - t.sink;
+    for (const [mat, geos, ry = 0] of t.make(R)) {
+      _c.copy(mats[mat].color).offsetHSL(0, 0, (R() - 0.5) * 0.06);
+      for (const g of geos) {
+        const q = g.index ? g.toNonIndexed() : g; q.rotateY(ry); q.translate(t.x, y, t.z);
+        for (const a of Object.keys(q.attributes)) if (a !== 'position' && a !== 'normal') q.deleteAttribute(a);
+        const n = q.attributes.position.count, c = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { c[i * 3] = _c.r; c[i * 3 + 1] = _c.g; c[i * 3 + 2] = _c.b; }
+        q.setAttribute('color', new THREE.BufferAttribute(c, 3));
+        out.push(q);
+      }
     }
   };
   const vegMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
@@ -83,38 +94,50 @@ export function buildDesert(scene, hooks = {}) {
   const free = (x, z, r) => !placed.some((p) => Math.abs(p.x - x) < p.r + r && Math.abs(p.z - z) < p.r + r);
   const rnd = () => { const a = R() * Math.PI * 2, d = Math.sqrt(R()) * DESERT.r * 1.05; return { x: DESERT.x + Math.cos(a) * d, z: DESERT.z + Math.sin(a) * d }; };
   const scatter = (n, r, fn) => { for (let i = 0, k = 0; i < n * 12 && k < n; i++) { const { x, z } = rnd(); if (!open(x, z, r) || !free(x, z, r)) continue; placed.push({ x, z, r }); fn(x, z); k++; } };
-  scatter(80, 3, (x, z) => { const t = khejriGeos(R, 0.9 + R() * 0.6), ry = R() * 6.28; add(x, z, 'bark', t.bark, ry); add(x, z, 'leaf', t.leaf, ry); colliders.push({ kind: 'c', x, z, r: 0.3 }); });
-  scatter(130, 1.2, (x, z) => { add(x, z, 'cactus', R() < 0.6 ? cactusGeos(R) : pearGeos(R), R() * 6.28); colliders.push({ kind: 'c', x, z, r: 0.45 }); });
-  scatter(340, 1.0, (x, z) => add(x, z, 'ker', kerGeos(R, 0.7 + R() * 0.7), R() * 6.28, 0.15));
-  scatter(1500, 0.4, (x, z) => add(x, z, 'grass', tuftGeos(R, 0.8 + R() * 0.6), R() * 6.28, 0.02));
-  scatter(45, 2, (x, z) => { const s = 0.6 + R() * 1.4; add(x, z, 'rock', [new THREE.IcosahedronGeometry(s, 0).scale(1.3, 0.6, 1)], R() * 6.28, s * 0.25); if (s > 1.2) colliders.push({ kind: 'c', x, z, r: s * 1.1 }); });
+  scatter(80, 3, (x, z) => { add(x, z, (R) => { const t = khejriGeos(R, 0.9 + R() * 0.6), ry = R() * 6.28; return [['bark', t.bark, ry], ['leaf', t.leaf, ry]]; }); colliders.push({ kind: 'c', x, z, r: 0.3 }); });
+  scatter(130, 1.2, (x, z) => { add(x, z, (R) => [['cactus', R() < 0.6 ? cactusGeos(R) : pearGeos(R), R() * 6.28]]); colliders.push({ kind: 'c', x, z, r: 0.45 }); });
+  scatter(340, 1.0, (x, z) => add(x, z, (R) => [['ker', kerGeos(R, 0.7 + R() * 0.7), R() * 6.28]], 0.15));
+  scatter(1500, 0.4, (x, z) => add(x, z, (R) => [['grass', tuftGeos(R, 0.8 + R() * 0.6), R() * 6.28]], 0.02));
+  scatter(45, 2, (x, z) => { const s = 0.6 + R() * 1.4; add(x, z, (R) => [['rock', [new THREE.IcosahedronGeometry(s, 0).scale(1.3, 0.6, 1)], R() * 6.28]], s * 0.25); if (s > 1.2) colliders.push({ kind: 'c', x, z, r: s * 1.1 }); });
   // bleached bones half sunk in the sand: a camel's skull, a few ribs
-  scatter(6, 2, (x, z) => { const g = [new THREE.SphereGeometry(0.22, 8, 6).scale(1, 0.7, 1.7).translate(0, 0.12, 0)]; for (let k = 0; k < 5; k++) g.push(new THREE.TorusGeometry(0.4, 0.03, 4, 10, Math.PI).rotateY(Math.PI / 2).translate(0.9 + k * 0.18, 0.02, 0)); add(x, z, 'bone', g, R() * 6.28, 0.04); });
+  scatter(6, 2, (x, z) => add(x, z, (R) => { const g = [new THREE.SphereGeometry(0.22, 8, 6).scale(1, 0.7, 1.7).translate(0, 0.12, 0)]; for (let k = 0; k < 5; k++) g.push(new THREE.TorusGeometry(0.4, 0.03, 4, 10, Math.PI).rotateY(Math.PI / 2).translate(0.9 + k * 0.18, 0.02, 0)); return [['bone', g, R() * 6.28]]; }, 0.04));
   // the chhatris by the oasis: three domed cenotaphs on a low sandstone platform
   {
-    const a = 2.4, cx = OASIS.x + Math.cos(a) * (OASIS.r + 34), cz = OASIS.z + Math.sin(a) * (OASIS.r + 34), g = [];
-    g.push(new THREE.BoxGeometry(16, 1.0, 7).translate(0, 0.3, 0));
-    for (const [dx, s] of [[-5, 1], [0, 1.25], [5, 1]]) {
-      for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.push(new THREE.CylinderGeometry(0.13 * s, 0.15 * s, 2.3 * s, 8).translate(dx + px * 1.2 * s, 0.8 + 1.15 * s, pz * 1.2 * s));
-      g.push(new THREE.BoxGeometry(3.2 * s, 0.28, 3.2 * s).translate(dx, 0.8 + 2.4 * s, 0));
-      g.push(new THREE.SphereGeometry(1.35 * s, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).translate(dx, 0.8 + 2.5 * s, 0));
-      g.push(new THREE.ConeGeometry(0.12 * s, 0.6 * s, 6).translate(dx, 0.8 + 4.0 * s, 0));
-    }
-    add(cx, cz, 'stone', g, a + Math.PI / 2, 0.3);
+    const a = 2.4, cx = OASIS.x + Math.cos(a) * (OASIS.r + 34), cz = OASIS.z + Math.sin(a) * (OASIS.r + 34);
+    const make = () => {
+      const g = [];
+      g.push(new THREE.BoxGeometry(16, 1.0, 7).translate(0, 0.3, 0));
+      for (const [dx, s] of [[-5, 1], [0, 1.25], [5, 1]]) {
+        for (const [px, pz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.push(new THREE.CylinderGeometry(0.13 * s, 0.15 * s, 2.3 * s, 8).translate(dx + px * 1.2 * s, 0.8 + 1.15 * s, pz * 1.2 * s));
+        g.push(new THREE.BoxGeometry(3.2 * s, 0.28, 3.2 * s).translate(dx, 0.8 + 2.4 * s, 0));
+        g.push(new THREE.SphereGeometry(1.35 * s, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).translate(dx, 0.8 + 2.5 * s, 0));
+        g.push(new THREE.ConeGeometry(0.12 * s, 0.6 * s, 6).translate(dx, 0.8 + 4.0 * s, 0));
+      }
+      return [['stone', g, a + Math.PI / 2]];
+    };
+    add(cx, cz, make, 0.3);
     colliders.push({ kind: 'c', x: cx, z: cz, r: 1.0 });
     layout.chhatris = { x: cx, z: cz };
   }
   const root = new THREE.Group();
   root.userData.stream = true;
-  for (const t of tiles.values()) { const m = new THREE.Mesh(mergeGeometries(t), vegMat); m.castShadow = m.receiveShadow = true; root.add(m); }
-  tiles.clear(); // (the thousands of little pieces they were made from can go)
+  for (const t of tiles.values()) onDemand({ name: 'desert plants', x: t.x, z: t.z, r: 2050, *build() {
+    const geos = [];
+    for (let i = 0; i < t.things.length; i++) { buildThing(t.things[i], geos); if (i % 24 === 23) yield; }
+    yield;
+    const m = new THREE.Mesh(mergeGeometries(geos), vegMat); m.castShadow = m.receiveShadow = true;
+    t.things = null;
+    m.geometry.computeBoundingSphere();
+    yield;
+    streamPiece(root, adopt(scene, m, { parent: root, tiny: false }));
+  } });
   scene.add(root);
 
   // ---- the animals ----
   const raj = (i) => ({ dress: 'dhoti', top: ['#f4f1e8', '#f2efe6', '#e9dcc3'][i % 3], bottom: '#f4f1e8', skin: ['#6e4530', '#7a4c33', '#5e3a28'][i % 3], mustache: true, beard: i % 2 === 1, headwear: 'turban', turban: ['#c4241c', '#e0612b', '#f2b705'][i % 3] });
   const herdSpots = [{ x: OASIS.x - 60, z: OASIS.z + 45 }, { x: DESERT.x - 230, z: DESERT.z - 260 }, { x: DESERT.x + 260, z: DESERT.z + 160 }];
   const herds = [];
-  let made = false, night = false;
+  let night = false;
   // the caravan's loop: from the desert's north-west edge (near the fort road) east over the dunes, down to the
   // oasis, round the south and back
   const loopPts = [[880, 2830], [1180, 2760], [1480, 2800], [1660, 2930], [OASIS.x - 18, OASIS.z - 22], [1880, 3170], [1700, 3420], [1380, 3460], [1100, 3300], [930, 3050]].map(([x, z]) => ({ x, z }));
@@ -122,13 +145,12 @@ export function buildDesert(scene, hooks = {}) {
   const at = (s) => { s = ((s % loop.L) + loop.L) % loop.L; let i = 0; while (loop.S[i + 1] < s) i++; const a = loopPts[i], b = loopPts[(i + 1) % loopPts.length], t = (s - loop.S[i]) / (loop.S[i + 1] - loop.S[i]); return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }; };
   const oasisS = loop.S[4];
   let caravan = null;
-  function make() {
-    made = true;
+  function* make() {
     const R2 = rng(6650);
-    herdSpots.forEach((sp, i) => { const h = makeHerd(scene, { kind: 'camel', at: sp, R: R2, herder: raj(i), rangeM: 90 }); herds.push(h); });
+    for (const [i, sp] of herdSpots.entries()) herds.push(yield* makeHerd(scene, { kind: 'camel', at: sp, R: R2, herder: raj(i), rangeM: 90 }));
     // the caravan: the herder on foot leading four camels in a string, the first ridden-saddled, the others laden
     const man = new Person({ ...raj(3), turban: '#c4241c', vest: '#5a3a26' });
-    man.prop('stick', true); scene.add(man.root);
+    man.prop('stick', true);
     const lead = { x: loopPts[0].x, z: loopPts[0].z, facing: 0, moving: true, home: { x: loopPts[0].x, z: loopPts[0].z, r: 10 } };
     const camels = [];
     const packM = [new THREE.MeshStandardMaterial({ color: '#d8c8a0', roughness: 0.95 }), new THREE.MeshStandardMaterial({ color: '#b8322b', roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: '#2a5a8a', roughness: 0.9 })];
@@ -136,11 +158,13 @@ export function buildDesert(scene, hooks = {}) {
       const c = new Goat([['#c49a62', '#e2c89a', 1], ['#b08454', '#e2c89a', 0], ['#d2aa72', '#e2c89a', 0], ['#a87a4a', '#e2c89a', 0]][i], 1.0 + R2() * 0.06, lead.home, R2, null, 'camel');
       c.leader = lead; c.slot = { b: 1.6 + i * 3.9, s: 0 };
       if (i > 0) for (const sx of [-1, 1]) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 7).scale(0.8, 1, 1.15), packM[(i + (sx > 0 ? 1 : 0)) % 3]); b.position.set(sx * 0.42, 0.25, -0.05); b.castShadow = true; c.body.add(b); }
-      scene.add(c.root); c.root.position.set(lead.x, heightAt(lead.x, lead.z), lead.z); addTinyCull(c.root); camels.push(c);
+      c.root.position.set(lead.x, heightAt(lead.x, lead.z), lead.z); adopt(scene, c.root); camels.push(c);
+      yield;
     }
-    man.root.position.set(lead.x, heightAt(lead.x, lead.z), lead.z); addTinyCull(man.root);
+    man.root.position.set(lead.x, heightAt(lead.x, lead.z), lead.z); adopt(scene, man.root);
     caravan = { man, lead, camels, s: 0, wait: 0, drank: false };
   }
+  onDemand({ name: 'the desert herds', x: DESERT.x, z: DESERT.z, r: DESERT.r + 900, build: make });
   return {
     get caravan() { return caravan; },
     setNight(v) { night = v; },
@@ -157,8 +181,6 @@ export function buildDesert(scene, hooks = {}) {
       return o;
     },
     update(dt, player) {
-      const dD = Math.hypot(player.x - DESERT.x, player.z - DESERT.z);
-      if (!made) { if (dD < DESERT.r + 900) make(); else return; }
       for (const h of herds) {
         const d = Math.hypot(h.lead.x - player.x, h.lead.z - player.z), on = d < 450;
         h.man.root.visible = on; for (const a of h.animals) a.root.visible = on;

@@ -1,7 +1,7 @@
 // A small black roadster bicycle the boy can ride: spoked wheels, steerable fork, turning cranks,
 // and an IK pose that puts his feet on the pedals and hands on the handlebar.
 import * as THREE from 'three';
-import { mergeGeometries } from './merge.js';
+import { mergeGeometries, keepArrays } from './merge.js';
 import { ellipsoid } from './shapes.js';
 import { consolidateFlat } from './vehicles.js';
 import { std, newPaint, M, Lights, lensGeo, plateSlot, sheet, loft, bar, rod, pipe, guard } from './bodywork.js';
@@ -53,7 +53,7 @@ function wheel(mats, fat = 1) {
   for (const sx of [-1, 1]) spokes.push(new THREE.CylinderGeometry(0.03, 0.03, 0.004, 16).rotateZ(Math.PI / 2).translate(sx * 0.028, 0, 0));
   spokes.push(new THREE.CylinderGeometry(0.003, 0.003, 0.03, 5).translate(0, rr - 0.005, 0));
   if (fat > 1.4) for (const sx of [-1, 1]) spokes.push(new THREE.CylinderGeometry(0.062, 0.07, 0.03, 20).rotateZ(-sx * Math.PI / 2).translate(sx * 0.03, 0, 0)); // brake drums
-  WHEELS.set(key, { rub: mergeGeometries(rub), rim: mergeGeometries([...rimGeo, ...spokes]) });
+  WHEELS.set(key, { rub: keepArrays(mergeGeometries(rub)), rim: keepArrays(mergeGeometries([...rimGeo, ...spokes])) });
   return wheel(mats, fat);
 }
 const WHEELS = new Map();

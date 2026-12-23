@@ -1,7 +1,8 @@
 // Runs the big bakes (terrain heights and colours, grass data, the area map) on several CPU cores at once.
 // Each worker builds its own copy of the world, then works through its share of the bands; the bands are stitched into one array per job. If workers aren't available, the same functions run
-// here on the main thread instead.
-import { BAKE, bakeRows } from './bakers.js';
+// here on the main thread instead. (Nothing here imports the world: gate.js sets the bakes going first of all, and
+// they get on with it while the game itself is still loading.)
+import { BAKE_N } from './bakesizes.js';
 import workerUrl from './bake.worker.js?worker&url';
 // the terrain heights baked at build time (scripts/bake.mjs), if this build has them: the workers fetch them
 // and skip the costly part of every bake (a glob, so a checkout that hasn't baked yet still runs, baking it all)
@@ -12,7 +13,7 @@ const BAND = 48; // rows per piece of work
 export function startBakes(kinds) {
   const jobs = new Map(), queue = [];
   for (const kind of kinds) {
-    const { N } = BAKE[kind];
+    const N = BAKE_N[kind];
     const ring = kind.startsWith('ring');
     const per = kind === 'color' || kind === 'map' || ring ? 4 : 1; // elements per pixel in the result
     const Arr = kind === 'height' || ring ? Float32Array : kind === 'grass' ? Uint16Array : Uint8ClampedArray;
@@ -28,7 +29,8 @@ export function startBakes(kinds) {
   globalThis.__bakeTimes = {};
   for (const [k, p] of Object.entries(result)) p.then(() => { globalThis.__bakeTimes[k] = Math.round(performance.now() - t0); });
 
-  const runHere = () => { // no workers: do it all here, a piece at a time so the page stays alive
+  const runHere = async () => { // no workers: do it all here, a piece at a time so the page stays alive
+    const { bakeRows } = await import('./bakers.js');
     const step = () => {
       const t0 = performance.now();
       while (queue.length && performance.now() - t0 < 30) { const q = queue.shift(); jobs.get(q.kind).put(q.j0, bakeRows(q.kind, q.j0, q.j1)); }

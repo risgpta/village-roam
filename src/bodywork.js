@@ -4,7 +4,7 @@
 // roof run across from one side to the other. Materials are shared by all the vehicles; a lamp switches on by
 // changing from the unlit shared material to the lit one, so no vehicle needs lamps of its own.
 import * as THREE from 'three';
-import { mergeGeometries } from './merge.js';
+import { mergeGeometries, keepArrays } from './merge.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -107,7 +107,7 @@ export class Lights {
     for (const [role, list] of Object.entries(this.geos)) {
       const key = kind && kind + role;
       const geo = (key && LAMP_GEO.get(key)) || (list.length > 1 ? mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))) : list[0]);
-      if (key) LAMP_GEO.set(key, geo);
+      if (key) LAMP_GEO.set(key, keepArrays(geo));
       const mesh = new THREE.Mesh(geo, lampMat({ head: 'head0', tail: 'tail0', rev: 'rev0', l: 'ind0', r: 'ind0' }[role]));
       mesh.userData.keep = true; mesh.receiveShadow = true;
       parent.add(mesh); this.sets.push([role, mesh]);

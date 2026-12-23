@@ -1,11 +1,13 @@
 // Life in the two villages out by the ring line. Wheatfield: Punjabi farmers in bright turbans, cows by the
 // haystacks. Whitesands: Kutchi herders, women in deep red and black, goats and a camel among the round huts.
 // A handful of people in each go about the day: women fetching water in pots on their heads, men talking on
-// charpais, an old man leaning on his stick, children chasing about, a farmer bringing in hay.
+// charpais, an old man leaning on his stick, children chasing about, a farmer bringing in hay. Each village's
+// people and animals are made when the boy first comes within reach of it (they're seen from 360 m).
 import { Person } from './people.js';
 import { Goat } from './animals.js';
 import { groundHeight, resolveCollisions } from './world.js';
 import { rng } from './noise.js';
+import { onDemand, adopt } from './ondemand.js';
 
 const damp = (dt, r) => 1 - Math.exp(-dt * r);
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -41,62 +43,64 @@ const kid = (i) => ({ dress: i % 2 ? 'saree' : 'shorts', k: 0.66, headScale: 1.2
 export function buildHamlets(scene, villages) {
   const R = rng(4417);
   const all = [];
-  for (const v of villages) {
+  for (const [vi, v] of villages.entries()) {
     const L = LOOKS[v.style] ?? LOOKS.punjab;
     const homes = v.homes.length ? v.homes : [{ x: v.x + 10, z: v.z, rot: 0 }];
     const doorOf = (h) => ({ x: h.x + Math.sin(h.rot) * 4.2, z: h.z + Math.cos(h.rot) * 4.2 });
     const centre = { x: v.x, z: v.z };
-    const folk = [];
-    const add = (o, role, extra = {}) => {
-      const p = new Person(o);
-      scene.add(p.root);
-      const h = homes[Math.floor(R() * homes.length)], d = doorOf(h);
-      const f = { p, role, x: d.x, z: d.z, tx: d.x, tz: d.z, face: R() * 6.28, timer: R() * 8, speed: 0, ...extra };
-      folk.push(f);
-      return f;
-    };
-    // women fetching water, a woman at her door, men on a charpai, an old man with his stick, children, a farmer
-    for (let i = 0; i < 2; i++) { const f = add(L.woman(i), 'water'); f.p.prop('potHead', true); }
-    add(L.woman(2), 'door');
-    for (let i = 0; i < 2; i++) { const f = add(L.man(i), 'talk'); f.x = centre.x + (i ? 1.6 : -1.6); f.z = centre.z + 3; f.face = i ? -Math.PI / 2 : Math.PI / 2; }
-    { const f = add(L.man(2), 'elder'); f.p.prop('stick', true); }
-    for (let i = 0; i < 2; i++) add(kid(i + (v.style === 'kutch' ? 2 : 0)), 'kid');
-    { const f = add(L.man(3), 'farmer'); f.p.prop('hay', true); }
-    // the canal villages are big, busy places: more of everyone
-    if (v.canal || v.big) {
-      for (let i = 0; i < 3; i++) { const f = add(L.woman(i + 3), 'water'); f.p.prop(i === 1 ? 'bundle' : 'potHead', true); }
-      for (let i = 0; i < 2; i++) add(L.woman(i + 1), 'door');
-      for (let i = 0; i < 3; i++) add(kid(i), 'kid');
-      for (let i = 0; i < 2; i++) { const f = add(L.man(i + 4), 'farmer'); f.p.prop(i ? 'stick' : 'hay', true); }
-      for (let i = 0; i < 2; i++) { const f = add(L.man(i + 1), 'talk'); f.x = centre.x + (i ? 1.6 : -1.6); f.z = centre.z - 3; f.face = i ? -Math.PI / 2 : Math.PI / 2; }
-      { const f = add(L.man(5), 'elder'); f.p.prop('stick', true); }
-    }
-    // the big villages are bigger still: more women at the well and in the doorways, more children, men at the
-    // tea stall, farmers going out to the fields
-    if (v.big) {
-      for (let i = 0; i < 3; i++) { const f = add(L.woman(i + 6), 'water'); f.p.prop('potHead', true); }
-      for (let i = 0; i < 3; i++) add(L.woman(i + 4), 'door');
-      for (let i = 0; i < 3; i++) add(kid(i + 1), 'kid');
-      for (let i = 0; i < 3; i++) { const f = add(L.man(i + 6), 'farmer'); f.p.prop(['hay', 'stick', 'bundle'][i], true); }
-      for (let i = 0; i < 2; i++) { const f = add(L.man(i + 3), 'talk'); f.x = centre.x + 4 + (i ? 1.6 : -1.6); f.z = centre.z; f.face = i ? -Math.PI / 2 : Math.PI / 2; }
-      for (let i = 0; i < 2; i++) { const f = add(L.man(i + 7), 'elder'); f.p.prop('stick', true); }
-    }
-    // the animals: cows at Wheatfield; goats and a decorated camel at Whitesands
-    const animals = [];
-    const pen = { x: v.x + Math.cos(v.th + Math.PI) * 44, z: v.z + Math.sin(v.th + Math.PI) * 44, r: 14 };
-    if (v.style === 'kutch') {
-      for (let i = 0; i < 5; i++) animals.push(new Goat([['#1d1a19', '#2a2524'], ['#5a3a26', '#e8e0d2'], ['#efe9dd', '#d9cdb8']][i % 3], 0.95 + R() * 0.1, pen, R));
-      animals.push(new Goat(['#c49a62', '#e2c89a', 1], 1, { ...pen, r: 10 }, R, null, 'camel'));
-    } else for (let i = 0; i < 2; i++) animals.push(new Goat([['#ece6da'], ['#b98e64']][i], 0.95, pen, R, null, 'cow'));
-    // and in the big villages a flock of goats, a buffalo or two, and (in Redrock) a camel
-    if (v.big) {
-      const pen2 = { x: v.x + Math.cos(v.th) * 60, z: v.z + Math.sin(v.th) * 60, r: 14 };
-      for (let i = 0; i < 6; i++) animals.push(new Goat([['#1d1a19', '#2a2524'], ['#5a3a26', '#e8e0d2'], ['#efe9dd', '#d9cdb8']][i % 3], 0.95 + R() * 0.1, pen2, R));
-      for (let i = 0; i < 2; i++) animals.push(new Goat([['#2a2624'], ['#ece6da']][i], 1.0, pen, R, null, 'cow'));
-      if (v.style === 'raj') animals.push(new Goat(['#c49a62', '#e2c89a', 1], 1, { ...pen2, r: 10 }, R, null, 'camel'));
-    }
-    for (const a of animals) scene.add(a.root);
+    const folk = [], animals = [];
     all.push({ v, folk, animals, homes, doorOf, centre });
+    onDemand({ name: `the people of ${v.name}`, x: v.x, z: v.z, r: 820, *build() {
+      const R = rng(4418 + vi);
+      const add = (o, role, extra = {}) => {
+        const p = new Person(o);
+        adopt(scene, p.root);
+        const h = homes[Math.floor(R() * homes.length)], d = doorOf(h);
+        const f = { p, role, x: d.x, z: d.z, tx: d.x, tz: d.z, face: R() * 6.28, timer: R() * 8, speed: 0, ...extra };
+        folk.push(f);
+        return f;
+      };
+      // women fetching water, a woman at her door, men on a charpai, an old man with his stick, children, a farmer
+      for (let i = 0; i < 2; i++) { const f = add(L.woman(i), 'water'); f.p.prop('potHead', true); yield; }
+      add(L.woman(2), 'door'); yield;
+      for (let i = 0; i < 2; i++) { const f = add(L.man(i), 'talk'); f.x = centre.x + (i ? 1.6 : -1.6); f.z = centre.z + 3; f.face = i ? -Math.PI / 2 : Math.PI / 2; yield; }
+      { const f = add(L.man(2), 'elder'); f.p.prop('stick', true); yield; }
+      for (let i = 0; i < 2; i++) { add(kid(i + (v.style === 'kutch' ? 2 : 0)), 'kid'); yield; }
+      { const f = add(L.man(3), 'farmer'); f.p.prop('hay', true); yield; }
+      // the canal villages are big, busy places: more of everyone
+      if (v.canal || v.big) {
+        for (let i = 0; i < 3; i++) { const f = add(L.woman(i + 3), 'water'); f.p.prop(i === 1 ? 'bundle' : 'potHead', true); yield; }
+        for (let i = 0; i < 2; i++) { add(L.woman(i + 1), 'door'); yield; }
+        for (let i = 0; i < 3; i++) { add(kid(i), 'kid'); yield; }
+        for (let i = 0; i < 2; i++) { const f = add(L.man(i + 4), 'farmer'); f.p.prop(i ? 'stick' : 'hay', true); yield; }
+        for (let i = 0; i < 2; i++) { const f = add(L.man(i + 1), 'talk'); f.x = centre.x + (i ? 1.6 : -1.6); f.z = centre.z - 3; f.face = i ? -Math.PI / 2 : Math.PI / 2; yield; }
+        { const f = add(L.man(5), 'elder'); f.p.prop('stick', true); yield; }
+      }
+      // the big villages are bigger still: more women at the well and in the doorways, more children, men at the
+      // tea stall, farmers going out to the fields
+      if (v.big) {
+        for (let i = 0; i < 3; i++) { const f = add(L.woman(i + 6), 'water'); f.p.prop('potHead', true); yield; }
+        for (let i = 0; i < 3; i++) { add(L.woman(i + 4), 'door'); yield; }
+        for (let i = 0; i < 3; i++) { add(kid(i + 1), 'kid'); yield; }
+        for (let i = 0; i < 3; i++) { const f = add(L.man(i + 6), 'farmer'); f.p.prop(['hay', 'stick', 'bundle'][i], true); yield; }
+        for (let i = 0; i < 2; i++) { const f = add(L.man(i + 3), 'talk'); f.x = centre.x + 4 + (i ? 1.6 : -1.6); f.z = centre.z; f.face = i ? -Math.PI / 2 : Math.PI / 2; yield; }
+        for (let i = 0; i < 2; i++) { const f = add(L.man(i + 7), 'elder'); f.p.prop('stick', true); yield; }
+      }
+      // the animals: cows at Wheatfield; goats and a decorated camel at Whitesands
+      const beast = (a) => { animals.push(a); adopt(scene, a.root); };
+      const pen = { x: v.x + Math.cos(v.th + Math.PI) * 44, z: v.z + Math.sin(v.th + Math.PI) * 44, r: 14 };
+      if (v.style === 'kutch') {
+        for (let i = 0; i < 5; i++) yield beast(new Goat([['#1d1a19', '#2a2524'], ['#5a3a26', '#e8e0d2'], ['#efe9dd', '#d9cdb8']][i % 3], 0.95 + R() * 0.1, pen, R));
+        yield beast(new Goat(['#c49a62', '#e2c89a', 1], 1, { ...pen, r: 10 }, R, null, 'camel'));
+      } else for (let i = 0; i < 2; i++) yield beast(new Goat([['#ece6da'], ['#b98e64']][i], 0.95, pen, R, null, 'cow'));
+      // and in the big villages a flock of goats, a buffalo or two, and (in Redrock) a camel
+      if (v.big) {
+        const pen2 = { x: v.x + Math.cos(v.th) * 60, z: v.z + Math.sin(v.th) * 60, r: 14 };
+        for (let i = 0; i < 6; i++) yield beast(new Goat([['#1d1a19', '#2a2524'], ['#5a3a26', '#e8e0d2'], ['#efe9dd', '#d9cdb8']][i % 3], 0.95 + R() * 0.1, pen2, R));
+        for (let i = 0; i < 2; i++) yield beast(new Goat([['#2a2624'], ['#ece6da']][i], 1.0, pen, R, null, 'cow'));
+        if (v.style === 'raj') yield beast(new Goat(['#c49a62', '#e2c89a', 1], 1, { ...pen2, r: 10 }, R, null, 'camel'));
+      }
+    } });
   }
 
   const pickTarget = (H, f) => {

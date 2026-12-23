@@ -6,6 +6,7 @@ import { quadruped, eyes, consolidate, gaitPolish, headShape, Peacock, Rabbit, G
 import { ellipsoid, limb, limbZ, bodyZ, taperTube, lathe, furMat } from './shapes.js';
 import { kept } from './mats.js';
 import { rng } from './noise.js';
+import { onDemand, adopt } from './ondemand.js';
 
 const mat = (c, r = 0.85, o = {}) => (r >= 0.85 && !Object.keys(o).length ? furMat(c, { rough: r }) : new THREE.MeshStandardMaterial({ color: c, roughness: r, ...o }));
 function part(geo, m, parent, x = 0, y = 0, z = 0) {
@@ -59,7 +60,7 @@ const leopardCoat = kept(() => {
   }
   return tex(c);
 });
-function crocSkin() {
+const crocSkin = kept(() => {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 256;
   const g = c.getContext('2d');
@@ -73,7 +74,7 @@ function crocSkin() {
   grd.addColorStop(0, 'rgba(190,180,130,0.7)'); grd.addColorStop(0.25, 'rgba(0,0,0,0)'); grd.addColorStop(0.75, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(190,180,130,0.7)');
   g.fillStyle = grd; g.fillRect(0, 0, 128, 256);
   return tex(c);
-}
+});
 
 // ---------------- mugger crocodile ----------------
 class Crocodile {
@@ -1033,111 +1034,129 @@ class JungleBirds {
   }
 }
 
+// Every band is made when the boy first comes within REACH of it (they're seen from 330 m), an animal at a time.
+const REACH = 780;
 export function buildWildlife(scene) {
-  const R = rng(31337);
-  const crocs = [[460, 1], [372, -1], [420, 1], [-340, -1], [-395, 1], [-450, -1]].map(([z, sd]) => [Math.sign(z) * warpR(Math.abs(z)), sd]).map(([z, side]) => new Crocodile(z, side, R));
-  const tiger = new Tiger({ ...WILD.tiger }, R);
-  const wolfHome = { ...WILD.wolf };
-  const leader = new Wolf(wolfHome, R, null, 0);
-  const wolves = [leader, new Wolf(wolfHome, R, leader, 1), new Wolf(wolfHome, R, leader, 2), new Wolf(wolfHome, R, leader, 3)];
-  const eHome = { ...WILD.elephant };
-  const matriarch = new Elephant(eHome, R, 1.0, null, false);
-  const elephants = [matriarch, new Elephant(eHome, R, 1.08, matriarch, true), new Elephant(eHome, R, 0.92, matriarch), new Elephant(eHome, R, 0.5, matriarch)];
-  const leopards = WILD.leopards.map((h) => new Tiger({ ...h }, R, 'leopard'));
-  // out by the ring line: the jungle's lions, hyenas, monkeys and snakes, buffalo in the valley, rhinos on the hills
   const J = JUNGLE_HOMES;
-  const lions = [new Tiger({ ...J.lions }, R, 'lion'), new Tiger({ ...J.lions }, R, 'lioness'), new Tiger({ ...J.lions }, R, 'lioness')];
-  for (const l of lions) { l.p.x += (R() - 0.5) * 12; l.p.z += (R() - 0.5) * 12; }
-  const hyLead = new Wolf({ ...J.hyenas }, R, null, 0, 'hyena');
-  const hyenas = [hyLead, new Wolf({ ...J.hyenas }, R, hyLead, 1, 'hyena'), new Wolf({ ...J.hyenas }, R, hyLead, 2, 'hyena')];
-  const bull = new Grazer({ ...J.buffalo }, R, 'buffalo', null, 1.12);
-  const buffalo = [bull, ...[0.95, 1, 0.9, 0.6].map((sc) => new Grazer({ ...J.buffalo }, R, 'buffalo', bull, sc))];
-  const rhinos = [new Grazer({ ...J.rhinos }, R, 'rhino', null, 1), new Grazer({ ...J.rhinos }, R, 'rhino', null, 0.95), new Grazer({ ...J.rhinos }, R, 'rhino', null, 0.55)];
-  // a few of the troop sit up in the trees nearest their patch
-  const nearTrees = layout.trees.filter((t) => Math.hypot(t.x - J.monkeys.x, t.z - J.monkeys.z) < 30).slice(0, 3);
-  const monkeys = [];
-  for (let i = 0; i < 7; i++) {
-    const t = i >= 4 ? nearTrees[i - 4] : null;
-    monkeys.push(new Monkey({ ...J.monkeys }, R, i, t ? { x: t.x + 0.6, z: t.z + 0.3, y: heightAt(t.x, t.z) + 3.4 * t.s } : null));
+  const all = [], leads = new Set();
+  const crocs = [], tigers = [], ambushers = [], leopards = [], jLeopards = [], wolves = [], elephants = [], lions = [], hyenas = [], jackals = [], buffalo = [], rhinos = [],
+    monkeys = [], snakes = [], deer = [], zebras = [], giraffes = [], sheep = [], bears = [], peacocks = [], rabbits = [], owls = [], birds = [], roamers = [];
+  let night = false, beastList = null;
+  let nBand = 0;
+  // a band at a place: its build yields each animal with the list it belongs to; its first is the leader the rest
+  // follow, which goes on walking even while nobody can see it
+  const band = (name, h, build, { lead = true } = {}) => {
+    const R = rng(31337 + 97 * nBand++);
+    onDemand({ name, x: h.x, z: h.z, r: REACH, *build() {
+      let first = true;
+      for (const [list, a] of build(R)) {
+        list.push(a); all.push(a); beastList = null;
+        if (first && lead) leads.add(a);
+        first = false;
+        adopt(scene, a.root);
+        yield;
+      }
+    } });
+  };
+  const at = (h) => ({ ...h });
+  for (const [z0, side] of [[460, 1], [372, -1], [420, 1], [-340, -1], [-395, 1], [-450, -1]]) {
+    const z = Math.sign(z0) * warpR(Math.abs(z0));
+    band('crocodile', { x: riverX(z), z }, function* (R) { yield [crocs, new Crocodile(z, side, R)]; }, { lead: false });
   }
-  const snakes = J.snakes.map((h, i) => new Snake({ ...h }, R, i === 0));
+  const alone = (name, h, make, list) => band(name, h, function* (R) { yield [list, make(R)]; }, { lead: false });
+  alone('tiger', WILD.tiger, (R) => new Tiger(at(WILD.tiger), R), tigers);
+  // a leader, and the rest behind it: [size, …more]
+  const herd = (name, h, list, make, rest) => band(name, h, function* (R) {
+    const lead = make(R, null, 0);
+    yield [list, lead];
+    for (let i = 0; i < rest.length; i++) yield [list, make(R, lead, i + 1, rest[i])];
+  });
+  const elephantHerd = (h, k0, tusker0, rest) => herd('elephants', h, elephants, (R, L, i, o) => (L ? new Elephant(at(h), R, o[0], L, o[1]) : new Elephant(at(h), R, k0, null, tusker0)), rest);
+  const wolfPack = (h, list, kind, n) => herd(kind ?? 'wolves', h, list, (R, L, i) => new Wolf(at(h), R, L, i, kind), Array(n - 1).fill(0));
+  const grazers = (h, list, kind, k0, rest) => herd(kind, h, list, (R, L, i, k) => new Grazer(at(h), R, kind, L, k ?? k0), rest);
+  const browsers = (h, list, kind, k0, rest, stag = false) => herd(kind, h, list, (R, L, i, k) => new Herbivore(at(h), R, kind, L, Array.isArray(k) ? k[0] : k ?? k0, L ? Array.isArray(k) : stag), rest);
+  wolfPack(WILD.wolf, wolves, undefined, 4);
+  elephantHerd(WILD.elephant, 1.0, false, [[1.08, true], [0.92], [0.5]]);
+  for (const h of WILD.leopards) alone('leopard', h, (R) => new Tiger(at(h), R, 'leopard'), leopards);
+  // out by the ring line: the jungle's lions, hyenas, monkeys and snakes, buffalo in the valley, rhinos on the hills
+  const pride = (h, spread) => band('lions', h, function* (R) {
+    for (const k of ['lion', 'lioness', 'lioness']) { const l = new Tiger(at(h), R, k); l.p.x += (R() - 0.5) * spread; l.p.z += (R() - 0.5) * spread; yield [lions, l]; }
+  }, { lead: false });
+  pride(J.lions, 12);
+  wolfPack(J.hyenas, hyenas, 'hyena', 3);
+  grazers(J.buffalo, buffalo, 'buffalo', 1.12, [0.95, 1, 0.9, 0.6]);
+  // (these rhinos and bears keep their own company: no leader among them)
+  const loners = (h, list, kind, sizes) => band(kind, h, function* (R) { for (const k of sizes) yield [list, new Grazer(at(h), R, kind, null, k)]; }, { lead: false });
+  loners(J.rhinos, rhinos, 'rhino', [1, 0.95, 0.55]);
+  // a troop of langurs, a few of them sitting up in the trees nearest their patch
+  const troop = (h, n, up, i0, reach = 30) => band('monkeys', h, function* (R) {
+    const trees = layout.trees.filter((t) => Math.hypot(t.x - h.x, t.z - h.z) < reach).slice(0, n - up);
+    for (let i = 0; i < n; i++) {
+      const t = i >= up ? trees[i - up] : null;
+      yield [monkeys, new Monkey(at(h), R, i0 + i, t ? { x: t.x + 0.6, z: t.z + 0.3, y: heightAt(t.x, t.z) + 3.4 * t.s } : null)];
+    }
+  }, { lead: false });
+  troop(J.monkeys, 7, 4, 0);
+  J.snakes.forEach((h, i) => alone('snake', h, (R) => new Snake(at(h), R, i === 0), snakes));
   // deeper in the jungle
-  const stag = new Herbivore({ ...J.deer }, R, 'deer', null, 1.08, true);
-  const deer = [stag, ...[0.95, 0.92, 1, 0.62].map((sc) => new Herbivore({ ...J.deer }, R, 'deer', stag, sc))];
-  const zLead = new Herbivore({ ...J.zebras }, R, 'zebra', null, 1.05);
-  const zebras = [zLead, ...[1, 0.97, 0.7, 1.02].map((sc) => new Herbivore({ ...J.zebras }, R, 'zebra', zLead, sc))];
-  const gLead = new Herbivore({ ...J.giraffes }, R, 'giraffe', null, 1.05);
-  const giraffes = [gLead, ...[0.95, 0.7].map((sc) => new Herbivore({ ...J.giraffes }, R, 'giraffe', gLead, sc))];
-  const jkLead = new Wolf({ ...J.jackals }, R, null, 0, 'jackal');
-  const jackals = [jkLead, new Wolf({ ...J.jackals }, R, jkLead, 1, 'jackal'), new Wolf({ ...J.jackals }, R, jkLead, 2, 'jackal')];
-  const jTiger = new Tiger({ ...J.tiger }, R);
-  const jMatriarch = new Elephant({ ...J.elephants }, R, 1.02, null, false);
-  const jElephants = [jMatriarch, new Elephant({ ...J.elephants }, R, 0.95, jMatriarch), new Elephant({ ...J.elephants }, R, 0.55, jMatriarch)];
-  const rhinos2 = [new Grazer({ ...J.rhinos2 }, R, 'rhino', null, 1.05), new Grazer({ ...J.rhinos2 }, R, 'rhino', null, 0.9)];
-  const nearTrees2 = layout.trees.filter((t) => Math.hypot(t.x - J.monkeys2.x, t.z - J.monkeys2.z) < 30).slice(0, 3);
-  for (let i = 0; i < 6; i++) { const t = i >= 3 ? nearTrees2[i - 3] : null; monkeys.push(new Monkey({ ...J.monkeys2 }, R, i + 10, t ? { x: t.x + 0.6, z: t.z + 0.3, y: heightAt(t.x, t.z) + 3.4 * t.s } : null)); }
-  for (const h of J.snakes2) snakes.push(new Snake({ ...h }, R, false));
+  browsers(J.deer, deer, 'deer', 1.08, [0.95, 0.92, 1, 0.62], true);
+  browsers(J.zebras, zebras, 'zebra', 1.05, [1, 0.97, 0.7, 1.02]);
+  browsers(J.giraffes, giraffes, 'giraffe', 1.05, [0.95, 0.7]);
+  wolfPack(J.jackals, jackals, 'jackal', 3);
+  alone('tiger', J.tiger, (R) => new Tiger(at(J.tiger), R), tigers);
+  elephantHerd(J.elephants, 1.02, false, [[0.95], [0.55]]);
+  loners(J.rhinos2, rhinos, 'rhino', [1.05, 0.9]);
+  troop(J.monkeys2, 6, 3, 10);
+  for (const h of J.snakes2) alone('snake', h, (R) => new Snake(at(h), R, false), snakes);
   // owls up in the giants nearest the middle of the jungle, on a limb high under the crown
-  const owls = layout.jungleGiants
+  layout.jungleGiants
     .map((g) => ({ g, d: Math.hypot(g.x - J.birds.x, g.z - J.birds.z) })).sort((a, b) => a.d - b.d).filter((_, i) => i % 7 === 0).slice(0, 5)
-    .map(({ g }) => { const a = R() * 6.28, h = (g.h ?? 17 * g.s) * 0.8; return new Owl({ x: g.x + Math.cos(a) * 1.6, z: g.z + Math.sin(a) * 1.6, y: heightAt(g.x, g.z) + h, face: a }, R); });
-  const jBirds = new JungleBirds({ ...J.birds }, R);
+    .forEach(({ g }) => alone('owl', g, (R) => { const a = R() * 6.28, h = (g.h ?? 17 * g.s) * 0.8; return new Owl({ x: g.x + Math.cos(a) * 1.6, z: g.z + Math.sin(a) * 1.6, y: heightAt(g.x, g.z) + h, face: a }, R); }, owls));
+  alone('jungle birds', J.birds, (R) => new JungleBirds(at(J.birds), R), birds);
   // the second herds and the rest, further in
-  const stag2 = new Herbivore({ ...J.deer2 }, R, 'deer', null, 1.1, true);
-  deer.push(stag2, ...[0.95, 1, 0.9, 0.6, 0.98].map((sc, i) => new Herbivore({ ...J.deer2 }, R, 'deer', stag2, sc, i === 4)));
-  const zLead2 = new Herbivore({ ...J.zebras2 }, R, 'zebra', null, 1.04);
-  zebras.push(zLead2, ...[1, 0.95, 0.68, 1].map((sc) => new Herbivore({ ...J.zebras2 }, R, 'zebra', zLead2, sc)));
-  const gLead2 = new Herbivore({ ...J.giraffes2 }, R, 'giraffe', null, 1.08);
-  giraffes.push(gLead2, ...[0.92, 0.66].map((sc) => new Herbivore({ ...J.giraffes2 }, R, 'giraffe', gLead2, sc)));
-  const lions2 = [new Tiger({ ...J.lions2 }, R, 'lion'), new Tiger({ ...J.lions2 }, R, 'lioness'), new Tiger({ ...J.lions2 }, R, 'lioness')];
-  for (const l of lions2) { l.p.x += (R() - 0.5) * 10; l.p.z += (R() - 0.5) * 10; }
-  const jLeopards = J.leopardsJ.map((h) => new Tiger({ ...h }, R, 'leopard'));
-  const bullJ = new Grazer({ ...J.buffaloJ }, R, 'buffalo', null, 1.15);
-  const buffaloJ = [bullJ, ...[0.95, 1, 0.92, 0.6].map((sc) => new Grazer({ ...J.buffaloJ }, R, 'buffalo', bullJ, sc))];
-  const jPeacocks = Array.from({ length: 6 }, () => new Peacock({ ...J.peacocks }, R));
-  const jRabbits = Array.from({ length: 8 }, () => new Rabbit({ ...J.rabbits }, R));
-  const nearTrees3 = layout.trees.filter((t) => Math.hypot(t.x - J.monkeys3.x, t.z - J.monkeys3.z) < 30).slice(0, 3);
-  for (let i = 0; i < 7; i++) { const t = i >= 4 ? nearTrees3[i - 4] : null; monkeys.push(new Monkey({ ...J.monkeys3 }, R, i + 20, t ? { x: t.x + 0.6, z: t.z + 0.3, y: heightAt(t.x, t.z) + 3.4 * t.s } : null)); }
-  const jBirds2 = new JungleBirds({ ...J.birds2 }, R);
+  browsers(J.deer2, deer, 'deer', 1.1, [0.95, 1, 0.9, 0.6, [0.98]], true); // ([k]: another with antlers)
+  browsers(J.zebras2, zebras, 'zebra', 1.04, [1, 0.95, 0.68, 1]);
+  browsers(J.giraffes2, giraffes, 'giraffe', 1.08, [0.92, 0.66]);
+  pride(J.lions2, 10);
+  for (const h of J.leopardsJ) alone('leopard', h, (R) => new Tiger(at(h), R, 'leopard'), jLeopards);
+  grazers(J.buffaloJ, buffalo, 'buffalo', 1.15, [0.95, 1, 0.92, 0.6]);
+  band('peacocks', J.peacocks, function* (R) { for (let i = 0; i < 6; i++) yield [peacocks, new Peacock(at(J.peacocks), R)]; }, { lead: false });
+  band('rabbits', J.rabbits, function* (R) { for (let i = 0; i < 8; i++) yield [rabbits, new Rabbit(at(J.rabbits), R)]; }, { lead: false });
+  troop(J.monkeys3, 7, 4, 20);
+  alone('jungle birds', J.birds2, (R) => new JungleBirds(at(J.birds2), R), birds);
   // by the jungle's edge: seven elephants (a tusker among them, two calves), five rhinos, a dozen monkeys, and
   // three big tigers in ambush beside the ways in
-  const matriarch3 = new Elephant({ ...J.elephants3 }, R, 1.04, null, false);
-  const jElephants3 = [matriarch3, ...[[1.12, true], [0.97, false], [0.93, false], [0.9, false], [0.52, false], [0.46, false]].map(([sc, tusk]) => new Elephant({ ...J.elephants3 }, R, sc, matriarch3, tusk))];
-  const rhinoLead3 = new Grazer({ ...J.rhinos3 }, R, 'rhino', null, 1.08);
-  const rhinos3 = [rhinoLead3, ...[1.0, 0.95, 0.9, 0.55].map((sc) => new Grazer({ ...J.rhinos3 }, R, 'rhino', rhinoLead3, sc))];
-  const nearTrees4 = layout.trees.filter((t) => Math.hypot(t.x - J.monkeys4.x, t.z - J.monkeys4.z) < 34).slice(0, 5);
-  for (let i = 0; i < 12; i++) { const t = i >= 7 ? nearTrees4[i - 7] : null; monkeys.push(new Monkey({ ...J.monkeys4 }, R, i + 60, t ? { x: t.x + 0.6, z: t.z + 0.3, y: heightAt(t.x, t.z) + 3.4 * t.s } : null)); }
-  const ambushers = J.ambush.map((h) => new Tiger({ ...h }, R));
+  elephantHerd(J.elephants3, 1.04, false, [[1.12, true], [0.97, false], [0.93, false], [0.9, false], [0.52, false], [0.46, false]]);
+  grazers(J.rhinos3, rhinos, 'rhino', 1.08, [1.0, 0.95, 0.9, 0.55]);
+  troop(J.monkeys4, 12, 7, 60, 34);
+  for (const h of J.ambush) alone('tiger in ambush', h, (R) => new Tiger(at(h), R), ambushers);
   // at the watering hole: a third band of zebras, a flock of sheep; sloth bears in the shade further in
-  const zLead3 = new Herbivore({ ...J.zebras3 }, R, 'zebra', null, 1.03);
-  zebras.push(zLead3, ...[0.98, 1, 0.7].map((sc) => new Herbivore({ ...J.zebras3 }, R, 'zebra', zLead3, sc)));
+  browsers(J.zebras3, zebras, 'zebra', 1.03, [0.98, 1, 0.7]);
   const SHEEP = [['#ece6d8', '#2a2420'], ['#e4dccb', '#3a2e26'], ['#f2ede2', '#1e1a17'], ['#d8cdb8', '#2e2620']];
-  const sheep = [];
-  for (let i = 0; i < 9; i++) { const sh = new Goat(SHEEP[i % 4], 0.95 + R() * 0.12, { ...J.sheep }, R, null, 'sheep'); sheep.push(sh); if (i % 3 === 0) sheep.push(new Goat(SHEEP[(i + 1) % 4], 0.6, { ...J.sheep }, R, sh, 'sheep')); }
-  const bears = [new Grazer({ ...J.bears }, R, 'bear', null, 1.05), new Grazer({ ...J.bears }, R, 'bear', null, 0.95), new Grazer({ ...J.bears }, R, 'bear', null, 0.55)];
+  band('sheep', J.sheep, function* (R) {
+    for (let i = 0; i < 9; i++) { const sh = new Goat(SHEEP[i % 4], 0.95 + R() * 0.12, at(J.sheep), R, null, 'sheep'); yield [sheep, sh]; if (i % 3 === 0) yield [sheep, new Goat(SHEEP[(i + 1) % 4], 0.6, at(J.sheep), R, sh, 'sheep')]; }
+  }, { lead: false });
+  loners(J.bears, bears, 'bear', [1.05, 0.95, 0.55]);
   // and out on their own all through the forest: a small group every hundred metres or so
-  const roamers = [], roamKind = new Map();
+  const roamKind = new Map();
   for (const h of J.roamers) {
-    const home = { x: h.x, z: h.z, r: h.r }, k = h.kind, n0 = roamers.length;
-    if (k === 'deer') { const lead = new Herbivore(home, R, 'deer', null, 1.05, R() < 0.5); roamers.push(lead, new Herbivore({ ...home }, R, 'deer', lead, 0.92), new Herbivore({ ...home }, R, 'deer', lead, 0.6)); }
-    else if (k === 'zebra') { const lead = new Herbivore(home, R, 'zebra', null, 1); roamers.push(lead, new Herbivore({ ...home }, R, 'zebra', lead, 0.95)); }
-    else if (k === 'sheep') for (let i = 0; i < 4; i++) roamers.push(new Goat(SHEEP[i % 4], i === 3 ? 0.6 : 1, { ...home }, R, null, 'sheep'));
-    else if (k === 'bear') roamers.push(new Grazer(home, R, 'bear', null, 1));
-    else if (k === 'peacock') for (let i = 0; i < 3; i++) roamers.push(new Peacock({ ...home, r: 10 }, R));
-    else if (k === 'rabbit') for (let i = 0; i < 4; i++) roamers.push(new Rabbit({ ...home, r: 10 }, R));
-    else if (k === 'monkey') for (let i = 0; i < 4; i++) roamers.push(new Monkey({ ...home, r: 15 }, R, i + 40, null));
-    else if (k === 'jackal') { const lead = new Wolf(home, R, null, 0, 'jackal'); roamers.push(lead, new Wolf(home, R, lead, 1, 'jackal')); }
-    else if (k === 'buffalo') { const lead = new Grazer(home, R, 'buffalo', null, 1.1); roamers.push(lead, new Grazer({ ...home }, R, 'buffalo', lead, 0.95), new Grazer({ ...home }, R, 'buffalo', lead, 0.62)); }
-    else if (k === 'leopard') roamers.push(new Tiger({ ...home, area: 40 }, R, 'leopard'));
-    for (let i = n0; i < roamers.length; i++) roamKind.set(roamers[i], k);
+    const home = { x: h.x, z: h.z, r: h.r }, k = h.kind;
+    band(k, home, function* (R) {
+      const out = (a) => { roamKind.set(a, k); return [roamers, a]; };
+      if (k === 'deer') { const lead = new Herbivore(home, R, 'deer', null, 1.05, R() < 0.5); yield out(lead); yield out(new Herbivore(at(home), R, 'deer', lead, 0.92)); yield out(new Herbivore(at(home), R, 'deer', lead, 0.6)); }
+      else if (k === 'zebra') { const lead = new Herbivore(home, R, 'zebra', null, 1); yield out(lead); yield out(new Herbivore(at(home), R, 'zebra', lead, 0.95)); }
+      else if (k === 'sheep') for (let i = 0; i < 4; i++) yield out(new Goat(SHEEP[i % 4], i === 3 ? 0.6 : 1, at(home), R, null, 'sheep'));
+      else if (k === 'bear') yield out(new Grazer(home, R, 'bear', null, 1));
+      else if (k === 'peacock') for (let i = 0; i < 3; i++) yield out(new Peacock({ ...home, r: 10 }, R));
+      else if (k === 'rabbit') for (let i = 0; i < 4; i++) yield out(new Rabbit({ ...home, r: 10 }, R));
+      else if (k === 'monkey') for (let i = 0; i < 4; i++) yield out(new Monkey({ ...home, r: 15 }, R, i + 40, null));
+      else if (k === 'jackal') { const lead = new Wolf(home, R, null, 0, 'jackal'); yield out(lead); yield out(new Wolf(home, R, lead, 1, 'jackal')); }
+      else if (k === 'buffalo') { const lead = new Grazer(home, R, 'buffalo', null, 1.1); yield out(lead); yield out(new Grazer(at(home), R, 'buffalo', lead, 0.95)); yield out(new Grazer(at(home), R, 'buffalo', lead, 0.62)); }
+      else if (k === 'leopard') yield out(new Tiger({ ...home, area: 40 }, R, 'leopard'));
+    }, { lead: false });
   }
-  const all = [...crocs, tiger, ...leopards, ...wolves, ...elephants, ...lions, ...hyenas, ...buffalo, ...rhinos, ...monkeys, ...snakes,
-    ...deer, ...zebras, ...giraffes, ...jackals, jTiger, ...jElephants, ...rhinos2, ...owls, jBirds,
-    ...lions2, ...jLeopards, ...buffaloJ, ...jPeacocks, ...jRabbits, jBirds2, ...sheep, ...bears, ...roamers, ...jElephants3, ...rhinos3, ...ambushers];
-  for (const a of all) scene.add(a.root);
-  let night = false, beastList = null;
   return {
-    crocs, tiger, leopards, wolves, elephants, lions, hyenas, buffalo, rhinos, monkeys, snakes, deer, zebras, giraffes, jackals, owls, jBirds, all,
+    crocs, tigers, leopards, wolves, elephants, lions, hyenas, buffalo, rhinos, monkeys, snakes, deer, zebras, giraffes, jackals, owls, birds, all,
     setNight(v) { night = v; },
     update(dt, boy, ev) {
       for (const a of all) {
@@ -1146,37 +1165,36 @@ export function buildWildlife(scene) {
         // close by, and a few times a second further out — so the jungle is alive wherever you look from
         const dx = Math.abs(p.x - boy.x), dz = Math.abs(p.z - boy.z), far = dx > 330 || dz > 330, mid = dx > 140 || dz > 140;
         a.root.visible = !far;
-        const lead = a === leader || a === matriarch || a === hyLead || a === bull || a === stag || a === zLead || a === gLead || a === jkLead || a === jMatriarch || a === stag2 || a === zLead2 || a === gLead2 || a === bullJ || a === zLead3 || a === matriarch3 || a === rhinoLead3;
-        if (far && !lead) continue;
+        if (far && !leads.has(a)) continue;
         if (mid) { a._skip = ((a._skip ?? 0) + 1) % 4; a._acc = (a._acc ?? 0) + dt; if (a._skip) continue; a.update(a._acc, boy, ev, night); a._acc = 0; continue; }
         a._acc = 0;
         a.update(dt, boy, ev, night);
       }
     },
-    // everything on the ground that a vehicle can run into, and what it is (see beasts.js); made once
+    // everything on the ground that a vehicle can run into, and what it is (see beasts.js); made afresh when
+    // there are new ones
     beasts() {
       if (beastList) return beastList;
       beastList = [];
       const add = (a, kind) => { if (a?.p && a.root) beastList.push({ a, kind }); };
-      for (const e of [...elephants, ...jElephants, ...jElephants3]) add(e, 'elephant');
+      for (const e of elephants) add(e, 'elephant');
       for (const m of monkeys) add(m, 'monkey');
-      for (const q of jPeacocks) add(q, 'peacock');
-      for (const q of jRabbits) add(q, 'rabbit');
-      for (const a of [tiger, jTiger, ...leopards, ...jLeopards, ...ambushers, ...wolves, ...lions, ...lions2, ...hyenas, ...jackals, ...buffalo, ...buffaloJ, ...rhinos, ...rhinos2, ...rhinos3, ...deer, ...zebras, ...giraffes, ...sheep, ...bears]) add(a, a.kind ?? a.species);
+      for (const q of peacocks) add(q, 'peacock');
+      for (const q of rabbits) add(q, 'rabbit');
+      for (const a of [...tigers, ...leopards, ...jLeopards, ...ambushers, ...wolves, ...lions, ...hyenas, ...jackals, ...buffalo, ...rhinos, ...deer, ...zebras, ...giraffes, ...sheep, ...bears]) add(a, a.kind ?? a.species);
       for (const a of roamers) add(a, a.kind ?? a.species ?? roamKind.get(a));
       return beastList;
     },
     colliders() {
-      return [...leopards.map((l) => ({ kind: 'c', x: l.p.x, z: l.p.z, r: 0.35 })), ...elephants.map((e) => ({ kind: 'c', x: e.p.x, z: e.p.z, r: 1.3 * e.scale, heavy: e.scale >= 0.7 })), ...crocs.map((c) => ({ kind: 'c', x: c.x, z: c.z, r: 0.5 })), { kind: 'c', x: tiger.p.x, z: tiger.p.z, r: 0.5 }, ...wolves.map((w) => ({ kind: 'c', x: w.p.x, z: w.p.z, r: 0.3 })),
-        ...[...lions, ...lions2].map((l) => ({ kind: 'c', x: l.p.x, z: l.p.z, r: 0.5 })), ...buffaloJ.map((g) => ({ kind: 'c', x: g.p.x, z: g.p.z, r: 0.8 * g.scale })), ...[...buffalo, ...rhinos, ...rhinos2].map((g) => ({ kind: 'c', x: g.p.x, z: g.p.z, r: 0.8 * g.scale, heavy: g.kind === 'rhino' && g.scale >= 0.7 })),
-        ...[...jElephants, ...jElephants3].map((e) => ({ kind: 'c', x: e.p.x, z: e.p.z, r: 1.3 * e.scale, heavy: e.scale >= 0.7 })), { kind: 'c', x: jTiger.p.x, z: jTiger.p.z, r: 0.5 },
-        ...rhinos3.map((g) => ({ kind: 'c', x: g.p.x, z: g.p.z, r: 0.8 * g.scale, heavy: g.scale >= 0.7 })), ...ambushers.map((t) => ({ kind: 'c', x: t.p.x, z: t.p.z, r: 0.6 })),
-        ...[...zebras, ...giraffes].map((g) => ({ kind: 'c', x: g.p.x, z: g.p.z, r: g.spec.rad * g.scale, heavy: g.kind === 'giraffe' && g.scale >= 0.7 }))];
+      const c = (p, r, heavy = false) => ({ kind: 'c', x: p.x, z: p.z, r, heavy });
+      return [...leopards.map((l) => c(l.p, 0.35)), ...elephants.map((e) => c(e.p, 1.3 * e.scale, e.scale >= 0.7)), ...crocs.map((k) => c(k, 0.5)), ...tigers.map((t) => c(t.p, 0.5)), ...wolves.map((w) => c(w.p, 0.3)),
+        ...lions.map((l) => c(l.p, 0.5)), ...buffalo.map((g) => c(g.p, 0.8 * g.scale)), ...rhinos.map((g) => c(g.p, 0.8 * g.scale, g.scale >= 0.7)), ...ambushers.map((t) => c(t.p, 0.6)),
+        ...[...zebras, ...giraffes].map((g) => c(g.p, g.spec.rad * g.scale, g.kind === 'giraffe' && g.scale >= 0.7))];
     },
     nearest(x, z) {
       let m = Infinity, kind = null;
       for (const c of crocs) { const d = Math.hypot(c.x - x, c.z - z); if (d < m) { m = d; kind = 'crocodile'; } }
-      for (const w of [tiger, ...wolves]) { const d = Math.hypot(w.p.x - x, w.p.z - z); if (d < m) { m = d; kind = w === tiger ? 'tiger' : 'wolf'; } }
+      for (const w of [...tigers, ...wolves]) { const d = Math.hypot(w.p.x - x, w.p.z - z); if (d < m) { m = d; kind = tigers.includes(w) ? 'tiger' : 'wolf'; } }
       return { d: m, kind };
     },
   };

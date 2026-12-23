@@ -102,9 +102,10 @@ export function sameShape(g) {
 }
 export function dropShapes() { shapes = null; }
 
+const looks = new Map(); // each look, and the one material that has it
 // Every mesh under root: identical materials and geometries made one. Called once, before anything is drawn.
 export function shareLook(root) {
-  const was = new Set(), now = new Set(), meshes = [], ways = new Map(), looks = new Map();
+  const was = new Set(), now = new Set(), meshes = [], ways = new Map();
   root.traverse((o) => {
     if (!o.isMesh || !o.geometry) return;
     meshes.push(o);
@@ -135,4 +136,30 @@ export function shareLook(root) {
     o.geometry = to.get(o.geometry);
   }
   return { materials: [was.size, now.size], geometries: [to.size, new Set(to.values()).size], savedMB: Math.round(saved / 1e6) };
+}
+
+// The same for something built later on (see ondemand.js), before its materials get their grain: it takes the
+// materials the world already has, where they look the same, and shares its shapes with whatever else was built
+// late. The arrays of those have usually gone by then, so shapes are told apart by a fingerprint of all of it.
+const late = new Map();
+function print(arrays, g) {
+  let a = 0x811c9dc5, b = 0x9e3779b9, k = (g.userData.freeable ? 'f' : '') + g.drawRange.start + ':' + g.drawRange.count + g.groups.map((r) => `/${r.start},${r.count},${r.materialIndex}`).join('');
+  for (const [n, t] of arrays) {
+    k += '|' + n + t.itemSize + t.normalized + t.array.constructor.name + t.array.length;
+    const w = words(t.array);
+    for (let i = 0, l = w.length; i < l; i++) { a = Math.imul(a ^ w[i], 0x01000193); b = Math.imul((b ^ w[i]) + (b << 7 | b >>> 25), 0x85ebca6b); }
+  }
+  return k + '#' + (a >>> 0) + '.' + (b >>> 0);
+}
+export function shareLate(root) {
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry || Array.isArray(o.material)) return;
+    const look = lookOf(o.material);
+    if (look) { const k = wayOf(o) + '|' + look, m = looks.get(k); if (m) o.material = m; else looks.set(k, o.material); }
+    if (o.isInstancedMesh || o.isBatchedMesh || o.isSkinnedMesh) return;
+    const arrays = arraysOf(o.geometry);
+    if (!arrays) return;
+    const k = print(arrays, o.geometry), g = late.get(k);
+    if (g) o.geometry = g; else late.set(k, o.geometry);
+  });
 }

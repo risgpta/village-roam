@@ -3,6 +3,7 @@
 // some 2.5 GB of world). A phone or tablet gets a friendly note to open the link on a computer instead (the
 // game would only crash it), with a way to try anyway; a browser without WebGL 2 gets what to do about it.
 import { showScreen, copyLink } from './screen.js';
+import { startBakes } from './bakepool.js';
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const mq = (q) => { try { return matchMedia(q).matches; } catch { return false; } };
@@ -92,6 +93,8 @@ function launch(gl) {
   launched = true;
   document.getElementById('gscreen')?.remove();
   window.__gaonGate = { device, gpu: gl.gpu, vendor: gl.vendor, tried: device !== 'desktop' };
+  // the terrain's bakes take longest of all: begun at once on the other cores, while the game itself loads
+  window.__gaonBakes = startBakes(['height', 'color', 'ringA', 'ringB', 'grass', 'map']);
   import('./main.js');
 }
 

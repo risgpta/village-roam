@@ -8,7 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { noise2, clamp } from './noise.js';
 import {
-  isFree, fieldType, trackDist, TANK, TRACKS, CANAL, canalDist, RAPID, rapidLevel, rapidDist, FORT, FORT_ROAD, DESERT, roadX, groundHeight, resolveCollisions, pushOut, colliders, forColliders, NP, MP, heightAt, riverDist, riverX, WATER_Y, WATER, PLAY_RADIUS, layout, jungleMask, TRACK_PONDS, regionName, WF, RIVER_HALF, MARKET, TEA, tunnelAt, LID_W, TRACK_Y, CRICKET, localToWorld, lanes,
+  isFree, fieldType, trackDist, TANK, TRACKS, CANAL, canalDist, RAPID, rapidLevel, rapidDist, FORT, FORT_ROAD, DESERT, roadX, groundHeight, resolveCollisions, pushOut, colliders, forColliders, packColliders, NP, MP, heightAt, riverDist, riverX, WATER_Y, WATER, PLAY_RADIUS, layout, jungleMask, TRACK_PONDS, regionName, WF, RIVER_HALF, MARKET, TEA, tunnelAt, LID_W, TRACK_Y, CRICKET, localToWorld, lanes,
 } from './world.js';
 import { buildTerrain, buildGrassData } from './terrain.js';
 import { startBakes } from './bakepool.js';
@@ -67,6 +67,8 @@ import { windUniforms } from './wind.js';
 import { createEnvironment, addSurfaceGrain } from './realism.js';
 import { shareLook, dropShapes } from './mats.js';
 import { sampleAtmo, WEATHERS, TIMES, clockText } from './daycycle.js';
+import { onDemand, adopt, buildAround, demandLive, pumpDemand, demandStats } from './ondemand.js';
+import { warmUp } from './warm.js';
 import { updateCull, streamGroup, updateStream, setupTinyCull, updateTinyCull, freeStatic, uploadStatic, packMatrixCache } from './perf.js';
 import { wheelRig, groundPose, settleWheels } from './suspension.js';
 import { WaterJet } from './waterjet.js';
@@ -543,10 +545,33 @@ const vehicles = [
   { obj: new RowBoat(), name: 'boat', water: true, park: { x: layout.boat.x, z: layout.boat.z, rot: layout.boat.rot }, walk: 1.8, run: 2.8, boost: 3.6, accel: 0.6, reach: 3.4, rad: 0.9, lean: 0,
     on: 'In the boat — row with W, A, D', off: 'Back on the bank', help: [['E', 'get out at a bank'], ['Shift', 'row harder']], ask: 'row the boat' },
 ];
+// A vehicle parked somewhere out in the country: known about from the start (its place on the map, its prompt, the
+// space it takes up), but only built when the boy comes within a few hundred metres — or at once, should anything
+// ask for it before that (v.obj)
+function parkedLater(v, make) {
+  v.made = false;
+  let o = null, merged = false;
+  const merge = () => { if (!merged) { merged = true; consolidate(o.root); } }; // (its fixed parts merged, as for the rest)
+  const put = () => {
+    Object.defineProperty(v, 'obj', { value: (o ??= make()), writable: true, enumerable: true, configurable: true });
+    v.made = true;
+    merge(); dropBoxCache();
+    parkVehicle(v, v.park.x, v.park.z, v.park.rot);
+    adopt(scene, o.root);
+    return o;
+  };
+  Object.defineProperty(v, 'obj', { get: put, configurable: true, enumerable: false });
+  onDemand({ name: v.name, r: 750, dist: (x, z) => Math.hypot(v.park.x - x, v.park.z - z), *build() {
+    if (!v.made) { o = make(); yield; }
+    if (!v.made) { merge(); yield; }
+    if (!v.made) put();
+  } });
+  return v;
+}
 // more autos and bikes parked about to pick from: a row in the mela's parking lot, and a few by the road
 {
   const tpl = (name) => vehicles.find((v) => v.name === name);
-  const add = (name, obj, x, z, rot) => vehicles.push({ ...tpl(name), obj, park: { x, z, rot } });
+  const add = (name, make, x, z, rot) => { const { obj, ...t } = tpl(name); vehicles.push(parkedLater({ ...t, park: { x, z, rot } }, make)); };
   const paint = (o, part, c) => { o.mats[part].color.set(c); return o; };
   const M = layout.mela;
   if (M) {
@@ -564,33 +589,33 @@ const vehicles = [
       ['scooter', () => new Scooter('#f2efe6'), -0.4, 32.8],
       ['bicycle', () => paint(new Bicycle(), 'frame', '#2e6b4a'), 0.9, 32.8],
       ['scooter', () => new Scooter('#e8b020'), 2.2, 32.8],
-    ]) { const p = at(lx, lz); add(name, mk(), p.x, p.z, nose); }
+    ]) { const p = at(lx, lz); add(name, mk, p.x, p.z, nose); }
   }
   // a moped and a bicycle left by the square in each of the two ring-line villages
   for (const v of layout.newVillages ?? []) {
     const a = v.th + Math.PI * 0.5, cx = v.x + Math.cos(v.th) * 9, cz = v.z + Math.sin(v.th) * 9;
-    add('moped', paint(new Moped(), 'paint', v.style === 'kutch' ? '#c4241c' : '#2a5aa8'), cx + Math.cos(a) * 1.2, cz + Math.sin(a) * 1.2, -v.th);
-    add('bicycle', new Bicycle(), cx - Math.cos(a) * 1.2, cz - Math.sin(a) * 1.2, -v.th);
+    add('moped', () => paint(new Moped(), 'paint', v.style === 'kutch' ? '#c4241c' : '#2a5aa8'), cx + Math.cos(a) * 1.2, cz + Math.sin(a) * 1.2, -v.th);
+    add('bicycle', () => new Bicycle(), cx - Math.cos(a) * 1.2, cz - Math.sin(a) * 1.2, -v.th);
     // the canal villages have a row of them by the square
     // Naharpur, the bigger of the two, has a car, an auto and an e-rickshaw about the square too
     // the big villages out on the Seemant line: a car, an auto, a scooter and an e-rickshaw by the square
     if (v.big) {
       const bx = v.x - Math.cos(v.th) * 12, bz = v.z - Math.sin(v.th) * 12;
-      add('car', new SmallCar(['#8a2a2a', '#2a6a8a', '#e8e4da'][Math.round(v.th * 10) % 3]), bx + Math.cos(a) * 3, bz + Math.sin(a) * 3, -v.th + Math.PI / 2);
-      add('auto', new AutoRickshaw(), bx - Math.cos(a) * 3, bz - Math.sin(a) * 3, -v.th + Math.PI / 2);
-      add('scooter', new Scooter(['#d8407a', '#e8b020', '#2a8a6a'][Math.round(v.th * 10) % 3]), cx + Math.cos(a) * 3.4, cz + Math.sin(a) * 3.4, -v.th);
-      add('erick', Object.assign(new ERickshaw(), { fare0: 10, fareK: 2 }), bx + Math.cos(a) * 8, bz + Math.sin(a) * 8, -v.th + Math.PI / 2);
+      add('car', () => new SmallCar(['#8a2a2a', '#2a6a8a', '#e8e4da'][Math.round(v.th * 10) % 3]), bx + Math.cos(a) * 3, bz + Math.sin(a) * 3, -v.th + Math.PI / 2);
+      add('auto', () => new AutoRickshaw(), bx - Math.cos(a) * 3, bz - Math.sin(a) * 3, -v.th + Math.PI / 2);
+      add('scooter', () => new Scooter(['#d8407a', '#e8b020', '#2a8a6a'][Math.round(v.th * 10) % 3]), cx + Math.cos(a) * 3.4, cz + Math.sin(a) * 3.4, -v.th);
+      add('erick', () => Object.assign(new ERickshaw(), { fare0: 10, fareK: 2 }), bx + Math.cos(a) * 8, bz + Math.sin(a) * 8, -v.th + Math.PI / 2);
     }
     if (v.name === 'Lockgate') {
       const bx = v.x - Math.cos(v.th) * 9, bz = v.z - Math.sin(v.th) * 9;
-      add('car', new SmallCar('#2a6a8a'), bx + Math.cos(a) * 2.5, bz + Math.sin(a) * 2.5, -v.th + Math.PI / 2);
-      add('auto', new AutoRickshaw(), bx - Math.cos(a) * 2.5, bz - Math.sin(a) * 2.5, -v.th + Math.PI / 2);
+      add('car', () => new SmallCar('#2a6a8a'), bx + Math.cos(a) * 2.5, bz + Math.sin(a) * 2.5, -v.th + Math.PI / 2);
+      add('auto', () => new AutoRickshaw(), bx - Math.cos(a) * 2.5, bz - Math.sin(a) * 2.5, -v.th + Math.PI / 2);
     }
     if (v.canal) for (const [k, name, mk] of [[2.4, 'bicycle', () => paint(new Bicycle(), 'frame', '#2e6b4a')], [3.6, 'scooter', () => new Scooter('#e8b020')], [-2.4, 'moped', () => paint(new Moped(), 'paint', '#c4241c')], [-3.6, 'bicycle', () => new Bicycle()]])
-      add(name, mk(), cx + Math.cos(a) * k, cz + Math.sin(a) * k, -v.th);
+      add(name, mk, cx + Math.cos(a) * k, cz + Math.sin(a) * k, -v.th);
   }
   // an auto and an e-rickshaw waiting for fares at Lockgate station (by Naharpur)
-  { const h = TRACKS.flatMap((T) => T.halts).find((o) => o.name === 'Lockgate' && o.yard); if (h) { const Y = h.yard; add('auto', new AutoRickshaw(), Y.x + 5, Y.z + 4, 0.6); add('erick', Object.assign(new ERickshaw(), { fare0: 10, fareK: 2 }), Y.x - 5, Y.z + 4, -0.6); } }
+  { const h = TRACKS.flatMap((T) => T.halts).find((o) => o.name === 'Lockgate' && o.yard); if (h) { const Y = h.yard; add('auto', () => new AutoRickshaw(), Y.x + 5, Y.z + 4, 0.6); add('erick', () => Object.assign(new ERickshaw(), { fare0: 10, fareK: 2 }), Y.x - 5, Y.z + 4, -0.6); } }
   // by the roadside, wherever the verge is clear
   for (const [name, mk, z, side] of [
     ['auto', () => new AutoRickshaw({ body: '#1a1a1a', top: '#f0c419' }), -42, 1],
@@ -610,16 +635,16 @@ const vehicles = [
       if ((layout.busStops || []).some((b) => Math.hypot(b.x - x, b.z - zz) < 8)) continue;
       ok = { x, z: zz }; break;
     }
-    if (ok) add(name, mk(), ok.x, ok.z, Math.atan2(roadX(ok.z + 1) - roadX(ok.z), 1) + (side > 0 ? Math.PI : 0));
+    if (ok) add(name, mk, ok.x, ok.z, Math.atan2(roadX(ok.z + 1) - roadX(ok.z), 1) + (side > 0 ? Math.PI : 0));
   }
 }
 // animals to ride: a decorated camel at Marudhar, and a temple elephant at Thennoor
 {
   const rv = layout.rv, tv = layout.tv;
-  if (rv) vehicles.push({ obj: new AnimalMount('camel'), name: 'camel', mount: true, park: { x: rv.x + 40.6, z: rv.z + 49.5, rot: 0.8 }, walk: 1.5, run: 3.0, boost: 4.6, accel: 0.45, reach: 2.4, rad: 0.7, lean: 0, flame: false,
-    on: 'Up on the camel — W to walk on, Shift to trot', off: 'Down off the camel', ask: 'ride the camel', help: [['W', 'walk on'], ['Shift', 'trot'], ['A D', 'turn'], ['B', 'click to it'], ['E', 'climb down']] });
-  if (tv) vehicles.push({ obj: new AnimalMount('elephant'), name: 'elephant', mount: true, park: { x: tv.x + 1, z: tv.z + 14, rot: -0.6 }, walk: 1.3, run: 2.4, boost: 3.2, accel: 0.35, reach: 3.2, rad: 1.15, lean: 0, flame: false,
-    on: 'Up on the temple elephant — W to walk on, B for a trumpet', off: 'Down off the elephant', ask: 'ride the elephant', help: [['W', 'walk on'], ['Shift', 'a bit faster'], ['A D', 'turn'], ['B', 'trumpet'], ['E', 'climb down']] });
+  if (rv) vehicles.push(parkedLater({ name: 'camel', mount: true, park: { x: rv.x + 40.6, z: rv.z + 49.5, rot: 0.8 }, walk: 1.5, run: 3.0, boost: 4.6, accel: 0.45, reach: 2.4, rad: 0.7, lean: 0, flame: false,
+    on: 'Up on the camel — W to walk on, Shift to trot', off: 'Down off the camel', ask: 'ride the camel', help: [['W', 'walk on'], ['Shift', 'trot'], ['A D', 'turn'], ['B', 'click to it'], ['E', 'climb down']] }, () => new AnimalMount('camel')));
+  if (tv) vehicles.push(parkedLater({ name: 'elephant', mount: true, park: { x: tv.x + 1, z: tv.z + 14, rot: -0.6 }, walk: 1.3, run: 2.4, boost: 3.2, accel: 0.35, reach: 3.2, rad: 1.15, lean: 0, flame: false,
+    on: 'Up on the temple elephant — W to walk on, B for a trumpet', off: 'Down off the elephant', ask: 'ride the elephant', help: [['W', 'walk on'], ['Shift', 'a bit faster'], ['A D', 'turn'], ['B', 'trumpet'], ['E', 'climb down']] }, () => new AnimalMount('elephant')));
 }
 // nothing parked on the roadway: every ride left by a road or lane (the bikes, the scooter, the minibus, the
 // e-rickshaw, the tractors, the tonga, the cart…) is moved back onto clear ground a good few metres from the edge,
@@ -941,7 +966,7 @@ vehicles.push({ ...TAKE_TPL.cart, name: 'cart', obj: new TakenVehicle(makeBulloc
 // tractors to drive: one by the village fields, one with a trolley of hay by the road; more out in the farming
 // villages (see below)
 {
-  const addTr = (o, x, z, rot, on) => { const veh = makeTractor(o); vehicles.push({ ...tractorTpl(veh), name: 'tractor', obj: new TakenVehicle(veh), park: { x, z, rot }, on }); };
+  const addTr = (o, x, z, rot, on) => vehicles.push(parkedLater({ ...tractorTpl(o), name: 'tractor', park: { x, z, rot }, on }, () => new TakenVehicle(makeTractor(o))));
   addTr({ color: '#c0281e', canopy: true }, roadX(startZ + 18) - 4.8, startZ + 18, Math.PI, 'On the tractor — W to go, it pulls anything (Shift for its top gear)');
   addTr({ color: '#2a5a9a', trolley: true, load: 'hay', trolleyColor: '#c4241c' }, roadX(startZ + 40) - 4.8, startZ + 40, Math.PI, 'Tractor and trailer, loaded with hay — swing wide round the bends!');
   for (const v of layout.newVillages ?? []) {
@@ -955,9 +980,9 @@ vehicles.push({ ...TAKE_TPL.tonga, name: 'tonga', obj: new TakenVehicle(makeTong
   on: 'Up on the horse cart — W to trot, Shift to canter, S to whoa', off: 'Down from the horse cart', ask: 'drive the horse cart' });
 // the police jeep at each thana, ready to drive (B: siren and lights, and the traffic makes way)
 for (const B of layout.police ?? []) {
-  vehicles.push({ ...TAKE_TPL.jeep, name: 'police', obj: new TakenVehicle(new PoliceJeep()), park: { x: B.jeep.x, z: B.jeep.z, rot: B.jeep.rot }, siren: true, sound: 'jeep',
+  vehicles.push(parkedLater({ ...TAKE_TPL.jeep, name: 'police', park: { x: B.jeep.x, z: B.jeep.z, rot: B.jeep.rot }, siren: true, sound: 'jeep',
     on: `The ${B.name} police jeep — B for the siren and lights`, off: 'Out of the police jeep', ask: 'drive the police jeep',
-    help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['Shift', 'faster'], ['B', 'siren on / off'], ['V', 'inside view'], ['L', 'lights'], ['E', 'get out']] });
+    help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['Shift', 'faster'], ['B', 'siren on / off'], ['V', 'inside view'], ['L', 'lights'], ['E', 'get out']] }, () => new TakenVehicle(new PoliceJeep())));
 }
 clearRoads(); // (everything is parked now: off the roads with it)
 const TAKE_NAME = { bicycle: 'bicycle', moped: 'motorbike', scooter: 'scooter', bus: 'bus', jeep: 'jeep', cart: 'bullock cart', car: 'car', tonga: 'horse cart', tractor: 'tractor' };
@@ -1633,7 +1658,7 @@ function updateSit(dt) {
     boy.sit(dt, sit.chai > 0);
   }
   if (!dragging && performance.now() - autoYaw > 3500) yaw += dt * 0.03; // the view drifts slowly round him
-  for (const v of vehicles) if (!v.water) v.obj.update(dt, 0, 0, false, 0);
+  for (const v of vehicles) if (!v.water && v.made !== false) v.obj.update(dt, 0, 0, false, 0);
   flames.update(dt); dust.update(dt); mopedSmoke.update(dt); swim.splash.update(dt);
   audio.setRide(null, 0, false, false); audio.setReverse(false);
   $('ridehud').classList.remove('show'); $('flyhud').classList.remove('show');
@@ -2053,7 +2078,7 @@ function updatePassenger(dt) {
   $('prompt').classList.toggle('show', started && Math.abs(tr.v) < 0.3);
   audio.setRide(null, 0, false, false); audio.setReverse(false);
   flames.update(dt); dust.update(dt); mopedSmoke.update(dt); swim.splash.update(dt);
-  for (const o of vehicles) if (!o.water) o.obj.update(dt, 0, 0, false, 0);
+  for (const o of vehicles) if (!o.water && o.made !== false) o.obj.update(dt, 0, 0, false, 0);
 }
 function paxCamera(dt) {
   const lg = pax.car.g, sx = pax.sx;
@@ -2072,9 +2097,10 @@ function paxCamera(dt) {
 
 // ---------------- build ----------------
 async function build() {
-  // the heavy bakes (terrain heights and colours, grass, the map) start at once on the other CPU cores, while
-  // this thread builds the trees, the village, the railway and the people
-  const bakes = startBakes(['height', 'color', 'ringA', 'ringB', 'grass', 'map']);
+  // the heavy bakes (terrain heights and colours, grass, the map) are under way on the other CPU cores (begun in
+  // gate.js), while this thread builds the trees, the village, the railway and the people
+  const bakes = window.__gaonBakes ?? startBakes(['height', 'color', 'ringA', 'ringB', 'grass', 'map']);
+  window.__gaonBakes = null; // (or what they made would never be let go)
   status('Planting shade trees and coconut palms…');
   await nextFrame();
   const vegGroup = buildVegetation();
@@ -2175,8 +2201,8 @@ async function build() {
   cricket = people.cricket;
   if (cricket) { boy.arms[1].hand.add(cricket.bat); cricket.bat.visible = false; }
   // every vehicle's fixed parts merged material by material (moving parts and gauges are left alone)
-  for (const v of vehicles) if (!v.fly && !v.water) consolidate(v.obj.root); // (the plane, helicopter and boat move their own parts)
-  for (const v of vehicles) parkVehicle(v, v.park.x, v.park.z, v.park.rot);
+  for (const v of vehicles) if (!v.fly && !v.water && v.made !== false) consolidate(v.obj.root); // (the plane, helicopter and boat move their own parts)
+  for (const v of vehicles) if (v.made !== false) parkVehicle(v, v.park.x, v.park.z, v.park.rot);
   lap('people');
   passengers = buildPassengers(scene);
   {
@@ -2266,6 +2292,8 @@ async function build() {
   map = new MapUI(bakes.map); // the map fills in by itself once its bake is done
   applySeason(true);
   applySharedLink();
+  buildAround(player.x, player.z); // (what's far from here is made as the boy comes near it: see ondemand.js)
+  lap('near by');
   // every identical material, and every identical shape, made one (see mats.js): before the grain, which gives
   // each material a shader hook of its own
   const shared = shareLook(scene); dropShapes();
@@ -2301,17 +2329,16 @@ async function build() {
   lap('freeze, shadows, streams, coach');
   // (and waited for: the GPU builds them in the background, and the first frame would otherwise sit frozen
   // until they're all done, just as the Begin button appears)
-  renderer.setRenderTarget(composer.readBuffer);
-  const shadersReady = Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(coachIn.group, camera, scene)]);
-  renderer.setRenderTarget(null);
+  const shadersReady = Promise.resolve(warmUp(renderer, camera, scene, [scene, coachIn.group], composer.readBuffer));
   // meshes too small to see left out of each frame (see perf.js)
   setupTinyCull(scene, { skip: [terrainObj, vegGroup], streamed: scene.children.filter((c) => c.userData.stream || c === village.group) });
   // (memory: the merged static meshes' arrays go once the GPU has them, see perf.js; the shape caches too)
   const kinds = kindMeshes(); scene.add(kinds); // (everyone's shared bodies, just for the upload below)
-  freeStatic(scene); dropShapeCache(); dropBoxCache(); packMatrixCache();
+  freeStatic(scene); dropShapeCache(); dropBoxCache(); packMatrixCache(); packColliders();
   peopleSettled(REAL);
   lap('tiny-mesh culling');
-  await shadersReady.catch(() => {});
+  await shadersReady;
+  demandLive({ scene, renderer, camera, target: () => composer.readBuffer, grain: REAL ? addSurfaceGrain : null });
   lap('shaders');
   // the first frames send everything in sight to the GPU (a long one): drawn before the button is ready, not
   // just after it appears
@@ -3025,7 +3052,7 @@ function updatePlayer(dt) {
   }
   lastFacing = player.facing;
   if (ride && ride.four) ride.obj.brake = drive.brake || (drive.v === 0 && keys.KeyS);
-  for (const v of vehicles) if (!(v === ride && v.water)) v.obj.update(dt, v === ride ? (v.four ? drive.v : player.speed) : 0, bikeSteer, v === ride, v === ride && lamps.on ? 1 : 0);
+  for (const v of vehicles) if (v.made !== false && !(v === ride && v.water)) v.obj.update(dt, v === ride ? (v.four ? drive.v : player.speed) : 0, bikeSteer, v === ride, v === ride && lamps.on ? 1 : 0);
   // nitro: exhaust flames on motor vehicles, a dust-and-wind trail behind the bicycle
   if (ride && boosting) {
     const o = ride.obj;
@@ -3244,7 +3271,7 @@ function updateTrainDrive(dt) {
   ridePromptT -= dt;
   audio.setRide(null, 0, false, false); audio.setReverse(false);
   flames.update(dt); dust.update(dt); mopedSmoke.update(dt);
-  for (const o of vehicles) if (!o.water) o.obj.update(dt, 0, 0, false, 0);
+  for (const o of vehicles) if (!o.water && o.made !== false) o.obj.update(dt, 0, 0, false, 0);
 }
 function trainCamera(dt, lg = drvLoco.g, view = drvView) {
   lg.updateMatrixWorld();
@@ -3405,7 +3432,7 @@ function updateFlight(dt) {
   boy.ride(dt, v.obj, 0);
   const night = ATMO.night ? 1 : 0;
   v.obj.animate(dt, { throttle: F.throttle, pitch: inp.pitch, roll: inp.roll, yaw: inp.yaw + (F.ground ? inp.roll * 0.7 : 0), flaps: F.flaps, gear: F.gear, night, speed: F.ground ? F.v : 0, engine: F.engine });
-  for (const o of vehicles) if (o !== v && !o.water) o.obj.update(dt, 0, 0, false, 0);
+  for (const o of vehicles) if (o !== v && !o.water && o.made !== false) o.obj.update(dt, 0, 0, false, 0);
   // effects: the smoke trail, prop-wash dust on the ground, fire and smoke from a wreck
   if (flyFx.smoke && !F.ground && F.airspeed > 8) {
     flyFx.smokeAcc += dt * 34;
@@ -3520,7 +3547,7 @@ function updateHeli(dt) {
   boy.ride(dt, v.obj, 0);
   const night = ATMO.night ? 1 : 0;
   v.obj.animate(dt, { collective: F.collective, pitch: -inp.fwd, roll: inp.side, yaw: inp.yaw, night, engine: F.engine });
-  for (const o of vehicles) if (o !== v && !o.water) o.obj.update(dt, 0, 0, false, 0);
+  for (const o of vehicles) if (o !== v && !o.water && o.made !== false) o.obj.update(dt, 0, 0, false, 0);
   // the downwash kicks up dust when it's low
   if (!F.crashed && F.rotorRpm > 0.5 && F.agl < 9) {
     flyFx.dustAcc += dt * 26 * (1 - F.agl / 9) * F.rotorRpm;
@@ -4087,6 +4114,7 @@ function frame(now) {
     // material in sight rebuild its shader — a long freeze)
   }
   if (!started) yaw += dt * 0.04;
+  pumpDemand(player.x, player.z);
   mark('pre');
   collectHittables();
   collectBeasts(dt);
@@ -4105,7 +4133,7 @@ function frame(now) {
   pumpToasts(dt);
   mark('site/kites/mela');
   {
-    const carriers = vehicles.filter((v) => v.obj.seats);
+    const carriers = vehicles.filter((v) => v.made !== false && v.obj.seats);
     const act = carriers.includes(ride) && !ride.crash ? ride : null;
     const evs = passengers.update(dt, player, carriers.map((v) => v.obj), act?.obj ?? null, act ? drive.v : 0);
     busEvents(evs);
@@ -4423,6 +4451,7 @@ window.__gaon = {
   get scanHide() { return [terrainObj, grass, river, waterfall && waterfall.group].filter(Boolean); },
   get postcards() { return postcards; }, get cricket() { return cricket; }, get workers() { return workers; }, get goodsYards() { return goodsYards; },
   startCricket, stopCricket, shareSpot, haveChai, liveMarks, map: () => map,
+  demandStats, buildAround,
   get fire() { return fire; }, setSeason(k) { season = k; applySeason(true); }, act() { const a = nearAct(); a?.run(); return a?.ask; }, get sitOn() { return sit.on; }, tea: () => village?.tea,
   begin() { started = true; tele.begin(); audio.start(); applySound(); document.body.classList.add('started'); },
   // the picture quality in use, the graphics chip, and whether the game chose it (read by telemetry)

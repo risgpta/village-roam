@@ -8,3 +8,7 @@ export function mergeGeometries(geos, useGroups) {
   if (g) g.userData.freeable = true;
   return g;
 }
+
+// a merged geometry kept in a cache and put on things built later: its arrays stay, since those things may
+// still be merged with others or copied
+export const keepArrays = (g) => { if (g) g.userData.freeable = false; return g; };
