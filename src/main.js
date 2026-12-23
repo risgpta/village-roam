@@ -550,12 +550,12 @@ const vehicles = [
 // ask for it before that (v.obj)
 function parkedLater(v, make) {
   v.made = false;
-  let o = null;
+  let o = null, merged = false;
+  const merge = () => { if (!merged) { merged = true; consolidate(o.root); } }; // (its fixed parts merged, as for the rest)
   const put = () => {
     Object.defineProperty(v, 'obj', { value: (o ??= make()), writable: true, enumerable: true, configurable: true });
     v.made = true;
-    consolidate(o.root); // (its fixed parts merged, as for the rest)
-    dropBoxCache();
+    merge(); dropBoxCache();
     parkVehicle(v, v.park.x, v.park.z, v.park.rot);
     adopt(scene, o.root);
     return o;
@@ -563,6 +563,7 @@ function parkedLater(v, make) {
   Object.defineProperty(v, 'obj', { get: put, configurable: true, enumerable: false });
   onDemand({ name: v.name, r: 750, dist: (x, z) => Math.hypot(v.park.x - x, v.park.z - z), *build() {
     if (!v.made) { o = make(); yield; }
+    if (!v.made) { merge(); yield; }
     if (!v.made) put();
   } });
   return v;
