@@ -11,6 +11,7 @@ import { makeLantern } from './gear.js';
 import { lathe, limbZ, boulder } from './shapes.js';
 import { Puffs } from './particles.js';
 import { mudWallCanvas, thatchCanvas, tileCanvas, wovenCanvas, toTexture } from './textures.js';
+import { own } from './mats.js';
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.92, ...o });
 
@@ -76,6 +77,7 @@ function materials() {
   };
   // the painted textures also give relief: daubed mud, the lie of the thatch, the ridges of the tiles, the weave
   for (const [k, b] of [['mudA', 0.7], ['mudB', 0.7], ['mudRoundA', 0.7], ['mudRoundB', 0.7], ['thatch', 2.2], ['thatchCone', 2.2], ['tile', 2.6], ['jute', 1.2]]) { M[k].bumpMap = M[k].map; M[k].bumpScale = b; }
+  for (const k of ['dark', 'thatch', 'thatchCone', 'tile']) own(M[k]); // (lit at night, white with snow: see above)
 }
 
 function mesh(geo, mat, x = 0, y = 0, z = 0, parent) {
@@ -2071,6 +2073,7 @@ export function buildVillage() {
   }
 
   mergeStatic(root, out);
+  root.clear(); // (the pieces it was made from can go: the functions here would keep hold of them all)
 
   // the pump's handle moves (driven by whoever is pumping), rangoli at a few doorsteps
   {

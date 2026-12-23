@@ -38,12 +38,10 @@ function loopOf(pts) {
   return { L, at, sOf: (k) => S[k] };
 }
 // an open safari jeep: the canvas hood and its posts taken off, a roll bar and a painted board on the sides
-class SafariJeep extends Jeep {
+export class SafariJeep extends Jeep {
   constructor(color, label) {
-    super({ color });
-    const g = this.root.children[0], drop = [];
-    g.traverse((o) => { if (o.isMesh && o.material?.color && o.material.color.getHexString() === '4a4636') drop.push(o); if (o.isMesh && o.position.y > 1.6 && o.position.y < 1.9 && o.geometry?.type === 'CylinderGeometry' && Math.abs(Math.abs(o.position.x) - 0.78) < 0.01) drop.push(o); });
-    for (const o of drop) o.parent.remove(o);
+    super({ color, hood: false }); // (open to the sky, with a roll cage instead of the canvas)
+    const g = this.root.children[0];
     const bar = new THREE.MeshStandardMaterial({ color: '#d4d8dc', metalness: 0.9, roughness: 0.2 });
     const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
     for (const z of [-0.35, -1.75]) {
@@ -52,10 +50,10 @@ class SafariJeep extends Jeep {
     }
     for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 8).rotateX(Math.PI / 2), bar, sx * 0.74, 2.28, -1.05);
     const c = document.createElement('canvas'); c.width = 256; c.height = 64; const q = c.getContext('2d');
-    q.fillStyle = '#f2e6c8'; q.fillRect(0, 0, 256, 64); q.fillStyle = '#7a3a1a'; q.font = 'bold 34px Arial'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(label, 128, 34);
+    q.fillStyle = '#f2e6c8'; q.fillRect(0, 0, 256, 64); q.fillStyle = '#7a3a1a'; q.font = 'bold 29px Arial'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillText(label, 128, 34);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     const bm = new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 });
-    for (const sx of [-1, 1]) { const p = add(new THREE.PlaneGeometry(1.2, 0.3), bm, sx * 0.805, 1.02, -0.6); p.rotation.y = sx * Math.PI / 2; }
+    for (const sx of [-1, 1]) { const p = add(new THREE.PlaneGeometry(1.16, 0.27), bm, sx * 0.814, 1.01, -0.6); p.rotation.y = sx * Math.PI / 2; }
   }
 }
 

@@ -6,6 +6,7 @@ import { streetLight } from './lights.js';
 import { mergeGeometries } from './merge.js';
 import { TRACK, TRACK3, TRACK5, TRACK6, TRACK7, TRACK8, OUTER_LOOP, TRACKS, RING, TRACK_Y, riverX, RIVER_HALF, WATER_Y, CROSSING, CROSSING3, heightAt, colliders, roadX, BORE_HALF, ROAD_X } from './world.js';
 import { toTexture } from './textures.js';
+import { kept } from './mats.js';
 import { lathe, boulder } from './shapes.js';
 import { Puffs } from './particles.js';
 import { Person, EYE } from './people.js';
@@ -41,6 +42,7 @@ function ribbonS(P, s0, s1, step, profile, mat) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
+  g.userData.freeable = true; // (its arrays go once the GPU has them, see freeStatic in perf.js)
   const mesh = new THREE.Mesh(g, mat);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
@@ -66,6 +68,7 @@ function ribbon(x0, x1, step, profile, mat) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
+  g.userData.freeable = true; // (its arrays go once the GPU has them, see freeStatic in perf.js)
   const mesh = new THREE.Mesh(g, mat);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
@@ -115,6 +118,22 @@ function coachTexture(night = false, L = { base: '#6a1d18', line: '#e2c37a', dar
   }
   return c;
 }
+// the tender's painted sides: the railway's name in gold
+const tenderTex = kept(() => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 128; const q = c.getContext('2d');
+  q.fillStyle = '#141516'; q.fillRect(0, 0, 512, 128);
+  q.strokeStyle = '#c8a04a'; q.lineWidth = 4; q.strokeRect(14, 14, 484, 100);
+  q.fillStyle = '#e8c870'; q.font = 'bold 46px Georgia'; q.textAlign = 'center'; q.fillText('MARIGOLD VALE', 256, 66, 460); q.font = 'bold 24px Georgia'; q.fillText('R A I L W A Y', 256, 100);
+  return toTexture(c);
+});
+// the level crossings' booms: red and white bands
+const boomTex = kept(() => {
+  const stripe = document.createElement('canvas'); stripe.width = 128; stripe.height = 8;
+  const sg = stripe.getContext('2d');
+  for (let i = 0; i < 8; i++) { sg.fillStyle = i % 2 ? '#c22d22' : '#f2f2ec'; sg.fillRect(i * 16, 0, 16, 8); }
+  return toTexture(stripe);
+});
+const coachTex = kept((night, livery) => toTexture(coachTexture(night, livery)));
 
 // A spoked, flanged wheel (axis along x). Two material groups: steel tyre, painted centre.
 const wheelGeoCache = new Map();
@@ -337,13 +356,7 @@ function buildTender(mats) {
   for (let k = 0; k < 6; k++) add(new THREE.BoxGeometry(0.5, 0.03, 0.04), mats.steel, 0.9, 1.8 + k * 0.3, -3.47);
   for (const sx of [0.66, 1.14]) add(new THREE.BoxGeometry(0.03, 1.9, 0.04), mats.steel, sx, 2.6, -3.47);
   add(new THREE.CylinderGeometry(0.09, 0.09, 0.14, 10).rotateX(Math.PI / 2), mats.red, -0.9, 3.2, -3.48);
-  if (!mats.tenderSide) {
-    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const q = c.getContext('2d');
-    q.fillStyle = '#141516'; q.fillRect(0, 0, 512, 128);
-    q.strokeStyle = '#c8a04a'; q.lineWidth = 4; q.strokeRect(14, 14, 484, 100);
-    q.fillStyle = '#e8c870'; q.font = 'bold 46px Georgia'; q.textAlign = 'center'; q.fillText('MARIGOLD VALE', 256, 66, 460); q.font = 'bold 24px Georgia'; q.fillText('R A I L W A Y', 256, 100);
-    mats.tenderSide = new THREE.MeshStandardMaterial({ map: toTexture(c), roughness: 0.5, metalness: 0.3 });
-  }
+  mats.tenderSide ??= new THREE.MeshStandardMaterial({ map: tenderTex(), roughness: 0.5, metalness: 0.3 });
   for (const sx of [-1, 1]) { const b = add(new THREE.PlaneGeometry(5.4, 1.35), mats.tenderSide, sx * 1.431, 2.55, -0.1); b.rotation.y = sx * Math.PI / 2; }
   return { g, L, wheels };
 }
@@ -614,10 +627,7 @@ function roadCrossing(group, X) {
     }
   }
   const white = std('#efefe8'), red = std('#c22d22');
-  const stripe = document.createElement('canvas'); stripe.width = 128; stripe.height = 8;
-  const sg = stripe.getContext('2d');
-  for (let i = 0; i < 8; i++) { sg.fillStyle = i % 2 ? '#c22d22' : '#f2f2ec'; sg.fillRect(i * 16, 0, 16, 8); }
-  const boomMat = std('#ffffff', { map: toTexture(stripe) });
+  const boomMat = std('#ffffff', { map: boomTex() });
   const booms = [], lamps = [], boxes = [];
   const clearU = X.span + 4.5, postV = half + 0.7, boomLen = postV * 2 - 0.3;
   for (const side of [-1, 1]) {
@@ -881,19 +891,20 @@ function buildLine(group, T) {
       group.add(ribbonS(P, b0, b1, 1.5, [[sx - 0.12, RAIL_TOP - 0.45], [sx - 0.12, RAIL_TOP + 0.05], [sx + 0.12, RAIL_TOP + 0.05], [sx + 0.12, RAIL_TOP - 0.45], [sx - 0.12, RAIL_TOP - 0.45]], steel));
     }
     const n = Math.max(4, Math.round((b1 - b0) / 3.4));
+    const truss = new THREE.Group(); // (both sides' posts and diagonals: one mesh)
     for (let i = 0; i <= n; i++) {
       const t = b0 + ((b1 - b0) * i) / n;
       P.at(t, q);
       const rot = Math.atan2(q.tx, q.tz);
       for (const sx of [-2.0, 2.0]) {
         const px = q.x - q.tz * sx, pz = q.z + q.tx * sx;
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.8, 0.18), steel); post.position.set(px, RAIL_TOP + 1.2, pz); post.rotation.y = rot; post.castShadow = true; group.add(post);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.8, 0.18), steel); post.position.set(px, RAIL_TOP + 1.2, pz); post.rotation.y = rot; post.castShadow = true; truss.add(post);
         if (i < n) {
           const tn = b0 + ((b1 - b0) * (i + 0.5)) / n, qq = P.at(tn);
           const diag = new THREE.Mesh(new THREE.BoxGeometry(0.14, Math.hypot(2.8, (b1 - b0) / n), 0.14), steel);
           diag.position.set(qq.x - qq.tz * sx, RAIL_TOP + 1.2, qq.z + qq.tx * sx);
           diag.rotation.set(Math.atan2((b1 - b0) / n, 2.8) * (i % 2 ? 1 : -1), Math.atan2(qq.tx, qq.tz), 0, 'YXZ');
-          diag.castShadow = true; group.add(diag);
+          diag.castShadow = true; truss.add(diag);
         }
         // (only up on the deck: walking or driving underneath, the trusses are far overhead)
         if (i % 3 === 0) colliders.push({ kind: 'c', x: px, z: pz, r: 0.2, minY: RAIL_TOP - 1.2 });
@@ -909,6 +920,7 @@ function buildLine(group, T) {
         }
       }
     }
+    consolidate(truss); group.add(truss);
   }
 
   // a portal at each end of every tunnel
@@ -1073,8 +1085,7 @@ class Train {
     this.tk = track;
     this.name = o.name ?? 'Passenger';
     this.color = o.livery?.base ?? '#8a2a1e'; // for its marker on the map
-    const side = toTexture(coachTexture(false, o.livery));
-    const glow = toTexture(coachTexture(true, o.livery));
+    const side = coachTex(false, o.livery), glow = coachTex(true); // (the lit windows are the same whatever the livery)
     this.mats = {
       side: new THREE.MeshStandardMaterial({ map: side, emissiveMap: glow, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.7 }),
       end: std(o.end ?? '#5a1814', { roughness: 0.7 }),

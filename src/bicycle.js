@@ -2,7 +2,9 @@
 // and an IK pose that puts his feet on the pedals and hands on the handlebar.
 import * as THREE from 'three';
 import { mergeGeometries } from './merge.js';
-import { ellipsoid, lathe } from './shapes.js';
+import { ellipsoid } from './shapes.js';
+import { consolidateFlat } from './vehicles.js';
+import { std, newPaint, M, Lights, lensGeo, plateSlot, sheet, loft, bar, rod, pipe, guard } from './bodywork.js';
 
 const WR = 0.3; // wheel radius
 export const BIKE = {
@@ -29,17 +31,16 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 function wheel(mats, fat = 1) {
   const g = new THREE.Group();
   const tr = 0.022 * fat;
-  const tyre = new THREE.Mesh(new THREE.TorusGeometry(WR - tr, tr, 10, 48).rotateY(Math.PI / 2), mats.rubber);
-  const knobs = [];
-  for (let i = 0; i < 64; i++) {
-    const a = (i / 64) * Math.PI * 2;
-    knobs.push(new THREE.BoxGeometry(tr * 1.5, 0.006, 0.012).translate(i % 2 ? tr * 0.35 : -tr * 0.35, WR - 0.002, 0).rotateX(a));
-  }
-  const tread = new THREE.Mesh(mergeGeometries(knobs), mats.rubber);
+  // (the tyre and its low tread are one piece, as are the rim, the spokes and the hub; cached, whatever the bike)
+  const key = fat;
+  if (WHEELS.has(key)) { const W = WHEELS.get(key); for (const [geo, m] of [[W.rub, mats.rubber], [W.rim, mats.chrome]]) { const o = new THREE.Mesh(geo, m); o.castShadow = true; g.add(o); } return g; }
+  const rub = [new THREE.TorusGeometry(WR - tr, tr, 9, 44).rotateY(Math.PI / 2)];
+  const nk = fat > 1.4 ? 56 : 0; // (the motorbike's tyres are blocky, the bicycle's are smooth ribs)
+  for (let i = 0; i < nk; i++) rub.push(new THREE.BoxGeometry(tr * 1.0, 0.007, 0.022).rotateY(i % 2 ? 0.35 : -0.35).translate(i % 2 ? tr * 0.4 : -tr * 0.4, WR - 0.0045, 0).rotateX((i / nk) * Math.PI * 2));
+  if (!nk) for (const o of [-0.45, 0, 0.45]) rub.push(new THREE.TorusGeometry(WR - tr * (o ? 0.12 : 0.02), 0.0022, 4, 44).rotateY(Math.PI / 2).translate(o * tr, 0, 0));
   const rimGeo = [];
   for (const sx of [-1, 1]) rimGeo.push(new THREE.TorusGeometry(WR - tr * 2 - 0.004, 0.006, 4, 40).rotateY(Math.PI / 2).translate(sx * 0.008, 0, 0));
   rimGeo.push(new THREE.CylinderGeometry(WR - tr * 2 - 0.008, WR - tr * 2 - 0.008, 0.016, 40, 1, true).rotateZ(Math.PI / 2));
-  const rim = new THREE.Mesh(mergeGeometries(rimGeo.map((q) => q.index ? q.toNonIndexed() : q)), mats.chrome);
   const spokes = [];
   const n = 28, rr = WR - tr * 2 - 0.01;
   for (let i = 0; i < n; i++) {
@@ -51,20 +52,18 @@ function wheel(mats, fat = 1) {
   spokes.push(new THREE.CylinderGeometry(0.014, 0.014, 0.075, 12).rotateZ(Math.PI / 2));
   for (const sx of [-1, 1]) spokes.push(new THREE.CylinderGeometry(0.03, 0.03, 0.004, 16).rotateZ(Math.PI / 2).translate(sx * 0.028, 0, 0));
   spokes.push(new THREE.CylinderGeometry(0.003, 0.003, 0.03, 5).translate(0, rr - 0.005, 0));
-  const sp = new THREE.Mesh(mergeGeometries(spokes.map((q) => q.index ? q.toNonIndexed() : q)), mats.chrome);
-  g.add(tyre, tread, rim, sp);
-  for (const m of [tyre, tread, rim, sp]) m.castShadow = true;
-  return g;
+  if (fat > 1.4) for (const sx of [-1, 1]) spokes.push(new THREE.CylinderGeometry(0.062, 0.07, 0.03, 20).rotateZ(-sx * Math.PI / 2).translate(sx * 0.03, 0, 0)); // brake drums
+  WHEELS.set(key, { rub: mergeGeometries(rub), rim: mergeGeometries([...rimGeo, ...spokes]) });
+  return wheel(mats, fat);
 }
+const WHEELS = new Map();
 
 export class Bicycle {
   constructor() {
     const mats = {
-      frame: new THREE.MeshStandardMaterial({ color: '#141416', metalness: 0.5, roughness: 0.35 }),
-      rubber: new THREE.MeshStandardMaterial({ color: '#1b1918', roughness: 0.9 }),
-      chrome: new THREE.MeshStandardMaterial({ color: '#c8ccd0', metalness: 0.9, roughness: 0.22 }),
-      saddle: new THREE.MeshStandardMaterial({ color: '#4a2c1a', roughness: 0.6 }),
-      gold: new THREE.MeshStandardMaterial({ color: '#c9a24a', metalness: 0.7, roughness: 0.3 }),
+      frame: newPaint('#19191c', { dust: 0.1 }), // (its own: some are painted another colour)
+      rubber: M.rubber, chrome: M.chrome,
+      saddle: std('#5a3620', { roughness: 0.55 }), gold: std('#c9a24a', { metalness: 0.7, roughness: 0.3 }),
     };
     this.mats = mats;
     const B = BIKE;
@@ -80,29 +79,31 @@ export class Bicycle {
       parts.push(tube(V(sx * 0.6, B.bb.y, B.bb.z), V(sx, B.rear.y, B.rear.z), 0.009));
       parts.push(tube(V(sx * 0.3, seatTop.y - 0.02, seatTop.z), V(sx, B.rear.y, B.rear.z), 0.008));
     }
-    // rear carrier and mudguard stays
-    parts.push(new THREE.BoxGeometry(0.14, 0.012, 0.32).translate(0, WR + 0.14, B.rear.z - 0.02));
-    for (const sx of [-0.06, 0.06]) parts.push(tube(V(sx, WR + 0.14, B.rear.z - 0.16), V(sx * 0.8, B.rear.y, B.rear.z), 0.006));
+    // the rear carrier: a rail and slats above the mudguard on two stays each side, a spring clip across it
+    const cy = WR * 2 + 0.05, cz = B.rear.z;
+    parts.push(pipe([[0.05, cy, cz + 0.2], [0.075, cy, cz + 0.1], [0.075, cy, cz - 0.2], [0, cy, cz - 0.24], [-0.075, cy, cz - 0.2], [-0.075, cy, cz + 0.1], [-0.05, cy, cz + 0.2]], 0.006, 6, 30));
+    for (const x of [-0.03, 0.03]) parts.push(rod([x, cy, cz + 0.17], [x, cy, cz - 0.23], 0.005)); for (const z of [0.12, -0.02, -0.15]) parts.push(rod([-0.074, cy, cz + z], [0.074, cy, cz + z], 0.005));
+    for (const sx of [-1, 1]) { parts.push(rod([sx * 0.075, cy, cz + 0.08], [sx * 0.05, B.rear.y, B.rear.z], 0.005)); parts.push(rod([sx * 0.075, cy, cz - 0.18], [sx * 0.05, B.rear.y, B.rear.z], 0.005)); }
+    parts.push(rod([0, cy, cz + 0.19], [0, 0.6, -0.1], 0.006));
     const frameMesh = new THREE.Mesh(mergeGeometries(parts), mats.frame);
     frameMesh.castShadow = true;
     this.frame.add(frameMesh);
     // gold pin-striping on the down tube, seat post, saddle with springs
     this.frame.add(new THREE.Mesh(tube(V(0, 0.33, 0.24), V(0, 0.44, 0.44), 0.019), mats.gold));
     this.frame.add(new THREE.Mesh(tube(seatTop, V(0, B.saddle.y - 0.03, B.saddle.z), 0.011), mats.chrome));
-    const saddle = new THREE.Mesh(ellipsoid(0.07, 0.025, 0.12, 14, 8), mats.saddle);
-    saddle.position.copy(B.saddle);
-    saddle.castShadow = true;
-    this.frame.add(saddle);
-    // mudguards
-    for (const [c, start] of [[B.rear, Math.PI * 0.35], [B.front, Math.PI * 0.1]]) {
-      const mg = new THREE.Mesh(new THREE.TorusGeometry(WR + 0.03, 0.022, 4, 20, Math.PI * 0.75).scale(1, 1, 1), mats.frame);
-      mg.rotation.y = Math.PI / 2;
-      mg.rotation.x = 0;
-      mg.rotation.z = start;
-      mg.position.copy(c);
-      mg.scale.set(1, 1, 0.35);
-      this.frame.add(mg);
-    }
+    // the saddle: broad at the back, a long nose, sagging a little between, on two coil springs
+    { const y = B.saddle.y, z = B.saddle.z; const saddle = new THREE.Mesh(loft([[z - 0.12, y + 0.012, 0.04, 0.012, 2.2], [z - 0.1, y + 0.012, 0.085, 0.024, 2.5], [z - 0.04, y + 0.006, 0.08, 0.026, 2.4], [z + 0.03, y, 0.042, 0.022, 2.2], [z + 0.11, y + 0.002, 0.022, 0.017, 2], [z + 0.14, y, 0.01, 0.009, 2]], 16), mats.saddle); saddle.castShadow = true; this.frame.add(saddle);
+      const sp = []; for (const s of [-1, 1]) for (let i = 0; i < 4; i++) sp.push(new THREE.TorusGeometry(0.014, 0.0035, 4, 10).rotateX(Math.PI / 2).translate(s * 0.045, y - 0.05 + i * 0.011, z - 0.07)); sp.push(rod([0, y - 0.045, z - 0.08], [0, y - 0.02, z + 0.1], 0.005));
+      this.frame.add(new THREE.Mesh(mergeGeometries(sp), mats.chrome)); }
+    // the rear mudguard close round the wheel with a red reflector, its stays; the full chain case
+    const mg = (geo, m, p) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; p.add(o); return o; };
+    mg(guard(WR + 0.018, 0.058, Math.PI * 0.2, Math.PI * 1.02, { lip: 0.012, y: B.rear.y, z: B.rear.z }), mats.frame, this.frame);
+    mg(lensGeo(0.02, 0.5, 12).rotateY(Math.PI), std('#b01a16', { emissive: '#5a0806', emissiveIntensity: 0.5, roughness: 0.25 }), this.frame).position.set(0, WR + 0.17, B.rear.z - WR - 0.0);
+    { const a = [B.bb.y, B.bb.z], b = [B.rear.y, B.rear.z], ra = 0.098, rb = 0.055, x = 0.052, ring = [], n = 20; // (the case: a stretched oval round the two sprockets)
+      for (let i = 0; i <= n; i++) { const t = -Math.PI / 2 + (i / n) * Math.PI; ring.push([a[0] + Math.sin(t) * ra, a[1] + Math.cos(t) * ra]); }
+      for (let i = 0; i <= n; i++) { const t = Math.PI / 2 + (i / n) * Math.PI; ring.push([b[0] + Math.sin(t) * rb, b[1] + Math.cos(t) * rb]); }
+      const cyc = (a[0] + b[0]) / 2, czc = (a[1] + b[1]) / 2;
+      mg(sheet(ring.length, 3, (i, j) => { const [y, z] = ring[i % ring.length], k = [0, 0, 0.06, 1][j]; return [x + [-0.012, 0.01, 0.016, 0.016][j], y + (cyc - y) * k, z + (czc - z) * k]; }, { loop: true }), mats.frame, this.frame); }
     // wheels
     this.rearW = wheel(mats); this.rearW.position.copy(B.rear); this.frame.add(this.rearW);
     // steerable fork + handlebar + front wheel
@@ -118,29 +119,21 @@ export class Bicycle {
     const forkMesh = new THREE.Mesh(mergeGeometries(fp), mats.chrome);
     forkMesh.castShadow = true;
     this.fork.add(forkMesh);
-    for (const sx of [-1, 1]) {
-      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.09, 8).rotateZ(Math.PI / 2), mats.rubber);
-      grip.position.copy(fl(V(sx * 0.21, B.bar.y, B.bar.z)));
-      this.fork.add(grip);
-    }
-    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mats.chrome);
-    bell.position.copy(fl(V(0.13, B.bar.y + 0.015, B.bar.z)));
-    this.fork.add(bell);
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.05, 10).rotateX(Math.PI / 2), mats.chrome);
-    lamp.position.copy(fl(V(0, B.head.y - 0.03, B.head.z + 0.06)));
-    this.fork.add(lamp);
+    const fork = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = true; this.fork.add(o); return o; }, at = (x, y, z) => { const q = fl(V(x, y, z)); return [q.x, q.y, q.z]; };
+    fork(mergeGeometries([-1, 1].map((s) => rod(at(s * 0.16, B.bar.y, B.bar.z), at(s * 0.255, B.bar.y - 0.002, B.bar.z - 0.005), 0.0165, 10))), mats.rubber);
+    // brake levers and their rods, the bell, a dynamo headlamp on its bracket, stays, the front mudguard
+    fork(mergeGeometries([
+      ...[-1, 1].flatMap((s) => [pipe([at(s * 0.1, B.bar.y - 0.02, B.bar.z + 0.03), at(s * 0.16, B.bar.y - 0.012, B.bar.z + 0.045), at(s * 0.24, B.bar.y - 0.014, B.bar.z + 0.042)], 0.0045, 5), rod(at(s * 0.1, B.bar.y - 0.02, B.bar.z + 0.03), at(s * 0.02, B.head.y + 0.06, B.head.z + 0.02), 0.0035, 5), rod(at(s * 0.034, WR + WR + 0.02, B.front.z), at(s * 0.045, B.front.y, B.front.z), 0.004, 5), rod(at(s * 0.03, WR + 0.2, B.front.z - 0.22), at(s * 0.045, B.front.y, B.front.z), 0.004, 5)]),
+      new THREE.SphereGeometry(0.024, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).translate(...at(0.11, B.bar.y + 0.014, B.bar.z)), new THREE.CylinderGeometry(0.025, 0.025, 0.006, 12).translate(...at(0.11, B.bar.y + 0.014, B.bar.z)),
+      new THREE.SphereGeometry(0.036, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2).scale(1, 1, 1.4).translate(...at(0, B.head.y + 0.09, B.head.z + 0.05)), new THREE.TorusGeometry(0.035, 0.004, 5, 16).translate(...at(0, B.head.y + 0.09, B.head.z + 0.05)),
+      rod(at(0, B.head.y + 0.05, B.head.z - 0.01), at(0, B.head.y + 0.07, B.head.z + 0.04), 0.006, 5),
+    ].map((q) => (q.index ? q.toNonIndexed() : q))), mats.chrome);
+    { const [, y, z] = at(0, B.front.y, B.front.z); fork(guard(WR + 0.018, 0.056, Math.PI * 0.16, Math.PI * 0.94, { lip: 0.012, y, z }), mats.frame); }
+    this.lights = new Lights().add('head', lensGeo(0.033, 0.35, 16), ...at(0, B.head.y + 0.09, B.head.z + 0.05)).build(this.fork, 'bicycle');
     this.frontW = wheel(mats);
     this.frontW.position.copy(fl(B.front));
     this.fork.add(this.frontW);
     // chainring, chain and cranks
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.008, 4, 20).rotateY(Math.PI / 2), mats.chrome);
-    ring.position.set(0.055, B.bb.y, B.bb.z);
-    this.frame.add(ring);
-    const chain = new THREE.Mesh(mergeGeometries([
-      tube(V(0.055, B.bb.y + 0.075, B.bb.z), V(0.055, B.rear.y + 0.035, B.rear.z), 0.005),
-      tube(V(0.055, B.bb.y - 0.075, B.bb.z), V(0.055, B.rear.y - 0.035, B.rear.z), 0.005),
-    ]), mats.rubber);
-    this.frame.add(chain);
     this.crankG = new THREE.Group();
     this.crankG.position.copy(B.bb);
     this.frame.add(this.crankG);
@@ -156,6 +149,7 @@ export class Bicycle {
     this.stand = new THREE.Mesh(tube(V(0.04, 0.27, -0.05), V(0.14, 0.0, -0.18), 0.008), mats.frame);
     this.frame.add(this.stand);
     this.stand.userData.keep = true;
+    consolidateFlat(this.frame, 'bicycle'); consolidateFlat(this.fork, 'bicycleF'); consolidateFlat(this.crankG, 'bicycleC');
     this.crank = 0;
     this.roll = 0;
     this.L = BIKE;
@@ -167,8 +161,9 @@ export class Bicycle {
     const a = this.crank + (side > 0 ? 0 : Math.PI);
     return out.set(side * 0.11, BIKE.bb.y + Math.cos(a) * BIKE.crank, BIKE.bb.z + Math.sin(a) * BIKE.crank);
   }
-  update(dt, speed, steer, riding) {
+  update(dt, speed, steer, riding, night = 0) {
     const wheelTurn = (speed * dt) / WR;
+    this.lights.update(dt, speed, 0, false, night);
     this.rearW.rotation.x += wheelTurn;
     this.frontW.rotation.x += wheelTurn;
     if (riding) this.crank += wheelTurn / 1.9;
@@ -225,6 +220,15 @@ export function poseRider(rig, bike, lean = 0.32) {
 // A cheap, rough little two-stroke moped: faded red tank, cracked black seat, rusty carrier,
 // a round headlamp, spoked wheels and a smoky exhaust.
 const MR = 0.27;
+let _dial = null;
+function dialMat() { // a small printed speedometer face
+  if (_dial) return _dial;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'); g.fillStyle = '#141414'; g.fillRect(0, 0, 128, 128); g.strokeStyle = g.fillStyle = '#f2efe6'; g.font = '600 15px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 0; i <= 10; i++) { const a = Math.PI / 2 + 2.2 - (i / 10) * 4.4, k = i % 2 ? 50 : 46; g.lineWidth = i % 2 ? 2 : 3; g.beginPath(); g.moveTo(64 + Math.cos(a) * k, 64 - Math.sin(a) * k); g.lineTo(64 + Math.cos(a) * 58, 64 - Math.sin(a) * 58); g.stroke(); if (!(i % 2)) g.fillText(String(i * 10), 64 + Math.cos(a) * 34, 64 - Math.sin(a) * 34); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return (_dial = new THREE.MeshStandardMaterial({ map: t, emissive: '#ffffff', emissiveMap: t, emissiveIntensity: 0.25, roughness: 0.4 }));
+}
 export const MOPED = {
   rear: V(0, MR, -0.46), front: V(0, MR, 0.62),
   saddle: V(0, 0.7, -0.2), bar: V(0, 0.92, 0.4), peg: V(0.15, 0.3, 0.06),
@@ -233,17 +237,13 @@ export const MOPED = {
 export class Moped {
   constructor() {
     const mats = {
-      paint: new THREE.MeshStandardMaterial({ color: '#9c3126', roughness: 0.55, metalness: 0.25 }),
-      rust: new THREE.MeshStandardMaterial({ color: '#6a3a22', roughness: 0.95 }),
-      frame: new THREE.MeshStandardMaterial({ color: '#1e1c1b', roughness: 0.5, metalness: 0.4 }),
-      engine: new THREE.MeshStandardMaterial({ color: '#7a7c7e', roughness: 0.6, metalness: 0.5 }),
-      chrome: new THREE.MeshStandardMaterial({ color: '#b9bdc0', metalness: 0.85, roughness: 0.28 }),
-      rubber: new THREE.MeshStandardMaterial({ color: '#1b1918', roughness: 0.9 }),
-      seat: new THREE.MeshStandardMaterial({ color: '#211d1b', roughness: 0.75 }),
-      lamp: new THREE.MeshStandardMaterial({ color: '#fff6dc', emissive: '#ffe6aa', emissiveIntensity: 0.3 }),
+      paint: newPaint('#9c3126', { dust: 0.2 }), // (its own: some are painted another colour)
+      frame: std('#1e1c1b', { roughness: 0.5, metalness: 0.4 }), engine: std('#8a8c8e', { roughness: 0.5, metalness: 0.55 }),
+      chrome: M.chrome, rubber: M.rubber, seat: std('#2a2320', { roughness: 0.65 }),
     };
     this.mats = mats;
-    const M = MOPED;
+    const C = M;
+    { const M = MOPED;
     this.L = MOPED;
     this.kind = 'moped';
     this.root = new THREE.Group();
@@ -256,36 +256,47 @@ export class Moped {
       tube(headTop, V(0, 0.64, -0.06), 0.022), tube(headBot, headTop, 0.03),
       tube(V(0.07, 0.36, -0.2), V(0.07, M.rear.y, M.rear.z), 0.014), tube(V(-0.07, 0.36, -0.2), V(-0.07, M.rear.y, M.rear.z), 0.014),
     ]), mats.frame);
-    // rear shocks
-    for (const sx of [-0.08, 0.08]) {
-      add(tube(V(sx, M.rear.y + 0.02, M.rear.z), V(sx, 0.64, -0.36), 0.016), mats.chrome);
-      const spring = add(new THREE.TorusGeometry(0.022, 0.006, 4, 10), mats.chrome);
-      spring.position.set(sx, 0.5, -0.41); spring.rotation.x = Math.PI / 2 - 0.4; spring.scale.z = 3;
+    const L = (this.lights = new Lights()), H = (this.headL = new Lights()), put = (geo, m, p) => add(geo, m, p);
+    // rear shocks: a chrome rod in a coil spring, top and bottom cups
+    for (const s of [-1, 1]) {
+      const a = [s * 0.085, M.rear.y + 0.02, M.rear.z], b = [s * 0.085, 0.63, -0.34];
+      put(rod(a, b, 0.011, 8), mats.chrome);
+      put(mergeGeometries(Array.from({ length: 8 }, (_, i) => { const t = 0.28 + i * 0.085; return new THREE.TorusGeometry(0.021, 0.0055, 5, 12).rotateX(Math.PI / 2 + 0.33).translate(a[0], a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t); })), mats.chrome);
+      put(rod([a[0], 0.56, -0.37], b, 0.026, 10), mats.frame);
     }
-    // tank, seat, side panels, carrier
-    const tank = add(ellipsoid(0.13, 0.1, 0.26, 16, 10), mats.paint);
-    tank.position.set(0, 0.74, 0.18); tank.rotation.x = -0.18;
-    const spot = add(ellipsoid(0.05, 0.03, 0.06, 8, 6), mats.rust);
-    spot.position.set(0.11, 0.73, 0.25);
-    add(lathe([[0.0, 0], [0.035, 0], [0.035, 0.03], [0, 0.035]], 10), mats.chrome).position.set(0, 0.83, 0.2);
-    const seat = add(ellipsoid(0.11, 0.045, 0.24, 14, 8), mats.seat);
-    seat.position.copy(M.saddle); seat.position.y -= 0.02;
-    const panel = add(ellipsoid(0.12, 0.13, 0.16, 12, 8), mats.paint);
-    panel.position.set(0, 0.5, -0.24);
-    for (const sx of [-0.09, 0.09]) add(tube(V(sx, 0.62, -0.7), V(sx * 0.9, M.rear.y + 0.05, M.rear.z - 0.05), 0.008), mats.frame);
-    // engine, cylinder fins, exhaust
-    add(new THREE.BoxGeometry(0.2, 0.2, 0.3), mats.engine).position.set(0, 0.28, -0.05);
-    for (let i = 0; i < 5; i++) add(new THREE.BoxGeometry(0.17, 0.012, 0.16), mats.engine).position.set(0, 0.38 + i * 0.022, 0.07);
-    add(mergeGeometries([tube(V(0.06, 0.3, 0.08), V(0.14, 0.22, -0.1), 0.02), tube(V(0.14, 0.22, -0.1), V(0.16, 0.24, -0.45), 0.022)]), mats.chrome);
-
-    // pedals/foot pegs
-    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.08, 0.02, 0.05), mats.rubber).position.set(sx * M.peg.x, M.peg.y, M.peg.z);
-    add(new THREE.CylinderGeometry(0.012, 0.012, 0.34, 6).rotateZ(Math.PI / 2), mats.frame).position.set(0, M.peg.y, M.peg.z);
-    // mudguards
-    for (const [c, rz] of [[M.rear, Math.PI * 0.4], [M.front, Math.PI * 0.05]]) {
-      const mg = add(new THREE.TorusGeometry(MR + 0.04, 0.03, 4, 18, Math.PI * 0.8), mats.paint);
-      mg.rotation.set(0, Math.PI / 2, rz); mg.position.copy(c); mg.scale.set(1, 1, 0.4);
+    // the tank: a teardrop with flat flanks, chrome cap, knee pads and a badge
+    put(loft([[-0.11, 0.7, 0.045, 0.045, 2.4], [-0.07, 0.715, 0.085, 0.07, 2.6], [0.05, 0.74, 0.12, 0.092, 2.8], [0.2, 0.758, 0.135, 0.1, 2.7], [0.34, 0.765, 0.12, 0.085, 2.5], [0.42, 0.765, 0.05, 0.04, 2.2]], 24), mats.paint);
+    put(mergeGeometries([new THREE.CylinderGeometry(0.036, 0.04, 0.022, 16), new THREE.CylinderGeometry(0.022, 0.03, 0.012, 12).translate(0, 0.016, 0)]), mats.chrome).position.set(0, 0.862, 0.2);
+    for (const s of [-1, 1]) {
+      put(loft([[-0.03, 0.725, 0.006, 0.02, 2.5], [0.04, 0.73, 0.012, 0.055, 3], [0.12, 0.735, 0.008, 0.05, 2.6]], 12, { x: s * 0.117 }), mats.rubber);
+      put(bar([s * 0.137, 0.79, 0.15], [s * 0.128, 0.795, 0.33], 0.022, 0.008), mats.chrome); put(bar([s * 0.128, 0.71, 0.16], [s * 0.12, 0.715, 0.33], 0.008, 0.012), mats.chrome);
+      // the side panel under the seat, with a bright roundel
+      put(loft([[-0.38, 0.52, 0.01, 0.05, 2.4], [-0.34, 0.52, 0.04, 0.095, 2.8], [-0.2, 0.515, 0.05, 0.1, 3], [-0.09, 0.5, 0.015, 0.06, 2.4]], 16, { x: s * 0.055 }), mats.paint);
+      put(new THREE.CylinderGeometry(0.036, 0.036, 0.006, 18).rotateZ(Math.PI / 2), mats.chrome).position.set(s * 0.107, 0.52, -0.235);
     }
+    // the long two-up seat: a step up for the pillion, a ribbed top, a bright strip round its base
+    put(loft([[-0.74, 0.735, 0.05, 0.022, 2.4], [-0.69, 0.742, 0.105, 0.045, 2.8], [-0.48, 0.738, 0.118, 0.048, 3], [-0.36, 0.706, 0.12, 0.042, 3], [-0.2, 0.69, 0.115, 0.042, 3], [-0.06, 0.688, 0.085, 0.042, 2.8], [0.0, 0.69, 0.04, 0.02, 2.3]], 18), mats.seat);
+    for (let i = 0; i < 5; i++) put(new THREE.BoxGeometry(0.19, 0.006, 0.008), mats.rubber).position.set(0, 0.787, -0.65 + i * 0.05);
+    put(loft([[-0.72, 0.7, 0.08, 0.01, 3], [-0.48, 0.695, 0.122, 0.01, 3], [-0.36, 0.665, 0.123, 0.01, 3], [-0.04, 0.65, 0.085, 0.01, 3]], 14), mats.chrome);
+    put(rod([0, 0.62, -0.32], [0, 0.68, -0.66], 0.02, 8), mats.frame); for (const s of [-1, 1]) put(rod([s * 0.07, 0.62, -0.32], [s * 0.07, 0.68, -0.68], 0.012, 8), mats.frame);
+    // ---- the engine: a rounded crankcase with its covers, a finned barrel leaning forward, the head and plug, a
+    // carburettor and air filter behind, the pipe sweeping down and back
+    put(loft([[-0.19, 0.29, 0.05, 0.06, 2.6], [-0.15, 0.285, 0.085, 0.095, 3], [0.0, 0.28, 0.09, 0.1, 3], [0.1, 0.285, 0.075, 0.08, 2.8], [0.13, 0.29, 0.04, 0.05, 2.4]], 20), mats.engine);
+    for (const s of [-1, 1]) { put(new THREE.CylinderGeometry(0.068, 0.078, 0.03, 22).rotateZ(-s * Math.PI / 2), mats.engine).position.set(s * 0.098, 0.28, -0.05); put(new THREE.CylinderGeometry(0.03, 0.034, 0.014, 14).rotateZ(-s * Math.PI / 2), mats.chrome).position.set(s * 0.118, 0.28, -0.05); }
+    { const fins = []; for (let i = 0; i < 8; i++) { const w = i < 6 ? 0.155 : 0.17 - (i - 6) * 0.02; fins.push(new THREE.BoxGeometry(w, 0.009, w * 0.95).translate(0, i * 0.021, 0)); } fins.push(new THREE.CylinderGeometry(0.052, 0.052, 0.17, 14).translate(0, 0.075, 0)); const c = put(mergeGeometries(fins), mats.engine); c.position.set(0, 0.375, 0.07); c.rotation.x = 0.28; }
+    put(rod([0.03, 0.55, 0.12], [0.03, 0.585, 0.13], 0.009, 8), mats.chrome);
+    put(rod([0, 0.44, 0.0], [0, 0.45, -0.1], 0.022, 10), mats.engine); put(new THREE.CylinderGeometry(0.042, 0.042, 0.09, 14).rotateZ(Math.PI / 2), mats.frame).position.set(0, 0.45, -0.14);
+    put(pipe([[0.03, 0.43, 0.15], [0.06, 0.38, 0.22], [0.115, 0.27, 0.19], [0.14, 0.23, 0.05], [0.155, 0.235, -0.2], [0.165, 0.25, -0.36]], 0.017, 8, 30), mats.chrome);
+    put(loft([[-0.8, 0.29, 0.024, 0.024, 2], [-0.77, 0.289, 0.036, 0.036, 2], [-0.45, 0.262, 0.038, 0.038, 2], [-0.36, 0.25, 0.018, 0.018, 2]], 14, { x: 0.17 }), mats.chrome);
+    put(loft([[-0.62, 0.288, 0.012, 0.03, 2.6], [-0.5, 0.28, 0.014, 0.032, 2.8], [-0.42, 0.27, 0.01, 0.022, 2.4]], 10, { x: 0.2 }), mats.frame); // its heat shield
+    // foot pegs, the kick-start, gear and brake pedals, the chain in its case, the swinging arm
+    put(rod([-0.17, M.peg.y - 0.012, M.peg.z], [0.17, M.peg.y - 0.012, M.peg.z], 0.01, 8), mats.frame);
+    for (const s of [-1, 1]) { put(rod([s * 0.115, M.peg.y, M.peg.z], [s * 0.195, M.peg.y, M.peg.z], 0.016, 10), mats.rubber); put(rod([s * 0.1, 0.36, -0.4], [s * 0.19, 0.36, -0.42], 0.014, 8), mats.rubber); put(rod([s * 0.09, 0.45, -0.32], [s * 0.1, 0.36, -0.4], 0.009), mats.frame); put(rod([s * 0.13, 0.27, 0.0], [s * 0.14, 0.29, 0.15], 0.007), mats.chrome); }
+    put(pipe([[0.12, 0.3, -0.1], [0.15, 0.38, -0.13], [0.15, 0.44, -0.12], [0.19, 0.45, -0.12]], 0.009, 6), mats.chrome);
+    put(loft([[-0.52, M.rear.y, 0.012, 0.03, 2.6], [-0.46, M.rear.y, 0.016, 0.05, 2.8], [-0.2, 0.3, 0.016, 0.042, 3], [-0.06, 0.29, 0.014, 0.05, 2.6], [-0.0, 0.29, 0.008, 0.03, 2.4]], 12, { x: -0.105 }), mats.frame);
+    // mudguards: the rear carrying the lamp, plate and winkers, both with bright stays
+    put(guard(MR + 0.035, 0.12, Math.PI * 0.32, Math.PI * 0.96, { lip: 0.03, y: M.rear.y, z: M.rear.z }), mats.paint);
+    for (const s of [-1, 1]) put(rod([s * 0.06, M.rear.y + 0.2, M.rear.z - 0.24], [s * 0.075, M.rear.y, M.rear.z], 0.006), mats.chrome);
     this.rearW = wheel(mats, 1.9); this.rearW.scale.setScalar(MR / WR); this.rearW.position.copy(M.rear); this.frame.add(this.rearW);
     // fork, handlebar, headlamp
     this.fork = new THREE.Group();
@@ -299,42 +310,31 @@ export class Moped {
       tube(fl(V(-0.3, M.bar.y + 0.02, M.bar.z - 0.02)), fl(V(0.3, M.bar.y + 0.02, M.bar.z - 0.02)), 0.012),
     ]), mats.chrome, this.fork);
     for (const sx of [-1, 1]) add(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 8).rotateZ(Math.PI / 2), mats.rubber, this.fork).position.copy(fl(V(sx * 0.26, M.bar.y + 0.02, M.bar.z - 0.02)));
-    const lampShell = add(new THREE.SphereGeometry(0.075, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2), mats.chrome, this.fork);
-    lampShell.position.copy(fl(V(0, 0.76, 0.62)));
-    const lens = add(new THREE.CircleGeometry(0.068, 14), mats.lamp, this.fork);
-    lens.position.copy(fl(V(0, 0.76, 0.62)));
+    const at = (x, y, z) => { const q = fl(V(x, y, z)); return [q.x, q.y, q.z]; }, fork = (geo, m) => add(geo, m, this.fork);
+    // the headlamp in its painted shell between the forks, gaiters on the legs, the front mudguard, brake cable
+    fork(loft([[0.5, 0.76, 0.03, 0.03, 2], [0.54, 0.76, 0.068, 0.068, 2], [0.61, 0.76, 0.082, 0.082, 2], [0.625, 0.76, 0.08, 0.08, 2]].map(([z, y, w, h, n]) => [z - headTop.z, y - headTop.y, w, h, n]), 20), mats.paint);
+    fork(new THREE.TorusGeometry(0.079, 0.01, 7, 22), mats.chrome).position.copy(fl(V(0, 0.76, 0.626)));
+    H.add('head', lensGeo(0.075, 0.35), ...at(0, 0.76, 0.622));
+    for (const s of [-1, 1]) { const a = at(s * 0.05, 0.56, 0.572), b = at(s * 0.05, 0.42, 0.594); fork(mergeGeometries([0, 1, 2, 3, 4].map((i) => new THREE.TorusGeometry(0.018, 0.007, 5, 12).rotateX(Math.PI / 2 - 0.15).translate(a[0], a[1] + (b[1] - a[1]) * i / 4, a[2] + (b[2] - a[2]) * i / 4))), mats.rubber); fork(rod(at(s * 0.055, M.front.y + 0.2, M.front.z - 0.21), at(s * 0.05, M.front.y, M.front.z), 0.005), mats.chrome); }
+    { const [, y, z] = at(0, M.front.y, M.front.z); fork(guard(MR + 0.03, 0.115, 0.32, Math.PI * 0.86, { lip: 0.028, y, z }), mats.paint); }
     this.frontW = wheel(mats, 1.9); this.frontW.scale.setScalar(MR / WR); this.frontW.position.copy(fl(M.front)); this.fork.add(this.frontW);
     this.stand = add(tube(V(0.05, 0.3, -0.15), V(0.16, 0.0, -0.25), 0.012), mats.frame);
     this.stand.userData.keep = true;
-    // made over as a proper village motorbike: a long two-up seat (room for a pillion), knee pads and a chrome
-    // badge on the tank, a black chain guard, a chrome silencer with its heat shield, a grab rail, a tail lamp and
-    // amber winkers, a speedometer and two round mirrors, a number plate
-    const amber = new THREE.MeshStandardMaterial({ color: '#f0a020', emissive: '#7a4004', emissiveIntensity: 0.4, roughness: 0.3 });
-    const red = new THREE.MeshStandardMaterial({ color: '#c4201c', emissive: '#5a0806', emissiveIntensity: 0.6, roughness: 0.3 });
-    const seat2 = add(ellipsoid(0.115, 0.05, 0.27, 14, 8), mats.seat);
-    seat2.position.set(0, M.saddle.y + 0.0, M.saddle.z - 0.3);
-    add(new THREE.BoxGeometry(0.2, 0.012, 0.5), mats.chrome).position.set(0, M.saddle.y - 0.05, M.saddle.z - 0.17);
-    for (const sx of [-1, 1]) {
-      const pad = add(ellipsoid(0.02, 0.05, 0.07, 8, 6), mats.rubber); pad.position.set(sx * 0.12, 0.7, 0.1);
-      const badge = add(new THREE.BoxGeometry(0.006, 0.035, 0.14), mats.chrome); badge.position.set(sx * 0.128, 0.75, 0.2); badge.rotation.x = -0.18;
-      add(new THREE.BoxGeometry(0.06, 0.02, 0.05), mats.rubber).position.set(sx * 0.17, 0.36, -0.42); // the pillion's foot pegs
-      const w1 = add(ellipsoid(0.025, 0.02, 0.03, 8, 6), amber); w1.position.set(sx * 0.12, 0.6, -0.82);
-      const w2 = add(ellipsoid(0.025, 0.02, 0.03, 8, 6), amber, this.fork); w2.position.copy(fl(V(sx * 0.14, 0.76, 0.6)));
-      // the mirrors on their stalks
-      add(tube(fl(V(sx * 0.22, M.bar.y + 0.04, M.bar.z - 0.02)), fl(V(sx * 0.26, M.bar.y + 0.24, M.bar.z - 0.04)), 0.006), mats.chrome, this.fork);
-      const mir = add(new THREE.CylinderGeometry(0.04, 0.04, 0.012, 14).rotateX(Math.PI / 2), mats.chrome, this.fork); mir.position.copy(fl(V(sx * 0.26, M.bar.y + 0.26, M.bar.z - 0.04)));
+    // tail lamp and amber winkers on their stalks, a grab rail, two round mirrors, levers, a working speedometer
+    put(pipe([[0.115, 0.7, -0.5], [0.13, 0.76, -0.68], [0.08, 0.8, -0.79], [-0.08, 0.8, -0.79], [-0.13, 0.76, -0.68], [-0.115, 0.7, -0.5]], 0.0105, 7, 30), mats.chrome);
+    put(loft([[-0.83, 0.6, 0.05, 0.034, 3], [-0.76, 0.605, 0.055, 0.04, 3], [-0.7, 0.62, 0.03, 0.03, 2.5]], 14), mats.frame); L.add('tail', new THREE.BoxGeometry(0.09, 0.055, 0.02), 0, 0.6, -0.838);
+    for (const s of [-1, 1]) {
+      put(rod([0, 0.605, -0.77], [s * 0.12, 0.605, -0.77], 0.007), mats.chrome); L.add(s > 0 ? 'l' : 'r', ellipsoid(0.03, 0.024, 0.026, 10, 6), s * 0.135, 0.605, -0.775);
+      fork(rod(at(s * 0.06, 0.74, 0.57), at(s * 0.13, 0.74, 0.575), 0.007), mats.chrome); H.add(s > 0 ? 'l' : 'r', ellipsoid(0.03, 0.024, 0.026, 10, 6), ...at(s * 0.145, 0.74, 0.58));
+      fork(pipe([at(s * 0.19, M.bar.y + 0.03, M.bar.z - 0.01), at(s * 0.24, M.bar.y + 0.12, M.bar.z), at(s * 0.27, M.bar.y + 0.21, M.bar.z - 0.02)], 0.006, 5), mats.chrome);
+      fork(new THREE.CylinderGeometry(0.048, 0.036, 0.02, 18).rotateX(Math.PI / 2), mats.chrome).position.copy(fl(V(s * 0.272, M.bar.y + 0.245, M.bar.z - 0.02))); fork(new THREE.CircleGeometry(0.042, 18).rotateY(Math.PI), C.mirror).position.copy(fl(V(s * 0.272, M.bar.y + 0.245, M.bar.z - 0.032)));
+      fork(rod(at(s * 0.15, M.bar.y + 0.012, M.bar.z + 0.02), at(s * 0.29, M.bar.y + 0.012, M.bar.z + 0.03), 0.0055, 5), mats.chrome);
     }
-    add(new THREE.TorusGeometry(0.12, 0.012, 6, 16, Math.PI), mats.chrome).position.set(0, 0.66, -0.66);
-    add(new THREE.BoxGeometry(0.1, 0.05, 0.04), red).position.set(0, 0.62, -0.8);
-    add(new THREE.BoxGeometry(0.03, 0.06, 0.5), mats.frame).position.set(-0.11, 0.33, -0.25); // the chain guard
-    const sil = add(new THREE.CylinderGeometry(0.04, 0.032, 0.42, 12).rotateX(Math.PI / 2), mats.chrome); sil.position.set(0.17, 0.27, -0.58);
-    const shield = add(new THREE.CylinderGeometry(0.046, 0.046, 0.2, 12, 1, true, -0.3, 1.6).rotateX(Math.PI / 2), mats.chrome); shield.position.set(0.17, 0.27, -0.5);
-    const speedo = add(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 14).rotateX(-0.6), mats.frame, this.fork); speedo.position.copy(fl(V(0, M.bar.y + 0.06, M.bar.z + 0.03)));
-    const dial = add(new THREE.CircleGeometry(0.04, 14), new THREE.MeshStandardMaterial({ color: '#f2efe6', roughness: 0.4 }), this.fork); dial.position.copy(fl(V(0, M.bar.y + 0.085, M.bar.z + 0.01))); dial.rotation.x = -Math.PI / 2 + 0.6;
-    const plateC = document.createElement('canvas'); plateC.width = 128; plateC.height = 48;
-    { const pg = plateC.getContext('2d'); pg.fillStyle = '#f2f0e6'; pg.fillRect(0, 0, 128, 48); pg.strokeStyle = '#111'; pg.lineWidth = 3; pg.strokeRect(2, 2, 124, 44); pg.fillStyle = '#111'; pg.font = 'bold 20px Arial'; pg.textAlign = 'center'; pg.fillText('XKR 4417', 64, 31); }
-    const plateT = new THREE.CanvasTexture(plateC); plateT.colorSpace = THREE.SRGBColorSpace;
-    const plate = add(new THREE.PlaneGeometry(0.16, 0.06), new THREE.MeshStandardMaterial({ map: plateT, roughness: 0.5 })); plate.position.set(0, 0.52, -0.83); plate.rotation.y = Math.PI;
+    fork(new THREE.CylinderGeometry(0.044, 0.036, 0.05, 16).rotateX(-0.65), mats.frame).position.copy(fl(V(0, M.bar.y + 0.055, M.bar.z + 0.045)));
+    { const f = new THREE.Mesh(new THREE.CircleGeometry(0.038, 18), dialMat()); f.rotation.set(-0.92, Math.PI, 0, 'YXZ'); f.position.copy(fl(V(0, M.bar.y + 0.078, M.bar.z + 0.028))); this.fork.add(f);
+      const nd = (this.needle = new THREE.Mesh(new THREE.BoxGeometry(0.003, 0.03, 0.001).translate(0, 0.011, 0.002), std('#c4201c', { roughness: 0.5 }))); nd.userData.keep = true; f.add(nd); f.userData.keep = true; fork(new THREE.TorusGeometry(0.041, 0.004, 5, 20), mats.chrome).position.copy(f.position); this.fork.children.at(-1).rotation.copy(f.rotation); }
+    const N = plateSlot(false); { const p = put(N.geo(0.18, 0.055, true), N.material); p.position.set(0, 0.5, -0.8); p.rotation.x = 0.2; const b = put(new THREE.BoxGeometry(0.19, 0.065, 0.006), mats.frame); b.position.set(0, 0.5, -0.794); b.rotation.x = 0.2; }
+    L.build(this.frame, 'moped'); H.build(this.fork, 'mopedF'); consolidateFlat(this.frame, 'moped'); consolidateFlat(this.fork, 'mopedF'); }
     this.exhaust = new THREE.Vector3(0.17, 0.27, -0.8);
   }
   foot(side, out) { return out.set(side * MOPED.peg.x, MOPED.peg.y + 0.03, MOPED.peg.z); }
@@ -344,6 +344,7 @@ export class Moped {
     this.frontW.rotation.x += turn;
     this.fork.quaternion.setFromAxisAngle(new THREE.Vector3(0, Math.cos(this.forkTilt), Math.sin(this.forkTilt)), riding ? steer : 0.4);
     this.stand.visible = !riding;
-    this.mats.lamp.emissiveIntensity = night ? 4.5 : 0.15;
+    const b = riding && this.brake, st = riding ? steer : 0; this.lights.update(dt, speed, st, riding, night, b); this.headL.update(dt, speed, st, riding, night, b);
+    this.needle.rotation.z = 2.2 - Math.min(1, Math.abs(speed) * 3.6 / 100) * 4.4;
   }
 }

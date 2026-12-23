@@ -4,8 +4,9 @@ import {
   layout, roadX, pathZ, groundHeight, heightAt, resolveCollisions, localToWorld, SQUARE, FOOT, EH, GHAT, TEA, MARKET, CRICKET, NV, BRIDGES, RV, BV, TV, MH, NE, PG, riverX, RIVER_HALF, WATER_Y, WATER, SHRINE_ROAD, HILLTOP, squareCrossings
 } from './world.js';
 import { Moped } from './bicycle.js';
-import { Scooter, VillageBus, Jeep, TrafficCar, RowBoat, poseRower, PoliceJeep, makeTractor } from './vehicles.js';
+import { Scooter, VillageBus, Jeep, TrafficCar, RowBoat, poseRower, PoliceJeep, makeTractor, consolidateFlat } from './vehicles.js';
 import { Bicycle, poseRider } from './bicycle.js';
+import { sheet, rod, bar, pipe } from './bodywork.js';
 import { makeCow, makeHorse } from './animals.js';
 import { lathe as lathe0, limb as limb0, limbZ, ellipsoid as ellipsoid0, muscle as muscle0, folds, fixSeam } from './shapes.js';
 import { mergeGeometries } from './merge.js';
@@ -1968,33 +1969,50 @@ export function makeBullockCart(coat = '#ece6da') {
 export function makeTonga(coat = '#7a4a2a', hood = '#2a2a2a') {
   const vroot = new THREE.Group();
   const g = new THREE.Group(); g.position.z = -1.0; vroot.add(g);
-  const wood = mat('#7a5232'), dark = mat('#3e2b1d'), brass = new THREE.MeshStandardMaterial({ color: '#c8a04a', metalness: 0.8, roughness: 0.3 }), cloth = mat(hood, 0.9), cushion = mat('#a8322a', 0.8);
-  part(new THREE.BoxGeometry(1.2, 0.08, 1.7), wood, g, 0, 1.0, 0);
-  part(new THREE.BoxGeometry(1.1, 0.12, 0.6), cushion, g, 0, 1.12, 0.45); // the front seat (driver and one beside him)
-  part(new THREE.BoxGeometry(1.1, 0.12, 0.55), cushion, g, 0, 1.12, -0.45); // the back seat, facing back
-  part(new THREE.BoxGeometry(1.1, 0.4, 0.06), wood, g, 0, 1.36, 0.0); // the back-to-back rest between them
-  part(new THREE.BoxGeometry(1.0, 0.04, 0.4), wood, g, 0, 0.7, -1.05); // the footboard at the back
-  for (const sx of [-1, 1]) {
-    part(new THREE.BoxGeometry(0.05, 0.22, 1.7), dark, g, sx * 0.6, 1.14, 0);
-    for (const z of [-0.75, 0.75]) part(new THREE.CylinderGeometry(0.02, 0.02, 1.15, 6), brass, g, sx * 0.56, 1.65, z);
+  const wood = mat('#7a5232'), dark = mat('#3e2b1d'), brass = sharedMat('std', THREE.MeshStandardMaterial, { color: hex('#c8a04a'), metalness: 0.8, roughness: 0.3 }), cloth = mat(hood, 0.9), cushion = mat('#a8322a', 0.8);
+  const steel = mat('#8a8c90', 0.4), red = mat('#8a2a22', 0.5);
+  part(new THREE.BoxGeometry(1.2, 0.06, 1.7), wood, g, 0, 1.0, 0);
+  // the seats: buttoned cushions with a rolled front edge, back to back against a slatted rest with a brass rail
+  for (const [z, d] of [[0.45, 0.6], [-0.45, 0.55]]) {
+    part(new THREE.BoxGeometry(1.1, 0.1, d), cushion, g, 0, 1.11, z); part(rod([-0.55, 1.13, z + Math.sign(z) * d / 2], [0.55, 1.13, z + Math.sign(z) * d / 2], 0.045, 8), cushion, g);
+    for (const x of [-0.36, -0.12, 0.12, 0.36]) for (const o of [-0.12, 0.1]) part(sphereGeo(0.016, 8, 6), brass, g, x, 1.163, z + o);
   }
-  // the canopy: a curved hood over both seats, scalloped trim
-  const hoodM = part(new THREE.CylinderGeometry(0.62, 0.62, 1.65, 16, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: hood, roughness: 0.9, side: THREE.DoubleSide }), g, 0, 2.18, 0);
-  hoodM.scale.set(1, 0.42, 1);
-  for (const z of [-0.82, 0.82]) part(torusGeo(0.6, 0.02, 4, 16, Math.PI), mat('#d8a83a', 0.5), g, 0, 2.2, z).scale.set(1, 0.42, 1);
+  for (const y of [1.24, 1.36, 1.48]) part(new THREE.BoxGeometry(1.1, 0.08, 0.03), wood, g, 0, y, 0);
+  for (const x of [-0.54, 0, 0.54]) part(new THREE.BoxGeometry(0.05, 0.44, 0.05), dark, g, x, 1.24, 0);
+  part(rod([-0.56, 1.56, 0], [0.56, 1.56, 0], 0.016, 8), brass, g);
+  // the footboard behind on its iron straps, the splashboard curving up in front of the driver's feet
+  part(new THREE.BoxGeometry(1.0, 0.035, 0.4), wood, g, 0, 0.7, -1.05); for (const x of [-0.4, 0.4]) part(pipe([[x, 0.98, -0.82], [x, 0.76, -0.86], [x, 0.68, -0.9], [x, 0.68, -1.22]], 0.014, 6), steel, g);
+  part(sheet(6, 1, (i, j) => { const t = i / 6; return [(j ? 0.5 : -0.5), 0.74 + t * t * 0.42, 0.86 + t * 0.34]; }, { flip: true }), sharedMat('std', THREE.MeshStandardMaterial, { color: hex('#5a3a24'), roughness: 0.7, side: THREE.DoubleSide }), g);
+  for (const sx of [-1, 1]) {
+    // the sides: a painted board under a dark rail, a line of brass studs, a lamp, the hood's posts
+    part(new THREE.BoxGeometry(0.035, 0.2, 1.66), red, g, sx * 0.6, 1.12, 0); part(new THREE.BoxGeometry(0.05, 0.035, 1.74), dark, g, sx * 0.605, 1.24, 0); part(new THREE.BoxGeometry(0.05, 0.03, 1.74), dark, g, sx * 0.605, 1.02, 0);
+    for (let k = 0; k < 9; k++) part(sphereGeo(0.014, 6, 5), brass, g, sx * 0.62, 1.13, -0.72 + k * 0.18);
+    for (const z of [-0.75, 0.75]) part(new THREE.CylinderGeometry(0.016, 0.018, 1.02, 8), brass, g, sx * 0.58, 1.74, z);
+    part(new THREE.BoxGeometry(0.09, 0.13, 0.09), brass, g, sx * 0.66, 1.4, 0.8); part(new THREE.BoxGeometry(0.095, 0.08, 0.06), mat('#f2e2b0', 0.3), g, sx * 0.66, 1.4, 0.81); part(new THREE.ConeGeometry(0.06, 0.06, 4).rotateY(Math.PI / 4), brass, g, sx * 0.66, 1.495, 0.8);
+    // leaf springs between the body and the axle
+    for (let k = 0; k < 3; k++) part(pipe([[sx * 0.5, 0.94 - k * 0.022, -0.45 + k * 0.1], [sx * 0.5, 0.84 - k * 0.018, 0], [sx * 0.5, 0.94 - k * 0.022, 0.45 - k * 0.1]], 0.014, 4, 10), dark, g);
+  }
+  // the canopy: an arched hood right over both seats on brass hoops, with a scalloped fringe along each side
+  const hoop = (a, k = 1) => [Math.cos(a) * 0.63 * k, 2.2 + Math.sin(a) * 0.3 * k];
+  part(sheet(6, 14, (i, j) => { const [x, y] = hoop((j / 14) * Math.PI), z = -0.86 + i * (1.72 / 6); return [x, y + Math.abs(Math.sin((i / 3) * Math.PI)) * -0.012, z]; }), sharedMat('std', THREE.MeshStandardMaterial, { color: hex(hood), roughness: 0.9, side: THREE.DoubleSide }), g);
+  for (const z of [-0.84, -0.28, 0.28, 0.84]) part(pipe(Array.from({ length: 9 }, (_, i) => [...hoop((i / 8) * Math.PI, Math.abs(z) > 0.5 ? 1.012 : 0.985), z]), 0.013, 6, 24), brass, g);
+  const frill = ['#a8322a', '#d8a83a'].map((c) => sharedMat('std', THREE.MeshStandardMaterial, { color: hex(c), roughness: 0.8, side: THREE.DoubleSide }));
+  for (const sx of [-1, 1]) for (let k = 0; k < 12; k++) part(new THREE.CircleGeometry(0.07, 8, Math.PI, Math.PI).rotateY(sx * Math.PI / 2), frill[k % 2], g, sx * 0.635, 2.2, -0.77 + k * 0.14);
   const wheels = [];
   for (const sx of [-1, 1]) {
     const w = new THREE.Group(); w.position.set(sx * 0.72, 0.78, 0); g.add(w);
-    part(torusGeo(0.75, 0.035, 6, 26).rotateY(Math.PI / 2), dark, w);
-    part(torusGeo(0.75, 0.012, 4, 26).rotateY(Math.PI / 2), mat('#8a8c90', 0.4), w, sx * 0.02, 0, 0);
-    for (let k = 0; k < 12; k++) part(new THREE.BoxGeometry(0.025, 1.46, 0.035), wood, w).rotation.x = (k / 12) * Math.PI;
-    part(new THREE.CylinderGeometry(0.09, 0.09, 0.18, 12).rotateZ(Math.PI / 2), brass, w);
+    part(torusGeo(0.735, 0.035, 6, 36).rotateY(Math.PI / 2), dark, w);
+    part(new THREE.CylinderGeometry(0.774, 0.774, 0.045, 36, 1, true).rotateZ(Math.PI / 2), steel, w); // the iron tyre
+    // tapered spokes, turned a little out to the rim, round a brass-capped hub
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; part(rod([sx * 0.05, Math.cos(a) * 0.08, Math.sin(a) * 0.08], [0, Math.cos(a) * 0.72, Math.sin(a) * 0.72], 0.022, 7, 0.015), k % 2 ? wood : red, w); }
+    part(new THREE.CylinderGeometry(0.075, 0.1, 0.2, 14).rotateZ(-sx * Math.PI / 2), dark, w); part(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 12).rotateZ(Math.PI / 2), brass, w, sx * 0.11, 0, 0); part(torusGeo(0.098, 0.01, 5, 16).rotateY(Math.PI / 2), brass, w, -sx * 0.07, 0, 0);
     wheels.push(w);
   }
-  part(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 8).rotateZ(Math.PI / 2), dark, g, 0, 0.78, 0);
-  // the shafts: from under the seat forward either side of the horse to its harness
-  for (const sx of [-1, 1]) { const sh = part(new THREE.BoxGeometry(0.05, 0.05, 2.6), wood, g, sx * 0.36, 1.12, 1.95); sh.rotation.x = 0.06; }
-  part(new THREE.BoxGeometry(0.78, 0.05, 0.05), wood, g, 0, 1.06, 1.0);
+  part(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 8).rotateZ(Math.PI / 2), steel, g, 0, 0.78, 0);
+  // the shafts: bent wood from under the seat forward either side of the horse to its harness, and the traces
+  for (const sx of [-1, 1]) { part(pipe([[sx * 0.42, 0.98, 0.5], [sx * 0.4, 1.0, 1.0], [sx * 0.36, 1.12, 1.9], [sx * 0.36, 1.16, 3.0], [sx * 0.3, 1.14, 3.25]], 0.028, 7, 30), wood, g); part(rod([sx * 0.37, 1.1, 1.75], [sx * 0.37, 1.1, 1.82], 0.036, 8), brass, g); }
+  part(new THREE.BoxGeometry(0.8, 0.05, 0.05), wood, g, 0, 1.0, 1.0);
+  consolidateFlat(g, 'tonga'); wheels.forEach((w, i) => consolidateFlat(w, `tongaW${i}`)); // (few draws, and every tonga shares the shapes)
   const horse = makeHorse(coat);
   horse.g.position.set(0, 0, 1.75); vroot.add(horse.g);
   return {
@@ -2011,32 +2029,46 @@ function cartModel() {
   // between the bullocks to the yoke across their necks (just in front of the humps)
   const g = new THREE.Group();
   const wood = mat('#7a5232'), dark = mat('#3e2b1d'), iron = mat('#4a4846', 0.5), straw = mat('#c9a95e', 1);
-  part(new THREE.BoxGeometry(1.4, 0.06, 2.3), wood, g, 0, 0.95, 0);
-  for (let i = -3; i <= 3; i++) part(new THREE.BoxGeometry(0.16, 0.03, 2.3), dark, g, i * 0.2, 0.995, 0);
+  const straw2 = mat('#b08c44', 1), pale = mat('#8a6240');
+  // the bed: planks of uneven colour laid over two long sills and cross-pieces, a carved board across the back
+  for (let i = -3; i <= 3; i++) part(new THREE.BoxGeometry(0.19, 0.045, 2.3 + ((i * 7) % 3) * 0.02), i % 2 ? pale : wood, g, i * 0.2, 0.965, 0);
+  for (const sx of [-1, 1]) part(new THREE.BoxGeometry(0.09, 0.1, 2.5), dark, g, sx * 0.5, 0.89, 0.05); for (const z of [-1.05, -0.35, 0.35, 1.05]) part(new THREE.BoxGeometry(1.5, 0.05, 0.08), dark, g, 0, 0.92, z);
   for (const sx of [-1, 1]) {
-    part(new THREE.BoxGeometry(0.06, 0.06, 2.3), dark, g, sx * 0.7, 1.3, 0);
-    for (let k = 0; k < 6; k++) part(new THREE.CylinderGeometry(0.022, 0.026, 0.42, 6), wood, g, sx * 0.7, 1.15, -1.05 + k * 0.42);
+    part(rod([sx * 0.72, 1.34, -1.2], [sx * 0.7, 1.32, 1.18], 0.03, 7), dark, g); part(rod([sx * 0.71, 1.16, -1.15], [sx * 0.7, 1.15, 1.15], 0.02, 6), wood, g);
+    for (let k = 0; k < 6; k++) part(rod([sx * 0.69, 0.96, -1.05 + k * 0.42], [sx * 0.72, 1.39 + (k % 2) * 0.03, -1.05 + k * 0.42], 0.024, 6, 0.02), wood, g);
+    for (const z of [-0.6, 0.65]) part(torusGeo(0.034, 0.01, 5, 10), straw2, g, sx * 0.71, 1.33, z); // rope lashings
   }
-  part(new THREE.CylinderGeometry(0.62, 0.62, 1.2, 14, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c9a95e', roughness: 1, side: THREE.DoubleSide }), g, 0, 1.25, -0.5).scale.set(1.12, 0.75, 1);
-  part(sphereGeo(0.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.4, 0.4, 1.2), straw, g, 0, 1.0, 0.55); // a load of hay up front
+  // the hood: a mat of straw arched right over the back on three bent bamboo hoops, its edge bound
+  const arch = (a, k = 1) => [Math.cos(a) * 0.72 * k, 1.36 + Math.sin(a) * 0.56 * k];
+  part(sheet(9, 16, (i, j) => { const [x, y] = arch((j / 16) * Math.PI, 1 + ((i + j) % 2) * 0.008), z = -1.16 + i * 0.145; return [x, y, z]; }), sharedMat('std', THREE.MeshStandardMaterial, { color: hex('#c0a058'), roughness: 1, side: THREE.DoubleSide }), g);
+  for (const z of [-1.16, -0.51, 0.145]) part(pipe(Array.from({ length: 9 }, (_, i) => [...arch((i / 8) * Math.PI, z === -0.51 ? 0.975 : 1.015), z]), 0.02, 6, 26), z === -0.51 ? wood : straw2, g);
+  for (const a of [0.5, 1.05, Math.PI / 2, Math.PI - 1.05, Math.PI - 0.5]) { const [x, y] = arch(a, 1.015); part(rod([x, y, -1.18], [x, y, 0.16], 0.011, 5), straw2, g); }
+  // a load of hay up front, and a water pot slung under the bed
+  part(sphereGeo(0.4, 12, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.4, 0.46, 1.05), straw, g, 0.02, 0.98, 0.62); part(sphereGeo(0.24, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.3, 0.6, 1.1), straw2, g, -0.25, 1.08, 0.5);
+  part(sphereGeo(0.13, 14, 10).scale(1, 0.9, 1), mat('#9a5230', 0.9), g, 0.25, 0.68, -0.85); part(new THREE.CylinderGeometry(0.05, 0.045, 0.06, 12), mat('#9a5230', 0.9), g, 0.25, 0.81, -0.85);
   const wheels = [];
   for (const sx of [-1, 1]) {
     const w = new THREE.Group();
     w.position.set(sx * 0.9, 0.72, 0);
     g.add(w);
-    part(torusGeo(0.68, 0.075, 6, 24).rotateY(Math.PI / 2), wood, w);
-    part(torusGeo(0.72, 0.025, 4, 24).rotateY(Math.PI / 2), iron, w);
-    for (let k = 0; k < 6; k++) part(new THREE.BoxGeometry(0.05, 1.34, 0.07), wood, w).rotation.x = (k / 6) * Math.PI;
-    part(new THREE.CylinderGeometry(0.14, 0.16, 0.3, 12).rotateZ(Math.PI / 2), dark, w);
+    // felloes in six pieces with their joints, an iron tyre, twelve tapered spokes, a banded hub and its linchpin
+    const rim = [[0.6, -0.045], [0.6, 0.045], [0.695, 0.05], [0.695, -0.05], [0.6, -0.045]].map(([a, b]) => new THREE.Vector2(a, b));
+    part(new THREE.LatheGeometry(rim, 30).rotateZ(Math.PI / 2), wood, w);
+    part(new THREE.CylinderGeometry(0.72, 0.72, 0.075, 34, 1, true).rotateZ(Math.PI / 2), iron, w); for (const o of [-1, 1]) part(new THREE.RingGeometry(0.692, 0.72, 34).rotateY(o * Math.PI / 2), iron, w, o * 0.0375, 0, 0);
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + 0.26; part(new THREE.BoxGeometry(0.102, 0.1, 0.012).translate(0, 0.647, 0).rotateX(a), dark, w); }
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; part(rod([sx * 0.03, Math.cos(a) * 0.1, Math.sin(a) * 0.1], [0, Math.cos(a) * 0.62, Math.sin(a) * 0.62], 0.034, 6, 0.024), k % 3 ? wood : pale, w); }
+    part(new THREE.CylinderGeometry(0.1, 0.15, 0.32, 14).rotateZ(-sx * Math.PI / 2), dark, w); for (const [x, r] of [[0.13, 0.112], [-0.12, 0.147]]) part(torusGeo(r, 0.012, 5, 18).rotateY(Math.PI / 2), iron, w, sx * x, 0, 0);
+    part(rod([sx * 0.18, -0.09, 0], [sx * 0.18, 0.09, 0], 0.012), iron, w);
     wheels.push(w);
   }
   part(new THREE.CylinderGeometry(0.05, 0.05, 2.0, 8).rotateZ(Math.PI / 2), dark, g, 0, 0.72, 0);
   // the pole, up from the front of the bed between the bullocks to the yoke (cart z + 2.2 = the bullocks' frame)
   const p0 = new THREE.Vector3(0, 0.98, 1.1), p1 = new THREE.Vector3(0, 1.08, 4.85), mid = p0.clone().add(p1).multiplyScalar(0.5), len = p0.distanceTo(p1);
-  const pole = part(new THREE.BoxGeometry(0.11, 0.11, len), wood, g, mid.x, mid.y, mid.z);
+  const pole = part(new THREE.CylinderGeometry(0.045, 0.065, len, 8).rotateX(Math.PI / 2), wood, g, mid.x, mid.y, mid.z);
   pole.rotation.x = -Math.atan2(p1.y - p0.y, p1.z - p0.z);
-  part(new THREE.CylinderGeometry(0.06, 0.06, 1.75, 8).rotateZ(Math.PI / 2), wood, g, 0, 1.12, 4.85); // the yoke
+  part(pipe([[-0.9, 1.08, 4.85], [-0.55, 1.17, 4.85], [-0.2, 1.1, 4.85], [0.2, 1.1, 4.85], [0.55, 1.17, 4.85], [0.9, 1.08, 4.85]], 0.05, 8, 30), wood, g); part(torusGeo(0.09, 0.022, 6, 14), straw2, g, 0, 1.1, 4.83); // the yoke, carved to sit on each neck, lashed to the pole
   for (const sx of [-0.3, -0.8, 0.3, 0.8]) part(new THREE.CylinderGeometry(0.018, 0.018, 0.34, 5), dark, g, sx, 0.98, 4.85); // yoke pins
+  consolidateFlat(g, 'cart'); wheels.forEach((w, i) => consolidateFlat(w, `cartW${i}`));
   return { g, wheels };
 }
 function buildTravellers(scene, hooks) {

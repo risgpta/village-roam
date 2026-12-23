@@ -6,6 +6,7 @@
 // about with his bunch, families wander from stall to stall with the kids holding balloons, and the
 // loudspeaker plays on. At night the bulbs light up and the wheel's lights chase round.
 import * as THREE from 'three';
+import { consolidate } from './animals.js';
 import { Person } from './people.js';
 import { colliders, groundHeight, heightAt, localToWorld } from './world.js';
 
@@ -183,7 +184,9 @@ export function buildMela(scene, site, hooks = {}) {
       const P = (t) => V(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t), a.z + (b.z - a.z) * t);
       const cord = [];
       for (let i = 0; i <= 16; i++) cord.push(P(i / 16));
-      for (let i = 0; i < 16; i++) beam(cord[i], cord[i + 1], 0.008, M.rope, G, false, 3);
+      const line = new THREE.Group(); G.add(line);
+      for (let i = 0; i < 16; i++) beam(cord[i], cord[i + 1], 0.008, M.rope, line, false, 3);
+      consolidate(line); line.children[0].castShadow = false; // (one mesh for the whole cord)
       const nf = Math.floor(L / 0.42);
       for (let i = 1; i < nf; i++) { const p = P(i / nf); flagItems.push({ x: p.x, y: p.y, z: p.z, ry, c: FLAG[fi++ % FLAG.length] }); }
       const nb = Math.floor(L / 0.9);

@@ -6,6 +6,7 @@ import { Puffs } from './particles.js';
 import { WATER, warp } from './world.js';
 import { rng } from './noise.js';
 import { lathe, limb, limbZ, bodyZ, ellipsoid, taperTube, furMat } from './shapes.js';
+import { sameShape, lookOf } from './mats.js';
 
 const mat = (c, r = 0.9) => (r >= 0.85 ? furMat(c, { rough: r }) : new THREE.MeshStandardMaterial({ color: c, roughness: r }));
 const coatM = (c) => furMat(c, { rough: 0.82, short: true }); // a short, sleek coat (cattle, donkeys, deer, dogs)
@@ -26,18 +27,31 @@ export function consolidate(root) {
   for (const n of nodes) {
     const buckets = new Map();
     for (const c of n.children) {
-      if (!c.isMesh || c.userData.keep || !c.visible || c.isSkinnedMesh || c.isSprite || c.children.length || Array.isArray(c.material) || c.material.vertexColors || c.isInstancedMesh || c.isBatchedMesh || !c.geometry.attributes.normal) continue; // (multi-material meshes keep their face groups)
+      if (!c.isMesh || c.userData.keep || !c.visible || c.isSkinnedMesh || c.isSprite || c.children.length || Array.isArray(c.material) || c.material.vertexColors || c.isInstancedMesh || c.isBatchedMesh || !c.geometry.attributes.normal || c.geometry.userData.shared || !c.geometry.attributes.position.array.length) continue; // (multi-material meshes keep their face groups)
       if (!buckets.has(c.material)) buckets.set(c.material, []);
       buckets.get(c.material).push(c);
     }
+    // materials that look exactly the same go together too (each `std('#2a2724')` made on the spot is a material of
+    // its own), as long as the pieces throw and catch shadows alike
+    const groups = new Map();
     for (const [m, list] of buckets) {
+      const one = list.length < 2 ? list[0] : null;
+      const cast = one ? one.castShadow : !m.transparent; // (glass throws no shadow)
+      const receive = list.some((c) => c.receiveShadow);
+      const look = one && (one.renderOrder || !one.frustumCulled || Object.keys(one.userData).length) ? null : lookOf(m);
+      const key = look ? look + cast + receive : m;
+      const G = groups.get(key);
+      if (G) G.list.push(...list); else groups.set(key, { m, list: [...list], cast, receive });
+    }
+    for (const { m, list, cast, receive } of groups.values()) {
       if (list.length < 2) continue;
       for (const c of list) c.updateMatrix();
-      const merged = new THREE.Mesh(mergeGeos(list), m);
-      merged.castShadow = !m.transparent; // (glass throws no shadow)
-      merged.receiveShadow = list.some((c) => c.receiveShadow);
+      const merged = new THREE.Mesh(sameShape(mergeGeos(list)), m); // (one kept of every identical piece)
+      merged.castShadow = cast;
+      merged.receiveShadow = receive;
       for (const c of list) n.remove(c);
       n.add(merged);
+      globalThis.__absorbed?.push(...list); // (testing: anything in here that moves by itself should have been marked keep)
     }
   }
 }
@@ -950,12 +964,11 @@ export class Peacock {
     this.body.add(this.fan);
     const N = 26;
     for (let i = 0; i < N; i++) {
-      const pv = new THREE.Group();
+      const pv = new THREE.Mesh(fg, fm);
+      pv.castShadow = true;
+      pv.userData.keep = true; // (each turns on its own)
+      pv.scale.set(1, 0.75 + (1 - Math.abs(i / (N - 1) - 0.5) * 2) * 0.35, 1);
       this.fan.add(pv);
-      const f = new THREE.Mesh(fg, fm);
-      f.castShadow = true;
-      f.scale.set(1, 0.75 + (1 - Math.abs(i / (N - 1) - 0.5) * 2) * 0.35, 1);
-      pv.add(f);
       this.feathers.push({ pv, a: (i / (N - 1) - 0.5) * Math.PI * 0.95, layer: i % 2 });
     }
     this.legs = [-1, 1].map((sx) => {

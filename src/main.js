@@ -65,8 +65,9 @@ import './audio2.js';
 import { Ambulance, FireTruck } from './emergency.js'; // lifelike horns, whistle, brakes, helicopter and animal voices
 import { windUniforms } from './wind.js';
 import { createEnvironment, addSurfaceGrain } from './realism.js';
+import { shareLook, dropShapes } from './mats.js';
 import { sampleAtmo, WEATHERS, TIMES, clockText } from './daycycle.js';
-import { updateCull, streamGroup, updateStream, setupTinyCull, updateTinyCull, freeStatic, uploadStatic } from './perf.js';
+import { updateCull, streamGroup, updateStream, setupTinyCull, updateTinyCull, freeStatic, uploadStatic, packMatrixCache } from './perf.js';
 import { wheelRig, groundPose, settleWheels } from './suspension.js';
 import { WaterJet } from './waterjet.js';
 import { buildTrackPonds } from './trackponds.js';
@@ -716,6 +717,11 @@ function toggleLamps() {
   audio.tink(0.4);
   toast(lamps.on ? 'Headlights on' : 'Headlights off');
 }
+// how each thing on wheels handles: heft (0 nimble … 1 heavy: slower to gather way, to stop and to turn), how much
+// the body rolls in a bend, and what a two-wheeler can pull away at (m/s²)
+const HEFT = { tonga: 0.25, auto: 0.25, erick: 0.3, car: 0.3, jeep: 0.45, police: 0.45, cart: 0.6, ambulance: 0.6, minibus: 0.65, tractor: 0.75, firetruck: 0.9, bus: 0.95 };
+const ROLL = { bus: 1.6, minibus: 1.5, firetruck: 1.4, ambulance: 1.4, auto: 1.5, erick: 1.4, jeep: 1.2, police: 1.2, tractor: 0.9, car: 0.8 };
+const PULL = { bicycle: 2.6, moped: 5.2, scooter: 4.6 };
 let ride = null, bikeRoll = 0, bikeSteer = 0, lastFacing = 0, autoYaw = 0;
 const mopedSmoke = new Puffs({ max: 80, color: '#9a9690', dark: '#4a4744', opacity: 0.55, buoyancy: 0.4, drag: 1.2 });
 scene.add(mopedSmoke.mesh);
@@ -2259,6 +2265,11 @@ async function build() {
   map = new MapUI(bakes.map); // the map fills in by itself once its bake is done
   applySeason(true);
   applySharedLink();
+  // every identical material, and every identical shape, made one (see mats.js): before the grain, which gives
+  // each material a shader hook of its own
+  const shared = shareLook(scene); dropShapes();
+  if (PROF) loadTimes.shared = shared;
+  lap('sharing');
   {
     // grain on every plain surface — walls, wood, tin, and the weave of people's clothes (skin is left smooth)
     if (REAL) addSurfaceGrain(scene);
@@ -2295,7 +2306,7 @@ async function build() {
   // meshes too small to see left out of each frame (see perf.js)
   setupTinyCull(scene, { skip: [terrainObj, vegGroup], streamed: scene.children.filter((c) => c.userData.stream || c === village.group) });
   // (memory: the merged static meshes' arrays go once the GPU has them, see perf.js; the shape caches too)
-  freeStatic(scene); dropShapeCache(); dropBoxCache();
+  freeStatic(scene); dropShapeCache(); dropBoxCache(); packMatrixCache();
   lap('tiny-mesh culling');
   await shadersReady.catch(() => {});
   lap('shaders');
@@ -2515,13 +2526,15 @@ function applyGrassDensity() {
 //  high: as built — sharp, soft sun shadows, a gentle bloom, trees and houses far out
 //  medium: a little less sharp, lighter shadows, not quite so far
 //  low: for older machines — no sun shadows, no bloom or heat shimmer, no multisampling, a shorter view, thinner
-//       grass, far-off people left out sooner, and the picture drawn at a lower resolution
+//       grass, far-off people and trees' details left out sooner, and the picture drawn at a lower resolution
 // (pr: the most pixels per screen pixel; minPr: how far the dynamic resolution may go below that; grass: the
-// share of grass blades drawn; folk: how far away people are still drawn, as a share of 260 m; samples: MSAA)
+// share of grass blades drawn; folk: how far away people are still drawn, as a share of 260 m; samples: MSAA;
+// trees: how far out trees are drawn in full, as a share of the usual; tiny: how many times bigger than a pixel or so
+// a thing must look to be drawn at all)
 const QUALITY = {
   high: { pr: 1.5, minPr: 0.85, shadow: 2048, shadows: true, bloom: true, heat: true, view: 1, grass: 1, folk: 1, samples: 4 },
   medium: { pr: 1.15, minPr: 0.85, shadow: 1024, shadows: true, bloom: true, heat: true, view: 0.8, grass: 0.7, folk: 0.85, samples: 4 },
-  low: { pr: 0.85, minPr: 0.75, shadow: 512, shadows: false, bloom: false, heat: false, view: 0.55, grass: 0.35, folk: 0.65, samples: 0 },
+  low: { pr: 0.85, minPr: 0.75, shadow: 512, shadows: false, bloom: false, heat: false, view: 0.55, grass: 0.3, folk: 0.65, samples: 0, trees: 0.5, tiny: 1.7 },
 };
 const settings = { quality: 'high', sens: 1, invertY: false, fov: 55 };
 let savedSettings = null;
@@ -2712,21 +2725,30 @@ function updatePlayer(dt) {
     const top = boosting ? ride.boost : running ? ride.run : ride.walk;
     const slope = heightAt(player.x + Math.sin(player.facing) * 1.5, player.z + Math.cos(player.facing) * 1.5) - heightAt(player.x, player.z);
     const hill = clamp(1 - Math.max(0, slope / 1.5 - 0.2) * 0.9, 0.4, 1);
+    const heft = HEFT[ride.name] ?? 0.4; // (0 a nimble thing, 1 a loaded bus)
     let v = drive.v;
     drive.brake = false;
+    drive.thr = (drive.thr ?? 0) + ((f ? 1 : 0) - (drive.thr ?? 0)) * (1 - Math.exp(-dt * (7 - 4 * heft)));
+    if (!(f < 0 && v > 0.2)) drive.brk = 0;
     if (f > 0) {
       if (v < -0.2) { v = Math.min(0, v + dt * 10); drive.brake = true; }
-      else v += (top * hill - v) * (1 - Math.exp(-dt * ride.accel * (v < top * hill ? 1 : 3)));
+      // it gathers way: the pull builds as the pedal goes down, up to what the engine can do for its weight
+      else { const want = top * hill - v; v += want > 0 ? Math.min(want * (1 - Math.exp(-dt * ride.accel)), dt * (6.5 - 3.6 * heft) * (boosting ? 2.8 : 1)) * drive.thr : want * (1 - Math.exp(-dt * 1.1)); }
     } else if (f < 0) {
-      if (v > 0.2) { v = Math.max(0, v - dt * (8 + v * 0.3)); drive.brake = true; }
-      else v = Math.max(-ride.rev, v - dt * 2.8);
+      // the brakes bite progressively and let off a little just before it stops, so it settles without a jerk
+      if (v > 0.2) { drive.brk += (1 - drive.brk) * (1 - Math.exp(-dt * (11 - 5 * heft))); v = Math.max(0, v - dt * (11 - 3.5 * heft + v * 0.25) * drive.brk * clamp(0.4 + v * 0.3, 0.4, 1)); drive.brake = true; if (v > 2) drive.hiss = true; else if (v < 0.3 && drive.hiss && heft > 0.6 && ride.name !== 'tractor' && ride.name !== 'cart') { drive.hiss = false; audio.brakeHiss(0.12); } }
+      else v = Math.max(-ride.rev, v - dt * 2.8 * drive.thr);
     } else {
       const drag = dt * (0.9 + Math.abs(v) * 0.09);
       v = Math.abs(v) <= drag ? 0 : v - Math.sign(v) * drag;
     }
     drive.v = v;
-    drive.steer += (r - drive.steer) * (1 - Math.exp(-dt * 4.5));
-    const ang = drive.steer * 0.6 / (1 + Math.abs(v) * 0.045);
+    // the wheel is wound on at a steady hand's pace (slower in something heavy, or going fast) and runs back by itself;
+    // the faster it goes the less the front wheels can turn it: it runs wide rather than spinning on the spot
+    drive.steer += (r - drive.steer) * (1 - Math.exp(-dt * (r ? (5.4 - 2 * heft) / (1 + Math.abs(v) * 0.018) : 6)));
+    let ang = drive.steer * 0.6 / (1 + Math.abs(v) * 0.045);
+    ang /= Math.hypot(1, (v * v * Math.tan(Math.abs(ang))) / ride.wb / (23 - 7 * heft));
+    drive.ang = ang;
     const f0 = player.facing;
     player.facing -= (v / ride.wb) * Math.tan(ang) * dt;
     // it turns about its back axle, the way a real car or bus does — the back wheels follow, the front swings
@@ -2738,7 +2760,7 @@ function updatePlayer(dt) {
       player.z += rg.zr * (Math.cos(f0) - Math.cos(player.facing));
     }
     player.speed = Math.abs(v);
-  } else player.speed += (target - player.speed) * (1 - Math.exp(-dt * (riding ? (target > player.speed ? ride.accel : ride.water ? 0.32 : 2.5) : swim.on ? 3 : player.grounded ? 7 : 1.5))); // (a boat glides on when you stop rowing)
+  } else player.speed += Math.min(riding && PULL[ride.name] && !boosting ? PULL[ride.name] * dt : Infinity, (target - player.speed) * (1 - Math.exp(-dt * (riding ? (target > player.speed ? ride.accel : ride.water ? 0.32 : 2.5) : swim.on ? 3 : player.grounded ? 7 : 1.5)))); // (a boat glides on when you stop rowing)
   if (len > 0 && !four) {
     mx /= len; mz /= len;
     if (!riding) { player.dirX = mx; player.dirZ = mz; }
@@ -2931,12 +2953,16 @@ function updatePlayer(dt) {
     // lean into turns, steer the fork, and let the camera swing round behind
     let yawRate = (player.facing - lastFacing) / Math.max(dt, 1e-3);
     if (yawRate > 20 || yawRate < -20) yawRate = 0;
-    if (four) bikeSteer = -drive.steer * 0.45;
+    if (four) bikeSteer = -(drive.ang ?? 0) * 0.75; // (the front wheels and the steering wheel show the true angle)
     else bikeSteer += (clamp(yawRate * 0.25, -0.5, 0.5) - bikeSteer) * (1 - Math.exp(-dt * 8));
     // a two-wheeler leans into the turn; a four-wheeler's body rolls out of it on its springs (more for a tall,
     // soft bus or an auto, little for the low car), and settles back as the turn straightens
-    if (four) bikeRoll += (clamp(yawRate * player.speed * 0.011 * ({ bus: 1.6, minibus: 1.5, auto: 1.5, erick: 1.4, jeep: 1.2, police: 1.2, tractor: 0.9, car: 0.8 }[ride.name] ?? 1), -0.075, 0.075) - bikeRoll) * (1 - Math.exp(-dt * 3.5));
-    else bikeRoll += (clamp(-yawRate * player.speed * 0.05 * ride.lean, -0.32, 0.32) - bikeRoll) * (1 - Math.exp(-dt * 5));
+    // (a sprung body: it leans over, comes back past level and settles; the heavier, the slower and longer)
+    if (four) {
+      const heft = HEFT[ride.name] ?? 0.4, w = 9.5 - 4 * heft, to = clamp(yawRate * player.speed * 0.011 * (ROLL[ride.name] ?? 1), -0.085, 0.085), h = Math.min(dt, 0.04);
+      drive.rollV = ((drive.rollV ?? 0) + (to - bikeRoll) * w * w * h) * Math.exp(-h * w * 0.95);
+      bikeRoll = clamp(bikeRoll + drive.rollV * h, -0.1, 0.1);
+    } else bikeRoll += (clamp(-Math.atan(yawRate * player.speed * 0.075) * ride.lean, -0.5, 0.5) - bikeRoll) * (1 - Math.exp(-dt * 5.5));
     boy.root.rotation.z = bikeRoll + rideRoll;
     // pitch with the slope of the ground under the wheels
     if (rig) {
@@ -2959,7 +2985,10 @@ function updatePlayer(dt) {
     const vNow = four ? drive.v : player.speed;
     const acc = clamp((vNow - (drive.lastV ?? vNow)) / Math.max(dt, 1e-3), -12, 12);
     drive.lastV = vNow;
-    drive.squat = (drive.squat ?? 0) + (clamp(-acc * (four ? 0.006 : 0.004), -0.05, 0.05) - (drive.squat ?? 0)) * (1 - Math.exp(-dt * 5));
+    { const heft = HEFT[ride.name] ?? 0.2, w = 10 - 4.5 * heft, h = Math.min(dt, 0.04); // (on springs too: a dip as it stops, then level)
+      drive.acc = (drive.acc ?? 0) + (acc - (drive.acc ?? 0)) * (1 - Math.exp(-dt * 10));
+      drive.squatV = ((drive.squatV ?? 0) + (clamp(-drive.acc * (four ? 0.0055 : 0.004), -0.05, 0.05) - (drive.squat ?? 0)) * w * w * h) * Math.exp(-h * w * 1.05);
+      drive.squat = clamp((drive.squat ?? 0) + drive.squatV * h, -0.06, 0.06); }
     boy.root.rotation.x = ridePitch + (ride.water ? 0 : drive.squat);
     // then each wheel down onto the ground under it (and the body lifted if a spring can't reach)
     if (rig && player.grounded) {
@@ -2968,9 +2997,11 @@ function updatePlayer(dt) {
     }
     // wheels on dry earth raise a little dust
     if (!ride.water && player.speed > 4 && !ATMO.rainy && Math.random() < dt * player.speed * 1.2) {
-      const side = (Math.random() - 0.5) * (four ? 1.3 : 0.2);
-      dust.emit(player.x - player.dirX * (four ? 1.2 : 0.6) + Math.cos(player.facing) * side, player.y + 0.08, player.z - player.dirZ * (four ? 1.2 : 0.6) - Math.sin(player.facing) * side,
-        -player.dirX * 0.6 + (Math.random() - 0.5) * 0.5, 0.25 + Math.random() * 0.35, -player.dirZ * 0.6 + (Math.random() - 0.5) * 0.5, 1.1 + Math.random() * 0.6, 0.15, 1.1, 0.28, 0.6);
+      // from under the back tyres (whichever, if it has two)
+      const back = rig ? rig.list.filter((q) => q.z < rig.zr + 0.4) : null, q = back?.length ? back[(Math.random() * back.length) | 0] : { x: 0, z: four ? -1.2 : -0.5 };
+      const c = Math.cos(player.facing), sn = Math.sin(player.facing), dx = q.x + (Math.random() - 0.5) * 0.14, big = four ? 1 : 0.7;
+      dust.emit(player.x + dx * c + q.z * sn, player.y + 0.08, player.z - dx * sn + q.z * c,
+        -player.dirX * 0.6 + (Math.random() - 0.5) * 0.5, 0.25 + Math.random() * 0.35, -player.dirZ * 0.6 + (Math.random() - 0.5) * 0.5, 1.1 + Math.random() * 0.6, 0.15, 1.1 * big, 0.28, 0.6);
     }
     if (ride.water) {
       boy.setGear(gearMode === 'lantern' ? 'lantern' : 'none');
@@ -3640,23 +3671,24 @@ function insideCamera(dt) {
   o.root.updateWorldMatrix(true, false);
   if (ride.name === 'minibus') {
     if (inside === 1) { camIn.set(0.55, 2.2, -3.05); lookIn.set(0.4, 1.55, 2.6); }
-    else { camIn.set(0, S.y + 0.88, S.z + 0.1); lookIn.set(0, S.y + 0.25, S.z + 6); }
+    else { camIn.set(0, S.y + 0.88, S.z + 0.04); lookIn.set(0, S.y + 0.0, S.z + 6); }
   } else if (ride.name === 'bus' && o.veh) {
     // the big bus: from the back of the aisle past the passengers to the driver, or high behind the wheel
     const d = o.veh.driverSeat, fy = o.veh.floorY ?? 1.42;
     if (inside === 1) { camIn.set(0.15 - d.x, fy + 1.18, -3.9 - d.z); lookIn.set(-0.3 - d.x, fy + 0.9, 4.4 - d.z); }
-    else { camIn.set(0, d.y + 0.8, 0.14); lookIn.set(0, d.y + 0.35, 6); }
+    else { camIn.set(0, d.y + 0.82, 0.1); lookIn.set(0, d.y + 0.05, 6); }
   } else if (ride.name === 'auto') {
     // on the passenger bench looking over the boy's shoulder, or the driver's own eyes above the handlebar
     if (inside === 1) { camIn.set(0.3, 1.46, -0.62); lookIn.set(-0.05, 1.12, 3.0); }
-    else { camIn.set(0, 1.52, 0.36); lookIn.set(0, 1.3, 6); }
+    else { camIn.set(0, 1.5, 0.36); lookIn.set(0, 0.4, 6); }
   } else if (ride.name === 'car') {
     // from the middle of the back seat, or the driver's own eyes
     if (inside === 1) { camIn.set(0.36, 1.16, -0.72); lookIn.set(0.2, 1.02, 3.0); }
     else { camIn.set(0, 1.18, -0.12); lookIn.set(0, 1.04, 6); }
   } else if (ride.name === 'erick' && inside === 1) { camIn.set(0.3, 1.52, -1.22); lookIn.set(0.05, 1.05, 1.6); }
+  else if (inside === 1 && (ride.name === 'ambulance' || ride.name === 'firetruck')) { camIn.set(0.42, S.y + 0.82, S.z - (ride.name === 'ambulance' ? 0.14 : 0.72)); lookIn.set(0.25, S.y + 0.4, S.z + 3); } // (from inside the cab, ahead of its back wall)
   else if (inside === 1) { camIn.set(0.25, S.y + 0.95, S.z - 1.0); lookIn.set(0, S.y + 0.55, S.z + 3); }
-  else { camIn.set(0, S.y + 0.7, S.z + 0.02); lookIn.set(0, S.y + 0.1, S.z + 6); }
+  else { camIn.set(0, S.y + 0.72, S.z + 0.14); lookIn.set(0, S.y - 0.3, S.z + 6); }
   // look around with the mouse: the camera's yaw away from straight behind the boy turns the head
   const off = Math.atan2(Math.sin(yaw - player.facing - Math.PI), Math.cos(yaw - player.facing - Math.PI));
   const dx = lookIn.x - camIn.x, dz = lookIn.z - camIn.z, c = Math.cos(-off), sn = Math.sin(-off);
@@ -4099,7 +4131,7 @@ function frame(now) {
   shadowTick++;
   updateShadows(); renderer.shadowMap.needsUpdate = true;
 
-  updateVegetation(camera.position, scene.fog.density / settingsView());
+  updateVegetation(camera.position, scene.fog.density / settingsView(), QUALITY[settings.quality]?.trees);
   terrainObj.userData.update(camera.position);
   updateCull(camera.position);
   updateStream(camera.position, (2.6 / Math.max(scene.fog.density, 0.0012)) * settingsView());
@@ -4262,7 +4294,7 @@ function frame(now) {
   }
   // whatever is hidden this frame needs no matrix update (it picks up again the frame it shows)
   for (const c of scene.children) if (!c.userData.frozen) c.matrixWorldAutoUpdate = c.visible;
-  updateTinyCull(camera, renderer.domElement.height);
+  updateTinyCull(camera, renderer.domElement.height, QUALITY[settings.quality]?.tiny);
   composer.render();
   for (const r of farFolk) r.visible = true;
   mark('render');

@@ -336,7 +336,8 @@ function batched(mat, sets, { cast = true, maxD = Infinity } = {}) {
   m.perObjectFrustumCulled = true;
   m.frustumCulled = false; // the forest as a whole is everywhere; cull tree by tree instead
   m.castShadow = cast; m.receiveShadow = true;
-  const ids = [], items = [];
+  // (where each tree is, which two versions of it there are, and how it's drawn now: plain arrays, there are 100,000)
+  const I = { n: 0, id: new Int32Array(count), x: new Float32Array(count), z: new Float32Array(count), near: new Int16Array(count), far: new Int16Array(count), lod: new Uint8Array(count), on: new Uint8Array(count).fill(1) };
   for (const st of sets) {
     const nearId = m.addGeometry(st.near), farId = m.addGeometry(st.far);
     for (const it of st.items) {
@@ -346,24 +347,25 @@ function batched(mat, sets, { cast = true, maxD = Infinity } = {}) {
       if (it.sv) dummy.scale.copy(it.sv); else dummy.scale.setScalar(it.s);
       dummy.updateMatrix();
       m.setMatrixAt(id, dummy.matrix);
-      ids.push(id); items.push({ x: it.x, z: it.z, nearId, farId, lod: 0, on: true });
+      const n = I.n++; I.id[n] = id; I.x[n] = it.x; I.z[n] = it.z; I.near[n] = nearId; I.far[n] = farId;
     }
   }
-  batches.push({ m, ids, items, cursor: 0, maxD2: maxD * maxD });
+  batches.push({ m, items: I, cursor: 0, maxD2: maxD * maxD });
   return m;
 }
 // a slice of every forest each frame: which trees draw in full, which in the light version, which not at all
 // (lost in the haze). The whole land is gone over in a few frames.
-export function updateVegetation(camPos, fogDensity) {
-  const maxD2 = (2.4 / Math.max(fogDensity, 0.0012)) ** 2, near2 = NEAR * NEAR;
+// (near: how far out they're drawn in full, a share of the usual distance)
+export function updateVegetation(camPos, fogDensity, near = 1) {
+  const maxD2 = (2.4 / Math.max(fogDensity, 0.0012)) ** 2, near2 = (NEAR * near) ** 2;
   for (const B of batches) {
-    const n = B.items.length, per = Math.min(n, 6000), lim = Math.min(maxD2, B.maxD2);
+    const I = B.items, n = I.n, per = Math.min(n, 6000), lim = Math.min(maxD2, B.maxD2);
     for (let k = 0; k < per; k++) {
       const i = B.cursor; B.cursor = (B.cursor + 1) % n;
-      const it = B.items[i], dx = it.x - camPos.x, dz = it.z - camPos.z, d2 = dx * dx + dz * dz;
-      const on = d2 < lim, lod = d2 < near2 ? 1 : 0;
-      if (on !== it.on) { it.on = on; B.m.setVisibleAt(B.ids[i], on); }
-      if (on && lod !== it.lod) { it.lod = lod; B.m.setGeometryIdAt(B.ids[i], lod ? it.nearId : it.farId); }
+      const dx = I.x[i] - camPos.x, dz = I.z[i] - camPos.z, d2 = dx * dx + dz * dz;
+      const on = d2 < lim ? 1 : 0, lod = d2 < near2 ? 1 : 0;
+      if (on !== I.on[i]) { I.on[i] = on; B.m.setVisibleAt(I.id[i], on === 1); }
+      if (on && lod !== I.lod[i]) { I.lod[i] = lod; B.m.setGeometryIdAt(I.id[i], lod ? I.near[i] : I.far[i]); }
     }
   }
 }

@@ -73,7 +73,7 @@ function thana(B) {
   });
   const flagGeo = new THREE.PlaneGeometry(1.5, 1.0, 12, 4).translate(0.75, 0, 0);
   const flag = new THREE.Mesh(flagGeo, new THREE.MeshStandardMaterial({ map: flagTex, side: THREE.DoubleSide, roughness: 0.8 }));
-  flag.position.set(-6, 6.9, 5.5); flag.userData.keep = true; g.add(flag);
+  flag.position.set(-6, 6.9, 5.5); flag.userData.keep = true; flagGeo.userData.dynamic = true; g.add(flag); // (it ripples)
   const base = flagGeo.attributes.position.array.slice();
   // potted plants either side of the door
   for (const sx of [-1, 1]) { add(new THREE.CylinderGeometry(0.25, 0.2, 0.4, 10), std('#a0522d'), sx * 1.2, 0.8, 0.6); add(new THREE.SphereGeometry(0.35, 10, 8), std('#3f7a3a'), sx * 1.2, 1.2, 0.6); }
