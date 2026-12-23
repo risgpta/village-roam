@@ -13,6 +13,8 @@ import { mergeGeometries } from './merge.js';
 import { Dog, consolidate } from './animals.js';
 import { Gear } from './gear.js';
 import { wheelRig, groundPose, settleWheels } from './suspension.js';
+import { addTinyCull, dropTinyCull } from './perf.js';
+import { addSurfaceGrain } from './realism.js';
 
 // A material is shared by everyone who looks the same (nothing changes a person's materials once they're made):
 // a few hundred instead of ~15,000, far less memory, and the renderer draws one person after another without
@@ -484,6 +486,7 @@ function sleeve0(r0, r1, len, segs = 20) {
 // the joints, the part list and the colours are all that's used. (If the parts don't match the kind after
 // all, the person is made again in full.)
 let DRY = false;
+let SKIRT = null;
 const DRY_RETRY = new Error('dry');
 const dryGeo = () => {
   const g = new THREE.BufferGeometry();
@@ -549,17 +552,16 @@ function buildHuman0(o) {
 
   let skirt = null;
   if (saree) {
-    const g = lathe0([[0.27, 0.03], [0.278, 0.07], [0.252, 0.3], [0.208, 0.6], [0.168, 0.84], [0.15, 0.96], [0.136, 1.02]], 28);
+    const g = SKIRT ?? lathe0([[0.27, 0.03], [0.278, 0.07], [0.252, 0.3], [0.208, 0.6], [0.168, 0.84], [0.15, 0.96], [0.136, 1.02]], 28);
     const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
+    for (let i = 0; !SKIRT && i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const a = Math.atan2(x, z);
       const front = Math.max(0, Math.cos(a)) ** 2 * (1 - Math.min(1, y / 0.9));
       const f = 1 + 0.06 * Math.sin(a * 22) * front;
       p.setXYZ(i, x * f, y, z * f * 0.84);
     }
-    g.computeVertexNormals();
-    fixSeam(g);
+    if (!SKIRT) { g.computeVertexNormals(); fixSeam(g); SKIRT = g; } // (one shape for every sari: only its mesh is stretched as she walks)
     skirt = part(g, bottomDS, body);
     skirt.userData.keep = true;
   } else {
@@ -732,19 +734,13 @@ function buildHuman0(o) {
     return { shoulder, elbow, hand };
   });
 
-  const bones = [body, torso, head, legs[0].hip, legs[0].knee, legs[1].hip, legs[1].knee, arms[0].shoulder, arms[0].elbow, arms[0].hand, arms[1].shoulder, arms[1].elbow, arms[1].hand, noseB, jawB];
-  const sig = kindOf(o);
-  // (the boy keeps his parts apart: his head is hidden for the views from his own eyes)
-  if (o.noSkin) root.traverse((m) => { if (m.isMesh && m.material.userData.tinted) m.userData.keep = true; });
-  if (o.noSkin || !skinHuman(root, bones, sig)) consolidate(root);
-  else {
-    // this person's own face: a broader or finer nose, longer or shorter, a wider or narrower jaw, a longer chin
-    const R = o.faceSeed ?? Math.random(), f = (k) => (((Math.sin(R * 9301 + k * 4971) * 43758.5453) % 1 + 1) % 1) * 2 - 1;
-    noseB.scale.set(1 + 0.13 * f(1), 1 + 0.07 * f(2), 1 + 0.12 * f(3));
-    jawB.scale.set(1 + 0.065 * f(4), 1 + 0.06 * f(5), 1 + 0.03 * f(6));
-    head.scale.x *= 1 + 0.03 * f(7);
+  if (o.noSkin) {
+    // (the boy keeps his parts apart: his head is hidden for the views from his own eyes)
+    root.traverse((m) => { if (m.isMesh && m.material.userData.tinted) m.userData.keep = true; });
+    consolidate(root);
+    return { root, body, torso, head, legs, arms, hipY: hipY * k, k, skirt };
   }
-  return { root, body, torso, head, legs, arms, hipY: hipY * k, k, skirt };
+  return skinHuman(root, [body, torso, head, legs[0].hip, legs[0].knee, legs[1].hip, legs[1].knee, arms[0].shoulder, arms[0].elbow, arms[0].hand, arms[1].shoulder, arms[1].elbow, arms[1].hand, noseB, jawB], kindOf(o));
 }
 
 // ---- everyone drawn as one skinned body ----
@@ -754,9 +750,11 @@ function buildHuman0(o) {
 // the double-sided cloth apart), every vertex tied to its joint; each person shares that geometry and only
 // brings its own joints and a palette: a colour and a roughness for each part. The sari's skirt (it's
 // stretched as she walks) and the textured hair stay as they were.
+// What comes out of this is only a look — which kind, the palette, the hair and the skirt; the body that wears
+// it (see Body below) is made when the person is near enough to be seen.
 const SKIN_CACHE = new Map();
 const PAL_N = 128;
-const _id4 = new THREE.Matrix4(), _pal0 = new THREE.Vector4(0, 0, 0, 1);
+const _id4 = new THREE.Matrix4();
 function palMaterial(pal, ds) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.8, side: ds ? THREE.DoubleSide : THREE.FrontSide });
   m.onBeforeCompile = (sh) => {
@@ -801,7 +799,7 @@ function skinHuman(root, bones, sig) {
   const parts = [];
   root.traverse((m) => { if (m.isMesh && !m.userData.keep && !m.material.map && bones.includes(m.parent)) parts.push(m); });
   if (DRY && (SKIN_CACHE.get(sig)?.n !== parts.length)) throw DRY_RETRY; // (not the kind it looked like: made afresh, see buildHuman)
-  if (parts.length > PAL_N) return false;
+  if (parts.length > PAL_N) throw new Error(`a person of ${parts.length} parts: the palette holds ${PAL_N}`);
   let C = SKIN_CACHE.get(sig);
   if (!C || C.n !== parts.length) {
     // the first of its kind: its parts merged in the pose they were built in, each vertex tied to its joint
@@ -853,22 +851,112 @@ function skinHuman(root, bones, sig) {
     SKIN_CACHE.set(sig, C);
   }
   // this person's own colours, part by part
-  const pal = parts.map((m) => new THREE.Vector4(m.material.color.r, m.material.color.g, m.material.color.b, (m.material.roughness ?? 0.8) + (m.material.userData.skin ? 2 : 0)));
-  while (pal.length < PAL_N) pal.push(_pal0); // (the uniform is a fixed-length array: the unused slots all share one)
-  const skel = new THREE.Skeleton(bones, C.inv);
-  const lods = [];
-  for (const [geo, ds, gLo] of [[C.ss, false, C.ssLo], [C.ds, true, C.dsLo]]) {
-    if (!geo) continue;
-    const sm = new THREE.SkinnedMesh(geo, palMaterial(pal, ds));
-    if (gLo) lods.push({ sm, hi: geo, lo: gLo });
-    sm.bind(skel, _id4);
-    sm.boundingSphere = geo.boundingSphere.clone(); // (set, so it's never worked out afresh from the skinned vertices)
-    sm.castShadow = true;
-    root.add(sm);
-  }
+  const pal = new Float32Array(parts.length * 4);
+  parts.forEach((m, i) => { const c = m.material.color; pal[i * 4] = c.r; pal[i * 4 + 1] = c.g; pal[i * 4 + 2] = c.b; pal[i * 4 + 3] = (m.material.roughness ?? 0.8) + (m.material.userData.skin ? 2 : 0); });
   for (const m of parts) m.parent.remove(m);
-  root.userData.lods = lods;
-  return true;
+  // what's left on the joints: the hair and the skirt
+  const own = [];
+  root.traverse((m) => { if (m.isMesh) own.push({ joint: bones.indexOf(m.parent), geometry: m.geometry, material: m.material, skirt: !!m.userData.keep }); });
+  return { C, pal, own };
+}
+// (people dressed alike share one look)
+const LOOKS = new Map();
+function lookOf(o) {
+  const key = JSON.stringify({ ...o, headScale: 0, faceSeed: 0, k: (o.k ?? 1) < 0.8 });
+  let L = LOOKS.get(key);
+  if (!L) LOOKS.set(key, (L = buildHuman(o)));
+  return L;
+}
+// Every kind's shared bodies on plain meshes, for the pass that hands static geometry to the GPU (uploadStatic
+// in perf.js): most kinds have nobody near the boy at first, and would otherwise keep their arrays here and be
+// sent the moment one of them comes into view.
+export function kindMeshes() {
+  const g = new THREE.Group(), m = new THREE.MeshBasicMaterial();
+  for (const C of SKIN_CACHE.values()) for (const k of ['ss', 'ds', 'ssLo', 'dsLo']) if (C[k]) g.add(new THREE.Mesh(C[k], m));
+  g.visible = false;
+  return g;
+}
+
+// ---- bodies ----
+// A body is the joints, two skinned meshes with their palette, the hair and the skirt. They're all alike until
+// they're dressed, so a body given back when someone is left behind is worn by the next one to come into reach:
+// its skeleton's texture and its two materials stay on the GPU and nothing is made afresh.
+const SHARED_DOTS = [new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()]; // (what a spare body's meshes hold)
+const POOL = [], POOL_MAX = 120;
+const joint = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); if (parent) parent.add(g); return g; };
+class Body {
+  constructor() {
+    const body = this.body = joint(null, 0, 0, 0);
+    body.userData.person = true; // (the tiny-mesh culling of whatever they're riding in leaves them to their own: see perf.js)
+    this.legs = [-1, 1].map((s) => { const hip = joint(body, s * 0.088, 0.9, 0); return { hip, knee: joint(hip, 0, -0.43, 0) }; });
+    const torso = this.torso = joint(body, 0, 0.9, 0), head = this.head = joint(torso, 0, 0.708, 0);
+    this.noseB = joint(head, 0, -0.012, 0.09); this.jawB = joint(head, 0, -0.03, 0);
+    this.arms = [-1, 1].map((s) => { const shoulder = joint(torso, s * 0.178, 0.49, 0), elbow = joint(shoulder, 0, -0.3, 0); return { shoulder, elbow, hand: joint(elbow, 0, -0.28, 0) }; });
+    const [l, r] = this.legs, [a, b] = this.arms;
+    this.bones = [body, torso, head, l.hip, l.knee, r.hip, r.knee, a.shoulder, a.elbow, a.hand, b.shoulder, b.elbow, b.hand, this.noseB, this.jawB];
+    this.pal = new Float32Array(PAL_N * 4);
+    this.skel = new THREE.Skeleton(this.bones, this.bones.map(() => new THREE.Matrix4()));
+    [this.ss, this.ds] = [false, true].map((ds) => {
+      const m = new THREE.SkinnedMesh(SHARED_DOTS[0], palMaterial(this.pal, ds));
+      m.bind(this.skel, _id4);
+      m.boundingSphere = new THREE.Sphere(); // (set, so it's never worked out afresh from the skinned vertices)
+      return m;
+    });
+    this.hair = new THREE.Mesh(...SHARED_DOTS); this.skirtMesh = new THREE.Mesh(...SHARED_DOTS);
+    this.own = new Set([...this.bones, this.hair, this.skirtMesh]);
+  }
+  wear(L, P) {
+    const { C, pal, own } = L, cast = !P.noShadow;
+    this.pal.fill(0); this.pal.set(pal);
+    C.inv.forEach((m, i) => this.skel.boneInverses[i].copy(m));
+    this.C = C; this.far = null; this.meshes = [];
+    for (const [m, g] of [[this.ss, C.ss], [this.ds, C.ds]]) {
+      if (!g) continue;
+      this.meshes.push(m);
+      m.geometry = g; m.boundingSphere.copy(g.boundingSphere); m.castShadow = cast;
+    }
+    this.hair.removeFromParent(); this.skirtMesh.removeFromParent();
+    this.skirt = null;
+    for (const q of own) {
+      const m = q.skirt ? this.skirtMesh : this.hair;
+      m.geometry = q.geometry; m.material = q.material; m.castShadow = cast; m.receiveShadow = false; m.visible = true;
+      m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1);
+      this.bones[q.joint].add(m);
+      if (q.skirt) { this.skirt = m; grain(m); }
+    }
+    // standing straight, as built; then their own size and face: a broader or finer nose, longer or shorter, a
+    // wider or narrower jaw, a longer chin
+    for (const b of this.bones) b.rotation.set(0, 0, 0, 'XYZ');
+    this.body.position.set(0, 0, 0); this.body.scale.setScalar(P.k);
+    this.torso.scale.set(1, 1, 1);
+    const f = (k) => (((Math.sin(P.face * 9301 + k * 4971) * 43758.5453) % 1 + 1) % 1) * 2 - 1;
+    this.noseB.scale.set(1 + 0.13 * f(1), 1 + 0.07 * f(2), 1 + 0.12 * f(3));
+    this.jawB.scale.set(1 + 0.065 * f(4), 1 + 0.06 * f(5), 1 + 0.03 * f(6));
+    this.head.scale.setScalar(P.opts.headScale ?? 1); this.head.scale.x *= 1 + 0.03 * f(7);
+  }
+  // a good way off, drawn without the small things (eyes, fingers) and with a coarser head
+  lod(d2) {
+    const far = this.far ? d2 > 400 : d2 > 576;
+    if (far === this.far) return;
+    this.far = far;
+    const C = this.C;
+    if (C.ss) this.ss.geometry = (far && C.ssLo) || C.ss;
+    if (C.ds) this.ds.geometry = (far && C.dsLo) || C.ds;
+  }
+  dispose() { this.skel.dispose(); this.ss.material.dispose(); this.ds.material.dispose(); }
+}
+// Whatever hangs on a body that was made after the world's materials were given their grain (and had the
+// shadows of the tiniest pieces turned off) gets the same treatment when it's first put on.
+let late = null;
+export function peopleSettled(grained) {
+  late = { grained, seen: new WeakSet() };
+  for (const p of PRESENT) addTinyCull(p.root, p._b.body);
+}
+function grain(o) {
+  if (!late || late.seen.has(o)) return;
+  late.seen.add(o);
+  if (late.grained) addSurfaceGrain(o);
+  o.traverse((m) => { if (!m.isMesh || !m.castShadow) return; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); if (m.geometry.boundingSphere.radius < 0.05) m.castShadow = false; });
 }
 
 // every person in the world, for collisions
@@ -889,7 +977,13 @@ const kulhad = (g, y) => {
   part(lathe([[0.0, 0], [0.024, 0.0], [0.032, 0.045], [0.034, 0.07]], 12), PM.clay, g, 0, y, 0.02);
   part(new THREE.CircleGeometry(0.03, 12).rotateX(-Math.PI / 2), PM.chai, g, 0, y + 0.058, 0.02);
 };
+// (each made once, and handed out as copies that share its shapes)
+const PROPS = new Map();
 function makeProp(kind) {
+  if (!PROPS.has(kind)) PROPS.set(kind, makeProp0(kind));
+  return PROPS.get(kind).clone();
+}
+function makeProp0(kind) {
   const g = new THREE.Group();
   if (kind === 'hoe') {
     part(cyl(0.02, 0.022, 1.3, 8), PM.wood, g, 0, -0.5, 0);
@@ -955,10 +1049,22 @@ const _pose = Object.fromEntries(POSE_KEYS.map((k) => [k, 0]));
 
 // where the camera is (set each frame by the game): people far from it animate at a lower rate
 export const EYE = { x: 0, z: 0 };
+// Someone in the world. There are well over a thousand, all over the map, and only the few within a few hundred
+// metres are ever seen — so what's always there is only the light part: who they are, where they stand (root, an
+// empty group their owner moves about as it likes), what they're doing, what they hold. The body itself is put on
+// when they come near and handed back when they're left behind (updateFolk, below). Owners needn't care: asking
+// for a joint (body, torso, head, arms, legs) gives them one at any time, with the body made for it if need be,
+// and anything they hang on a joint is kept with the person and hung there again with the next body.
 export class Person {
   constructor(opts) {
-    Object.assign(this, buildHuman(opts));
     this.opts = opts; // (kept: a friend who joins the boy is made afresh from the same look)
+    this.root = new THREE.Group();
+    this.k = opts.k ?? 1;
+    this.hipY = 0.9 * this.k;
+    this.face = opts.faceSeed ?? Math.random();
+    if (!SKIN_CACHE.has(kindOf(opts))) lookOf(opts); // (the first of a kind: its shared body made now, not when one walks into view)
+    this._b = null; // the body, when they have one
+    this.hung = null; // what their owner hung on their joints, while they have none
     ALL_PEOPLE.push(this);
     this.female = opts.dress === 'saree';
     this.phase = 0;
@@ -971,11 +1077,82 @@ export class Person {
     this.gearB = 0;
     this.lift = 0;
   }
+  get absent() { return this._b === null; }
+  get body() { return (this._b ?? this.wake()).body; }
+  get torso() { return (this._b ?? this.wake()).torso; }
+  get head() { return (this._b ?? this.wake()).head; }
+  get arms() { return (this._b ?? this.wake()).arms; }
+  get legs() { return (this._b ?? this.wake()).legs; }
+  // the body put on, just as it would be had it been there all along
+  wake() {
+    if (this._b) return this._b;
+    const b = POOL.pop() ?? new Body();
+    b.wear((this.look ??= lookOf(this.opts)), this);
+    this._b = b; this._hidT = 0;
+    PRESENT.push(this); FOLK.woken++;
+    if (this.pose0) { // (how they were when it was taken off)
+      const q = this.pose0;
+      b.body.position.set(q[0], q[1], q[2]);
+      for (let i = 0; i < 13; i++) b.bones[i].rotation.set(q[3 + i * 3], q[4 + i * 3], q[5 + i * 3]);
+      if (b.skirt) { b.skirt.scale.set(q[42], q[43], q[44]); b.skirt.position.y = q[45]; b.skirt.rotation.x = q[46]; }
+    }
+    if (this.hung) { for (const [i, o] of this.hung) { b.bones[i].add(o); grain(o); } this.hung = null; }
+    for (const [kind, p] of Object.entries(this.props)) if (p.visible) { this.props[kind] = null; this.prop(kind, true); }
+    this.root.add(b.body, ...b.meshes);
+    this.gear.wake();
+    if (this._did) {
+      // they've been up to something since: straight into it
+      const [speed, action] = this._did;
+      this._did = null; this._snap = true;
+      this.update(1e-4, speed, action);
+      this._snap = false;
+    }
+    // (whoever was left out of the last frame had their world matrix switched off, see main.js: on again, or the
+    // body would be placed by wherever they were when it was last worked out)
+    this.root.matrixWorldAutoUpdate = true;
+    if (late) addTinyCull(this.root, b.body); // (at load, all at once: peopleSettled)
+    return b;
+  }
+  // and handed back
+  sleep() {
+    const b = this._b;
+    if (!b) return;
+    dropTinyCull(this.root);
+    if (this.dodgeV) { // (stepped aside: back to where their owner has them)
+      const d = this.dodgeV, r = this.root.position;
+      if (d.lx !== undefined && r.x === d.lx && r.z === d.lz) { r.x -= d.pox; r.z -= d.poz; }
+      this.dodgeV = null; b.body.rotation.y = 0;
+    }
+    const q = (this.pose0 ??= new Float32Array(47));
+    b.body.position.toArray(q, 0);
+    for (let i = 0; i < 13; i++) { const r = b.bones[i].rotation; q[3 + i * 3] = r.x; q[4 + i * 3] = r.y; q[5 + i * 3] = r.z; }
+    if (b.skirt) { b.skirt.scale.toArray(q, 42); q[45] = b.skirt.position.y; q[46] = b.skirt.rotation.x; }
+    for (const [kind, p] of Object.entries(this.props)) if (p.parent) { p.parent.remove(p); this.props[kind] = { visible: p.visible }; }
+    for (let i = 0; i < 15; i++) {
+      const c = b.bones[i].children;
+      for (let j = c.length - 1; j >= 0; j--) if (!b.own.has(c[j])) { (this.hung ??= []).unshift([i, c[j]]); b.bones[i].remove(c[j]); }
+    }
+    this.gear.sleep();
+    this.root.remove(b.body, ...b.meshes);
+    this._b = null;
+    const i = PRESENT.indexOf(this); PRESENT[i] = PRESENT[PRESENT.length - 1]; PRESENT.pop();
+    if (POOL.length < POOL_MAX) POOL.push(b); else b.dispose();
+  }
+  // gone for good
+  dispose() {
+    this.sleep();
+    this.root.removeFromParent();
+    const i = ALL_PEOPLE.indexOf(this); if (i >= 0) ALL_PEOPLE.splice(i, 1);
+  }
   prop(kind, on) {
-    if (on && !this.props[kind]) {
-      const p = makeProp(kind);
-      (kind === 'potHead' || kind === 'hay' || kind === 'bundle' ? this.head : this.arms[LEFT_PROPS.has(kind) ? 0 : 1].hand).add(p);
-      this.props[kind] = p;
+    if (on && !this.props[kind]?.parent) {
+      if (!this._b) this.props[kind] = { visible: true }; // (made when there's a hand to put it in)
+      else {
+        const p = makeProp(kind);
+        grain(p);
+        (kind === 'potHead' || kind === 'hay' || kind === 'bundle' ? this.head : this.arms[LEFT_PROPS.has(kind) ? 0 : 1].hand).add(p);
+        this.props[kind] = p;
+      }
     }
     if (this.props[kind]) this.props[kind].visible = on;
   }
@@ -1029,16 +1206,16 @@ export class Person {
   update(dt, speed, action) {
     // gone off with the boy as his friend (a copy of them walks with him): whoever owned them carries on, unseen
     if (this.gone) { this.root.visible = false; return; }
-    // a good way off, drawn without the small things (eyes, fingers) and with a coarser head
-    const lods = this.root.userData.lods;
-    if (lods && lods.length) {
-      const e = this.root.matrixWorld.elements, dx = e[12] - EYE.x, dz = e[14] - EYE.z, d2 = dx * dx + dz * dz;
-      const far = this.lodFar ? d2 > 400 : d2 > 576;
-      if (far !== this.lodFar) { this.lodFar = far; for (const L of lods) L.sm.geometry = far ? L.lo : L.hi; }
+    // nobody near enough to see them: no pose to work out, only the time (and what they're at, for when they're seen)
+    if (!this._b) {
+      this.t += dt; this.phase += (speed * dt * (this.female ? 5.8 : 5.0)) / this.k;
+      if (this.fallT > 0) { this.fallT += dt; if (this.fallT > 4.78) this.fallT = 0; }
+      if (this._did) { this._did[0] = speed; this._did[1] = action; } else this._did = [speed, action];
+      return;
     }
     // far away, the pose needn't change every frame: every 2nd frame past 90 m, every 4th past 180 m (with the
     // time saved up, so they don't slow down)
-    if (!(this.fallT > 0) && !this.dodgeV) {
+    if (!(this.fallT > 0) && !this.dodgeV && !this._snap) {
       const e = this.root.matrixWorld.elements, dx = e[12] - EYE.x, dz = e[14] - EYE.z, d2 = dx * dx + dz * dz;
       const every = d2 > 32400 ? 4 : d2 > 8100 ? 2 : 1;
       if (every > 1) {
@@ -1080,7 +1257,7 @@ export class Person {
     for (let i = 0; i < POSE_KEYS.length; i++) P[POSE_KEYS[i]] = 0;
     // at rest the arms hang relaxed: a little out from the body, a little forward, the elbows soft
     P.shz0 = -0.11; P.shz1 = 0.11; P.el0 = P.el1 = -0.22; P.sh0 = P.sh1 = -0.04;
-    this.walkB += ((speed > 0.1 ? 1 : 0) - this.walkB) * damp(dt, 6);
+    this.walkB += ((speed > 0.1 ? 1 : 0) - this.walkB) * (this._snap ? 1 : damp(dt, 6));
     const b = this.walkB;
     this.phase += (speed * dt * (this.female ? 5.8 : 5.0)) / this.k;
     const amp = this.female ? 0.3 : 0.42;
@@ -1212,7 +1389,7 @@ export class Person {
     }
     this.lift = lift;
     if (this.poseHook) this.poseHook(P, t);
-    const f = damp(dt, this.poseRate ?? 7);
+    const f = this._snap ? 1 : damp(dt, this.poseRate ?? 7);
     for (const k of POSE_KEYS) this.cur[k] += (P[k] - this.cur[k]) * f;
     const c = this.cur;
     this.legs[0].hip.rotation.x = c.hip0; this.legs[1].hip.rotation.x = c.hip1;
@@ -1231,15 +1408,16 @@ export class Person {
     this.body.position.x = sway * 0.012 * this.k;
     const br = 1 + Math.sin(t * 1.7 + this.k * 9) * 0.007 * (1 - b);
     this.torso.scale.set(br, 1, br);
-    if (this.skirt) {
+    const skirt = this._b.skirt;
+    if (skirt) {
       // sitting, squatting or crouching, the sari is gathered up round the hips (its top stays at the waist) and
       // the cloth-wrapped legs come forward out of it; standing or walking it falls to the ankles
       const bend = Math.min(1, Math.max(0, (-Math.min(c.hip0, c.hip1) - 0.45) / 0.9));
       const sy = 1 - 0.78 * bend;
-      this.skirt.visible = true;
-      this.skirt.scale.set(1 - 0.26 * bend, sy, 1 - 0.08 * bend);
-      this.skirt.position.y = SKIRT_TOP * (1 - sy);
-      this.skirt.rotation.x = c.hip0 * 0.1 * (1 - bend);
+      skirt.visible = true;
+      skirt.scale.set(1 - 0.26 * bend, sy, 1 - 0.08 * bend);
+      skirt.position.y = SKIRT_TOP * (1 - sy);
+      skirt.rotation.x = c.hip0 * 0.1 * (1 - bend);
     }
     // hand-held things that should hang or stand upright regardless of the arm
     for (const [kind, p] of Object.entries(this.props)) {
@@ -1254,12 +1432,55 @@ export class Person {
     }
     // umbrella / lantern in the left hand
     const want = this.gear.mode !== 'none' ? 1 : 0;
-    this.gearB += (want - this.gearB) * damp(dt, 5);
+    this.gearB += (want - this.gearB) * (this._snap ? 1 : damp(dt, 5));
     if (this.gear.mode !== 'none') {
       this.gear.pose(this.gearB);
       this.gear.update(dt);
     }
   }
+}
+
+// ---- who has a body ----
+// Once a frame, before it's drawn: everyone the camera could soon see gets their body, nearest first, and those
+// left well behind give theirs back. People are drawn out to `view` metres (260 on High: see main.js); bodies are
+// put on some way beyond that, so nobody ever appears late, and kept until a good way further off, so nobody
+// comes and goes at the edge. Only a couple of milliseconds' worth a frame, except for those who'd be drawn in
+// this very frame (a bus coming into view, a jump across the map): they're never kept waiting.
+const PRESENT = [];
+export const FOLK = { woken: 0, ms: 0, worst: 0, get present() { return PRESENT.length; }, get spare() { return POOL.length; }, get looks() { return LOOKS.size; }, get kinds() { return SKIN_CACHE.size; } };
+let folkFrame = 0;
+const wanted = [];
+export function updateFolk(scene, x, z, view, dt, hurry = false) {
+  folkFrame++;
+  const near2 = (view + 140) ** 2, away2 = (view + 260) ** 2, view2 = (view + 10) ** 2, t0 = performance.now();
+  wanted.length = 0;
+  for (let i = 0; i < ALL_PEOPLE.length; i++) {
+    const p = ALL_PEOPLE[i], root = p.root;
+    // shown at all? (themselves, and whatever they're riding in, right up to the scene)
+    let o = root, top = root;
+    while (o.visible && o.parent) { top = o; o = o.parent; }
+    if (o !== scene) { if (p._b) p._hidT += dt; continue; }
+    // (straight in the scene: their own position; riding in something: their world matrix, as of the last frame —
+    // unless it wasn't shown then, when it may be long out of date)
+    let px, pz;
+    if (root.parent === scene) { px = root.position.x; pz = root.position.z; }
+    else {
+      if (p._shown !== folkFrame - 1) { top.matrixWorldAutoUpdate = true; root.updateWorldMatrix(true, false); }
+      const e = root.matrixWorld.elements; px = e[12]; pz = e[14];
+    }
+    p._shown = folkFrame;
+    p._d2 = (px - x) ** 2 + (pz - z) ** 2;
+    if (p._b) { p._hidT = p._d2 > away2 ? 1e9 : 0; p._b.lod(p._d2); }
+    else if (p._d2 < near2) wanted.push(p);
+  }
+  // back: far off, or out of sight for a while (in for the night, off the roads, taken out of the world)
+  for (let i = PRESENT.length - 1, n = 12; i >= 0 && n > 0; i--) if (PRESENT[i]._hidT > 12) { PRESENT[i].sleep(); n--; }
+  wanted.sort((a, b) => a._d2 - b._d2);
+  for (const p of wanted) {
+    if (!hurry && p._d2 > view2 && performance.now() - t0 > 2) break;
+    p.wake().lod(p._d2);
+  }
+  FOLK.ms = performance.now() - t0; FOLK.worst = Math.max(FOLK.worst, FOLK.ms);
 }
 
 // ---------------- places & routes ----------------
@@ -2521,7 +2742,7 @@ function buildTravellers(scene, hooks) {
         if (t.lat) { ahead.x += Math.cos(t.heading) * t.lat; ahead.z -= Math.sin(t.heading) * t.lat; }
         // the boy standing in the road: wait for him a moment (and toot), then go round him. (Only if he's really
         // in its path — standing on the verge beside the lane, as he does at the start, he holds nobody up.)
-        const boyBlock = !(t.squeezeT > 0) && (() => {
+        const boyBlock = !(t.squeezeT > 0) && !t.thin && (() => {
           const hx = Math.sin(t.heading), hz = Math.cos(t.heading), bdx = boy.x - t.p.x, bdz = boy.z - t.p.z;
           const along = bdx * hx + bdz * hz, side = Math.abs(bdx * hz - bdz * hx);
           const half = t.veh ? t.veh.half : t.kind === 'cart' ? 0.9 : t.kind === 'walker' ? 0.3 : 0.4;
@@ -2534,7 +2755,7 @@ function buildTravellers(scene, hooks) {
         // and they brake for anyone on foot in the road ahead (but not while already easing round someone: then
         // they keep going, and anyone still in the way gets bumped)
         t.personBlock = null;
-        const pa = !blocked && t.kind !== 'walker' && !(t.squeezeT > 0) ? hooks.personAhead?.(ahead.x, ahead.z, big ? 2.6 : 1.6) : null;
+        const pa = !blocked && !t.thin && t.kind !== 'walker' && !(t.squeezeT > 0) ? hooks.personAhead?.(ahead.x, ahead.z, big ? 2.6 : 1.6) : null;
         if (pa) {
           blocked = true;
           t.personBlock = { x: pa.x, z: pa.z }; // (someone who won't move — waiting at a stop, a friend — is driven round, see below)
@@ -2553,7 +2774,7 @@ function buildTravellers(scene, hooks) {
           const squeezing = t.squeezeT > 0;
           for (const o of list) {
             // (anything not out on the road yet has no position: it mustn't block anyone)
-            if (o === t || o.crash || o.taken || o.hold > 0 || ((o.nightOff || o.nightHide) && weather.night)) continue;
+            if (o === t || o.crash || o.taken || o.thin || o.hold > 0 || ((o.nightOff || o.nightHide) && weather.night)) continue;
             const dx = o.p.x - t.p.x, dz = o.p.z - t.p.z;
             const along = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
             const same = Math.sin(o.heading) * fx + Math.cos(o.heading) * fz > 0.3;
@@ -2627,8 +2848,11 @@ function buildTravellers(scene, hooks) {
         if (t.lat) { tmp.x += Math.cos(t.heading) * t.lat; tmp.z -= Math.sin(t.heading) * t.lat; }
         t.p.x = tmp.x; t.p.z = tmp.z;
         const far = Math.abs(tmp.x - boy.x) + Math.abs(tmp.z - boy.z) > 200;
-        t.holder.visible = !far;
-        if (far) continue;
+        // (on the Low picture setting the lanes are quieter: one in three of those on foot or on two wheels is
+        // left out — settled only while they're out of sight, so nobody comes or goes before your eyes)
+        if (far) t.thin = (t.kind === 'walker' || t.kind === 'bike') && t.idx % 3 === 1 && !!hooks.quiet?.();
+        t.holder.visible = !far && !t.thin;
+        if (far || t.thin) continue;
         t.holder.position.set(tmp.x, groundHeight(tmp.x, tmp.z), tmp.z);
         // pointing the way it's really going: along the road, plus the angle of any sideways move
         const yawOff = t.latV ? Math.max(-0.45, Math.min(0.45, Math.atan2(t.latV, Math.max(t.speed, 0.8)))) : 0;
@@ -2918,11 +3142,12 @@ function buildPlay(scene, village, hooks) {
       kiteKid.root.rotation.y = Math.atan2(kp.x - kitePos.x, kp.z - kitePos.z);
       kiteKid.setGear(mode === 'rain' ? 'umbrella' : 'none');
       kiteKid.update(dt, 0, 'idle');
+      string.visible = mode !== 'rain' && !kiteKid.absent;
+      village.kite.visible = mode !== 'rain';
+      if (kiteKid.absent) return; // (too far off to be seen: no hand to tie the string to)
       kiteKid.arms[1].hand.getWorldPosition(_v);
       const pos = stringGeo.attributes.position;
       pos.setXYZ(0, _v.x, _v.y, _v.z); pos.setXYZ(1, kp.x, kp.y, kp.z); pos.needsUpdate = true;
-      village.kite.visible = mode !== 'rain';
-      string.visible = mode !== 'rain';
     },
   };
 }

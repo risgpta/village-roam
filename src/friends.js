@@ -93,8 +93,7 @@ export function buildFriends(scene, ctx) {
   }
   function farewell(f) {
     unseat(f);
-    scene.remove(f.person.root);
-    const i = ALL_PEOPLE.indexOf(f.person); if (i >= 0) ALL_PEOPLE.splice(i, 1);
+    f.person.dispose();
     f.orig.gone = false; f.orig.root.visible = true;
     friends.splice(friends.indexOf(f), 1);
     ctx.toast(`${f.name} waves goodbye and heads back home 👋`);

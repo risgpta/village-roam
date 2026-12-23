@@ -122,7 +122,7 @@ export function updateStream(camPos, haze = 2400) {
 // by size once, and each frame the root's distance says how many of the smallest are below a pixel. They're
 // hidden by their layer mask, never by .visible, so whatever the game itself shows and hides is left alone.
 // (A mesh is hidden below 1.2 px and only shown again above 1.5 px, so nothing flickers at the edge.)
-const tinyRoots = [];
+const tinyRoots = [], byRoot = new Map(); // (each root's place in the list)
 const _tv = new THREE.Vector3(), _tm = new THREE.Matrix4();
 const TINY_MAX_R = 2; // (anything bigger is never under a pixel this side of the haze)
 // every plain mesh under o, with its size and where it is, from the world matrices as they are (one pass, no
@@ -130,7 +130,9 @@ const TINY_MAX_R = 2; // (anything bigger is never under a pixel this side of th
 function meshesUnder(o) {
   const out = [];
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
-  o.traverse((m) => {
+  // (someone riding in it is a thing of their own, with or without a body just now: see addTinyCull)
+  const each = (m, f) => { f(m); for (const c of m.children) if (!c.userData.person) each(c, f); };
+  each(o, (m) => {
     if (!m.isMesh || m.isInstancedMesh || m.isBatchedMesh || m.isSkinnedMesh || !m.geometry) return;
     if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
     const bs = m.geometry.boundingSphere, e = m.matrixWorld.elements;
@@ -151,6 +153,8 @@ function addTinyRoot(root, info, dynamic) {
   meshes.sort((a, b) => a.r - b.r);
   // dynamic things are measured from where they are now: their centre kept in their own frame
   const local = dynamic ? info.c.clone().applyMatrix4(_tm.copy(root.matrixWorld).invert()) : null;
+  if (byRoot.has(root)) dropTinyCull(root);
+  byRoot.set(root, tinyRoots.length);
   tinyRoots.push({ root, c: info.c, local, R: info.R, rs: Float32Array.from(meshes, (m) => m.r), meshes, level: 0, slevel: 0 });
 }
 // once, when the world is built: every top-level thing small enough is a root; a big one at the origin (a
@@ -172,10 +176,20 @@ export function setupTinyCull(scene, { skip = [], streamed = [] } = {}) {
   }
 }
 // something made later (a herd that appears as the boy comes near): its small parts are culled the same way
-export function addTinyCull(o) {
+// (from: the part of it to look through, if not all of it — a person's body, whose root may carry others)
+export function addTinyCull(o, from = o) {
   o.updateMatrixWorld(true);
-  const info = meshesUnder(o);
+  const info = meshesUnder(from);
   if (info) addTinyRoot(o, info, true);
+}
+// and when it's taken away again: everything shown as it was, and forgotten
+export function dropTinyCull(o) {
+  const i = byRoot.get(o);
+  if (i === undefined) return;
+  const t = tinyRoots[i], last = tinyRoots.pop();
+  if (last !== t) { tinyRoots[i] = last; byRoot.set(last.root, i); }
+  byRoot.delete(o);
+  for (const m of t.meshes) { m.o.layers.mask = m.mask; m.o.castShadow = m.cast; }
 }
 // (px: how much bigger than usual a thing must be to be drawn — more than 1 on the Low picture)
 export function updateTinyCull(camera, heightPx, px = 1) {
@@ -264,8 +278,8 @@ export function freeStatic(scene) {
   });
   return freeMeshes.length;
 }
-export function uploadStatic(renderer, scene, camera) {
-  if (!freeMeshes.length) return;
+export function uploadStatic(renderer, scene, camera, done = () => {}) {
+  if (!freeMeshes.length) return done();
   const rt = new THREE.WebGLRenderTarget(1, 1);
   const hooked = new Set(freeMeshes);
   // a root at a time: each top-level group, and the streamed-out pieces in bunches (held for the pass by a
@@ -310,7 +324,7 @@ export function uploadStatic(renderer, scene, camera) {
       else root.matrixWorldNeedsUpdate = true;
     }
     if (roots.length) setTimeout(step, 0);
-    else rt.dispose();
+    else { rt.dispose(); done(); }
   };
   setTimeout(step, 0);
 }

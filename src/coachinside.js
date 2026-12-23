@@ -124,7 +124,7 @@ export function buildCoachInside() {
   RIDERS.forEach((o, i) => {
     const p = new Person({ ...o });
     p.seatH = SEAT - FLOOR + 0.02;
-    p.root.traverse((m) => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = false; } });
+    p.noShadow = true;
     g.add(p.root);
     folk.push({ p, act: o.act, seat: null });
   });

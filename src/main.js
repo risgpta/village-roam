@@ -43,7 +43,7 @@ import { buildHamlets } from './hamlet.js';
 import { buildShrineLife } from './shrine.js';
 import { buildTrackside } from './trackside.js';
 import { buildTrackScenery } from './trackscene.js';
-import { ALL_PEOPLE, EYE } from './people.js';
+import { ALL_PEOPLE, EYE, FOLK, updateFolk, kindMeshes, peopleSettled } from './people.js';
 import { buildPassengers } from './passengers.js';
 import { buildConstruction } from './construction.js';
 import { buildKites } from './kites.js';
@@ -2134,6 +2134,7 @@ async function build() {
     started: () => started,
     onBell: (d) => audio.cycleBell(clamp(1 - d / 25, 0, 1) * 0.8),
     onHorn: (d, kind) => { const v = clamp(1 - d / 70, 0, 1); if (v > 0.05) ({ scooter: () => audio.scooterHorn(v), bus: () => audio.busHorn(v), jeep: () => audio.jeepHorn(v) }[kind] ?? (() => audio.mopedHorn(v)))(); },
+    quiet: () => settings.quality === 'low',
     personAhead: (x, z, r) => hitList.find((h) => Math.abs(h.x - x) < r && Math.abs(h.z - z) < r) ?? null,
     // road traffic honking at someone in its way: they step off to the side of its path
     clearWay: (t, at) => {
@@ -2306,7 +2307,9 @@ async function build() {
   // meshes too small to see left out of each frame (see perf.js)
   setupTinyCull(scene, { skip: [terrainObj, vegGroup], streamed: scene.children.filter((c) => c.userData.stream || c === village.group) });
   // (memory: the merged static meshes' arrays go once the GPU has them, see perf.js; the shape caches too)
+  const kinds = kindMeshes(); scene.add(kinds); // (everyone's shared bodies, just for the upload below)
   freeStatic(scene); dropShapeCache(); dropBoxCache(); packMatrixCache();
+  peopleSettled(REAL);
   lap('tiny-mesh culling');
   await shadersReady.catch(() => {});
   lap('shaders');
@@ -2321,7 +2324,7 @@ async function build() {
   $('start').disabled = false;
   document.body.classList.add('ready');
   tele.ready({ loadTimes });
-  uploadStatic(renderer, scene, camera); // (in idle moments from now on: see perf.js)
+  uploadStatic(renderer, scene, camera, () => { scene.remove(kinds); }); // (in idle moments from now on: see perf.js)
 }
 
 // ---------------- input ----------------
@@ -2534,7 +2537,7 @@ function applyGrassDensity() {
 const QUALITY = {
   high: { pr: 1.5, minPr: 0.85, shadow: 2048, shadows: true, bloom: true, heat: true, view: 1, grass: 1, folk: 1, samples: 4 },
   medium: { pr: 1.15, minPr: 0.85, shadow: 1024, shadows: true, bloom: true, heat: true, view: 0.8, grass: 0.7, folk: 0.85, samples: 4 },
-  low: { pr: 0.85, minPr: 0.75, shadow: 512, shadows: false, bloom: false, heat: false, view: 0.55, grass: 0.3, folk: 0.65, samples: 0, trees: 0.5, tiny: 1.7 },
+  low: { pr: 0.85, minPr: 0.75, shadow: 512, shadows: false, bloom: false, heat: false, view: 0.55, grass: 0.3, folk: 0.55, samples: 0, trees: 0.5, tiny: 1.7 },
 };
 const settings = { quality: 'high', sens: 1, invertY: false, fov: 55 };
 let savedSettings = null;
@@ -4283,7 +4286,8 @@ function frame(now) {
   // Done just around the render, so every system's own showing and hiding of its people is left untouched.
   // (One standing straight in the scene is measured by its own position — its world matrix isn't kept up
   // while it's out of sight; one riding in something by its world matrix.)
-  const farFolk = [], folkD2 = (260 * (QUALITY[settings.quality] ?? QUALITY.high).folk) ** 2;
+  const folkD = 260 * (QUALITY[settings.quality] ?? QUALITY.high).folk, farFolk = [], folkD2 = folkD ** 2;
+  updateFolk(scene, EYE.x, EYE.z, folkD, dt, !started); // (bodies for those coming near, back from those left behind)
   for (const q of ALL_PEOPLE) {
     const r = q.root;
     if (!r.visible) continue;
@@ -4391,7 +4395,7 @@ window.__gaon = {
   get hillLife() { return hillLife; }, get outLife() { return outLife; }, get desert() { return desert; }, get homes() { return homes; },
   get shrineLife() { return shrineLife; },
   get trackside() { return trackside; },
-  allPeople: ALL_PEOPLE,
+  allPeople: ALL_PEOPLE, folk: () => ({ ms: FOLK.ms, worst: (() => { const w = FOLK.worst; FOLK.worst = 0; return w; })(), woken: FOLK.woken, present: FOLK.present, spare: FOLK.spare, looks: FOLK.looks, kinds: FOLK.kinds }),
   get birds() { return birds; },
   get drv() { return drv; },
   nearCab: () => nearCab(),
