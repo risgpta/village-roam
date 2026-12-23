@@ -866,6 +866,7 @@ export function buildMela(scene, site, hooks = {}) {
       fire.m.emissiveIntensity = (night ? 3 : 1.6) * (0.8 + Math.sin(clock * 13) * 0.12 + Math.sin(clock * 7.3) * 0.1);
       // balloons float upright on their strings and bob
       for (const f of floaters) {
+        if (!f.g.parent) continue; // (taken out of the scene while it is far away)
         f.g.parent.getWorldQuaternion(_q).invert();
         _e.set(Math.sin(clock * 1.3 + f.ph) * f.amp, 0, Math.cos(clock * 1.1 + f.ph) * f.amp);
         f.g.quaternion.copy(_q).multiply(_q2.setFromEuler(_e));

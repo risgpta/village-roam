@@ -257,8 +257,13 @@ function hookFree(geo) {
       // (the first of its arrays to go: the bounds are worked out now, while the positions are still here, and
       // kept — nothing can be worked out from the arrays after this)
       bounded = true;
+      // (two geometries can share one position attribute: whichever goes first leaves the bounds on it for the
+      // other, whose positions are already gone by the time it is asked)
+      const P = geo.attributes.position, had = P.userBounds;
+      if (had) { geo.boundingBox ??= had.box.clone(); geo.boundingSphere ??= had.sphere.clone(); }
       if (!geo.boundingBox) geo.computeBoundingBox();
       if (!geo.boundingSphere) geo.computeBoundingSphere();
+      P.userBounds ??= { box: geo.boundingBox, sphere: geo.boundingSphere };
       geo.computeBoundingBox = geo.computeBoundingSphere = geo.computeVertexNormals = noop;
     }
     const old = this.array;
