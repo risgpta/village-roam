@@ -520,7 +520,7 @@ const vehicles = [
     on: 'Phat-phat-phat… the old moped starts', off: 'Off the moped', help: [['E', 'get off'], ['B', 'horn'], ['Shift', 'faster'], ['N', 'nitro'], ['L', 'lights']], ask: 'ride the moped', flame: true },
   { obj: new AutoRickshaw(), name: 'auto', park: { x: layout.auto.x, z: layout.auto.z, rot: layout.auto.rot }, walk: 8.5, run: 13, boost: 19, accel: 0.8, reach: 2.8, rad: 0.75, lean: 0.2,
     four: true, wb: 1.6, rev: 3.5, probes: [-0.65, 0.6], exit: [-1.1, 0.2], box: [0, -0.1, 0.72, 1.3],
-    on: 'Driving the auto rickshaw', off: 'Out of the auto', help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['Shift', 'faster'], ['V', 'inside view'], ['E', 'get out'], ['B', 'horn'], ['L', 'lights']], ask: 'drive the auto rickshaw', flame: true },
+    on: 'Driving the auto rickshaw', off: 'Out of the rickshaw', help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['Shift', 'faster'], ['V', 'inside view'], ['E', 'get out'], ['B', 'horn'], ['L', 'lights']], ask: 'drive the auto rickshaw', flame: true },
   { obj: new Scooter(), name: 'scooter', park: { x: roadX(29) - 2.8, z: 29, rot: 2.6 }, walk: 8.5, run: 13, boost: 13, accel: 1.0, reach: 2.3, rad: 0.45, lean: 1, flame: false,
     on: 'On the scooter', off: 'Off the scooter', help: [['E', 'get off'], ['B', 'horn'], ['Shift', 'faster'], ['L', 'lights']], ask: 'ride the scooter' },
   { obj: new SmallCar(), name: 'car', nitro: true, park: { x: roadX(100) + 5, z: 100, rot: 0.1 }, walk: 12, run: 18, boost: 28, accel: 0.9, reach: 3.0, rad: 0.82, lean: 0.1, flame: true,
@@ -537,11 +537,11 @@ const vehicles = [
   { obj: new Ambulance(), name: 'ambulance', park: emergencySpot('ambulance'), walk: 11, run: 17, boost: 22, accel: 0.75, reach: 3.6, rad: 1.0, lean: 0.04, flame: false,
     four: true, wb: 3.3, rev: 3.5, probes: [-2.2, -0.8, 0.8, 2.2], exit: [-1.3, 0.9], box: [0.45, 0, 1.0, 2.6], sound: 'minibus', siren: true,
     shapeOver: { half: [1.0, 1.15, 2.6], com: [0.45, 1.2, 0], mass: 2600 },
-    on: 'The 108 ambulance — B for the siren, and everyone makes way', off: 'Out of the ambulance', help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['Shift', 'faster'], ['B', 'siren on / off'], ['L', 'lights'], ['E', 'get out']], ask: 'drive the ambulance' },
+    on: 'The ambulance — B for the siren, and everyone makes way', off: 'Out of the ambulance', help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['Shift', 'faster'], ['B', 'siren on / off'], ['L', 'lights'], ['E', 'get out']], ask: 'drive the ambulance' },
   { obj: new FireTruck(), name: 'firetruck', park: emergencySpot('firetruck'), walk: 10, run: 15, boost: 19, accel: 0.6, reach: 4.4, rad: 1.2, lean: 0.03, flame: false,
     four: true, wb: 4.65, rev: 3, probes: [-3.3, -1.2, 1.2, 3.3], exit: [-1.4, 2.2], box: [0.55, 0, 1.2, 3.75], sound: 'bus', siren: true,
     shapeOver: { half: [1.2, 1.45, 3.75], com: [0.55, 1.5, 0], mass: 9000 },
-    on: 'The 101 fire tender — B for the siren and bell, hold K for the water cannon', off: 'Down from the fire tender', help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['K', 'water cannon (hold)'], ['B', 'siren on / off'], ['L', 'lights'], ['E', 'climb down']], ask: 'drive the fire tender' },
+    on: 'The fire engine — B for the siren and bell, hold K for the water cannon', off: 'Down from the fire engine', help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['K', 'water cannon (hold)'], ['B', 'siren on / off'], ['L', 'lights'], ['E', 'climb down']], ask: 'drive the fire engine' },
   { obj: new RowBoat(), name: 'boat', water: true, park: { x: layout.boat.x, z: layout.boat.z, rot: layout.boat.rot }, walk: 1.8, run: 2.8, boost: 3.6, accel: 0.6, reach: 3.4, rad: 0.9, lean: 0,
     on: 'In the boat — row with W, A, D', off: 'Back on the bank', help: [['E', 'get out at a bank'], ['Shift', 'row harder']], ask: 'row the boat' },
 ];
@@ -605,7 +605,7 @@ function parkedLater(v, make) {
       add('scooter', () => new Scooter(['#d8407a', '#e8b020', '#2a8a6a'][Math.round(v.th * 10) % 3]), cx + Math.cos(a) * 3.4, cz + Math.sin(a) * 3.4, -v.th);
       add('erick', () => Object.assign(new ERickshaw(), { fare0: 10, fareK: 2 }), bx + Math.cos(a) * 8, bz + Math.sin(a) * 8, -v.th + Math.PI / 2);
     }
-    if (v.name === 'Naharpur') {
+    if (v.name === 'Lockgate') {
       const bx = v.x - Math.cos(v.th) * 9, bz = v.z - Math.sin(v.th) * 9;
       add('car', () => new SmallCar('#2a6a8a'), bx + Math.cos(a) * 2.5, bz + Math.sin(a) * 2.5, -v.th + Math.PI / 2);
       add('auto', () => new AutoRickshaw(), bx - Math.cos(a) * 2.5, bz - Math.sin(a) * 2.5, -v.th + Math.PI / 2);
@@ -895,7 +895,7 @@ function hornFor(v) {
   if (v.siren) {
     v.obj.siren = !v.obj.siren;
     audio.setSiren(v.name, v.obj.siren);
-    if (v.obj.siren) { makeWay(); if (v.name === 'firetruck') audio.bell(0.7); toast(v.name === 'ambulance' ? 'Siren on — make way! 🚑' : v.name === 'police' ? 'Siren on — police coming through! 🚓' : 'Siren on — the fire tender is coming through! 🚒'); }
+    if (v.obj.siren) { makeWay(); if (v.name === 'firetruck') audio.bell(0.7); toast(v.name === 'ambulance' ? 'Siren on — make way! 🚑' : v.name === 'police' ? 'Siren on — police coming through! 🚓' : 'Siren on — the fire engine is coming through! 🚒'); }
     else toast('Siren off');
     return;
   }
@@ -951,7 +951,7 @@ function tractorTpl(veh) {
   return { walk: 4.5, run: 7.5, boost: 7.5, accel: 0.55, reach: 3.2, rad: 1.0, lean: 0.03, flame: false, sound: 'tractor',
     four: true, wb: 2.2, rev: 2.5, probes: ps, exit: [-1.25, 0.2], box: [0, (fr + bk) / 2, 1.05, (fr - bk) / 2], tractor: true,
     shapeOver: { half: [1.05, 1.1, (fr - bk) / 2], com: [0, 1.0, (fr + bk) / 2], mass: veh.trolley ? 4200 : 2600 },
-    off: 'Down from the tractor', help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['Shift', 'faster'], ['V', 'view'], ['L', 'lights'], ['E', 'get down'], ['B', 'horn']], ask: veh.trolley ? 'drive the tractor and trolley' : 'drive the tractor' };
+    off: 'Down from the tractor', help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['Shift', 'faster'], ['V', 'view'], ['L', 'lights'], ['E', 'get down'], ['B', 'horn']], ask: veh.trolley ? 'drive the tractor and trailer' : 'drive the tractor' };
 }
 TAKE_TPL.tractor = tractorTpl({ trolley: true });
 // a bullock cart standing by the road just short of the village, where the walk starts
@@ -962,7 +962,7 @@ vehicles.push({ ...TAKE_TPL.cart, name: 'cart', obj: new TakenVehicle(makeBulloc
 {
   const addTr = (o, x, z, rot, on) => vehicles.push(parkedLater({ ...tractorTpl(o), name: 'tractor', park: { x, z, rot }, on }, () => new TakenVehicle(makeTractor(o))));
   addTr({ color: '#c0281e', canopy: true }, roadX(startZ + 18) - 4.8, startZ + 18, Math.PI, 'On the tractor — W to go, it pulls anything (Shift for its top gear)');
-  addTr({ color: '#2a5a9a', trolley: true, load: 'hay', trolleyColor: '#c4241c' }, roadX(startZ + 40) - 4.8, startZ + 40, Math.PI, 'Tractor and trolley, loaded with hay — swing wide round the bends!');
+  addTr({ color: '#2a5a9a', trolley: true, load: 'hay', trolleyColor: '#c4241c' }, roadX(startZ + 40) - 4.8, startZ + 40, Math.PI, 'Tractor and trailer, loaded with hay — swing wide round the bends!');
   for (const v of layout.newVillages ?? []) {
     if (!(v.big || v.style === 'punjab' || v.canal)) continue;
     const a = v.th + Math.PI * 0.5, d = v.big ? 22 : 16, x = v.x + Math.cos(v.th + Math.PI) * d + Math.cos(a) * 5, z = v.z + Math.sin(v.th + Math.PI) * d + Math.sin(a) * 5;
@@ -989,7 +989,7 @@ const TAKE_SHOUT = {
   car: ['Hey! My car!', 'Stop! That car is mine!'],
   cart: ['Hey! My bullocks!', 'Drive them gently, the bullocks are tired!'],
   tonga: ['Hey! My horse cart!', 'The horse is quick, careful!'],
-  tractor: ['Hey! My tractor!', 'The trolley is loaded, go slowly!'],
+  tractor: ['Hey! My tractor!', 'The trailer is loaded, go slowly!'],
 };
 const robbed = [];
 const takeKind = (t) => (t.kind === 'bike' ? t.bike.kind : t.veh?.kind === 'car' ? 'car' : t.tonga ? 'tonga' : t.tractor ? 'tractor' : t.kind);
@@ -1725,7 +1725,7 @@ function haveChai() {
   sit.chai = 40;
 }
 // ---- fishing from the bank: sit with a rod; now and then the float bobs under and something comes up
-const FISH = [['rohu', 'a silvery rohu'], ['catla', 'a fat catla'], ['magur', 'a whiskery magur'], ['singhi', 'a little singhi'], ['puthi', 'a handful-sized puthi'], ['mrigal', 'a mrigal'], ['tilapia', 'a tilapia']];
+const FISH = [['rohu', 'a silvery carp'], ['catla', 'a big fat carp'], ['magur', 'a whiskery catfish'], ['singhi', 'a little catfish'], ['puthi', 'a tiny silver barb'], ['mrigal', 'a golden carp'], ['tilapia', 'a plump perch']];
 const fishing = { on: false, t: 0, next: 0, bite: 0, n: 0, wx: 0, wz: 0, wy: 0 };
 const fishRod = (() => {
   const g = new THREE.Group();
@@ -1872,7 +1872,7 @@ function nearAct() {
   // a shop: something sweet
   const shop = layout.shops?.find((S) => Math.hypot(S.x - px, S.z - pz) < 5.5);
   if (shop) {
-    const what = ['a packet of glucose biscuits', 'two hot samosas', 'a jalebi, dripping syrup', 'an orange ice lolly', 'a bottle of cold orange soda', 'a handful of toffees'][Math.floor((shop.x * 7 + shop.z) % 6 + 6) % 6];
+    const what = ['a packet of biscuits', 'two hot samosas', 'a crispy sweet swirl, dripping syrup', 'an orange ice lolly', 'a bottle of cold orange soda', 'a handful of toffees'][Math.floor((shop.x * 7 + shop.z) % 6 + 6) % 6];
     return { ask: `buy ${what} · ₹20`, run: () => { if (wallet() >= 20) { purse.spent += 20; toast(`${what[0].toUpperCase() + what.slice(1)} 🍬 · ₹20`); } else toast(`“Take it, kid — pay next time” · ${what} 🍬`); audio.tink(0.5); boy.greetT = 1; } };
   }
   // fishing: from the canal's bank
@@ -2095,7 +2095,7 @@ async function build() {
   // gate.js), while this thread builds the trees, the village, the railway and the people
   const bakes = window.__gaonBakes ?? startBakes(['height', 'color', 'ringA', 'ringB', 'grass', 'map']);
   window.__gaonBakes = null; // (or what they made would never be let go)
-  status('Planting neem, banyan and coconut trees…');
+  status('Planting shade trees and coconut palms…');
   await nextFrame();
   const vegGroup = buildVegetation();
   scene.add(vegGroup);
@@ -2493,7 +2493,7 @@ $('start').addEventListener('click', () => {
   applySound();
   document.body.classList.add('started');
   canvas.requestPointerLock?.();
-  setTimeout(() => toast('Gaon'), 900);
+  setTimeout(() => toast('Marigold'), 900);
   if (gfx.note) { const note = gfx.note; gfx.note = ''; setTimeout(() => queueToast(note), 3200); }
 });
 
@@ -3064,7 +3064,7 @@ function updatePlayer(dt) {
   if (ride && !ride.water) {
     $('rh-speed').textContent = Math.round(player.speed * 3.6);
     setDial(player.speed * 3.6, (ride.boost || ride.run || 10) * 3.6);
-    $('rh-name').textContent = { auto: 'Auto rickshaw', car: 'Little car', minibus: 'Gaon minibus', erick: 'E-rickshaw', bus: 'Village bus', jeep: 'Jeep', moped: 'Motorbike', cart: 'Bullock cart', tonga: 'Horse cart', tractor: 'Tractor', firetruck: 'Fire tender 101', ambulance: 'Ambulance 108', police: 'Police jeep' }[ride.name] ?? ride.name[0].toUpperCase() + ride.name.slice(1);
+    $('rh-name').textContent = { auto: 'Auto rickshaw', car: 'Little car', minibus: 'Marigold minibus', erick: 'E-rickshaw', bus: 'Village bus', jeep: 'Jeep', moped: 'Motorbike', cart: 'Bullock cart', tonga: 'Horse cart', tractor: 'Tractor', firetruck: 'Fire engine', ambulance: 'Ambulance', police: 'Police jeep' }[ride.name] ?? ride.name[0].toUpperCase() + ride.name.slice(1);
     hud.classList.toggle('four', !!ride.four);
     hud.classList.toggle('bus', !!ride.obj.seats);
     if (ride.four) {
@@ -3089,7 +3089,7 @@ function updatePlayer(dt) {
       $('tr-rpmbar').style.width = `${Math.round(Math.min(1, (rpm - 600) / 1800) * 100)}%`;
       $('tr-gear').textContent = drive.v < -0.15 ? 'R' : sp < 0.2 ? 'N' : (gi <= 3 ? 'L' : 'H') + (((gi - 1) % 3) + 1);
       const veh = ride.obj.veh;
-      $('tr-load').textContent = veh?.trolley ? `🛻 Trolley: ${{ hay: 'hay, piled high', cane: 'sugarcane for the mill', bricks: 'a load of bricks' }[veh.load] ?? 'loaded'}` : '🚜 No trolley — light and nimble';
+      $('tr-load').textContent = veh?.trolley ? `🛻 Trailer: ${{ hay: 'hay, piled high', cane: 'sugarcane for the mill', bricks: 'a load of bricks' }[veh.load] ?? 'loaded'}` : '🚜 No trailer — light and nimble';
       $('tr-lamp').classList.toggle('on', lamps.on);
       // a puff of dark smoke up the stack as it pulls
       if (veh?.exhaust && Math.random() < dt * (f ? 9 : 2.5)) {
@@ -3301,7 +3301,7 @@ function planeKey(code) {
     toast(F.gearDown ? 'Gear down ↓ — ready to land' : 'Gear up ↑ — sleek and fast');
   }
   if (code === 'KeyL') { F.flaps = (F.flaps + 1) % 3; toast(['Flaps up', 'Flaps 1 — for take-off', 'Flaps full — for a slow landing'][F.flaps]); }
-  if (code === 'KeyB') { flyFx.smoke = !flyFx.smoke; toast(flyFx.smoke ? 'Tricolour smoke on 🇮🇳' : 'Smoke off'); }
+  if (code === 'KeyB') { flyFx.smoke = !flyFx.smoke; toast(flyFx.smoke ? 'Tricolour smoke on' : 'Smoke off'); }
   if (code === 'KeyP') {
     if (F.ground) { toast('Autopilot works once you are flying'); return; }
     flyFx.ap = !flyFx.ap; flyFx.apAlt = Math.max(F.pos.y, groundHeight(F.pos.x, F.pos.z) + 40);
@@ -3439,7 +3439,7 @@ function updateFlight(dt) {
   $('ridehud').classList.remove('show');
   document.body.classList.remove('nitro');
   const hud = $('flyhud');
-  $('fh-title').textContent = '✈ MV-GAON'; $('fh-ap').textContent = 'AUTOPILOT';
+  $('fh-title').textContent = '✈ MV-GOLD'; $('fh-ap').textContent = 'AUTOPILOT';
   $('fh-brk').style.display = $('fh-smk').style.display = '';
   hud.classList.toggle('show', started && !F.crashed);
   const gy = groundHeight(F.pos.x, F.pos.z);
@@ -3778,7 +3778,7 @@ function nearest(list, x, z) {
 // ---------------- village voices: hello as you pass, the tea seller and the market calling out ----------------
 const voiceState = { chai: 4, market: 6, greetCool: 0 };
 const CHAI_CALLS = ['Tea! Hot tea!', 'Have some tea!', 'Come on in, strong tea!', 'Piping hot tea!', 'A cup of tea, just ten rupees!'];
-const MARKET_CALLS = ['Potatoes, onions, get them here!', 'Fresh vegetables!', 'Mangoes, bananas, sweet oranges!', 'Hot jalebis!', 'Cheap and good!', 'Clay pots, buy a pot!'];
+const MARKET_CALLS = ['Potatoes, onions, get them here!', 'Fresh vegetables!', 'Mangoes, bananas, sweet oranges!', 'Hot sweet swirls!', 'Cheap and good!', 'Clay pots, buy a pot!'];
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 function villageVoices(dt) {
   voiceState.chai -= dt; voiceState.market -= dt; voiceState.greetCool -= dt;
@@ -3811,7 +3811,7 @@ function villageVoices(dt) {
 }
 
 // ---------------- the wild: warnings, and a shove back when an animal gets too close ----------------
-const WARN = { leopard: 'A leopard! It springs at you — back away', elephant: 'The elephant charges — give the herd space!', crocodile: 'Careful! A mugger crocodile — stay away from the bank', tiger: 'The tiger roars — back away slowly!', wolf: 'The wolves snap at you — keep your distance', lion: 'The lion roars and lunges — back away from the pride!', hyena: 'The hyenas snap at you — keep your distance', rhino: 'The rhino charges! Get out of its way', buffalo: 'The wild buffalo charges — leave the herd alone', snake: 'A cobra rears and strikes — step back!', monkey: 'A monkey snatches at you and scampers off' };
+const WARN = { leopard: 'A leopard! It springs at you — back away', elephant: 'The elephant charges — give the herd space!', crocodile: 'Careful! A crocodile — stay away from the bank', tiger: 'The tiger roars — back away slowly!', wolf: 'The wolves snap at you — keep your distance', lion: 'The lion roars and lunges — back away from the pride!', hyena: 'The hyenas snap at you — keep your distance', rhino: 'The rhino charges! Get out of its way', buffalo: 'The wild buffalo charges — leave the herd alone', snake: 'A cobra rears and strikes — step back!', monkey: 'A monkey snatches at you and scampers off' };
 const wildEvents = {
   hiss: (d) => audio.hiss(d),
   growl: (d, k) => audio.growl(d, k),
@@ -4319,15 +4319,15 @@ function postcard() {
   g.fillStyle = gr; g.fillRect(0, h - 18 * u, w, 18 * u);
   g.fillStyle = '#fbf3e4'; g.textBaseline = 'alphabetic';
   g.font = `italic ${4.6 * u}px 'Cormorant Garamond', serif`;
-  g.fillText((currentRegion || 'Gaon').split(' — ')[0], 4 * u, h - 6.4 * u);
+  g.fillText((currentRegion || 'Marigold').split(' — ')[0], 4 * u, h - 6.4 * u);
   g.font = `${2.1 * u}px Inter, sans-serif`; g.fillStyle = 'rgba(251,243,228,0.78)';
   g.fillText(`${SEASONS[season].name.split(' — ')[0]} · ${clockText(clock.hour)} · ${ATMO.weather === 'clear' ? ATMO.name : ATMO.weatherName}`, 4 * u, h - 3.2 * u);
   g.textAlign = 'right'; g.fillStyle = '#f2b544'; g.font = `italic ${4.4 * u}px 'Cormorant Garamond', serif`;
-  g.fillText('Gaon · Marigold Vale', w - 4 * u, h - 4 * u);
+  g.fillText('Marigold Vale · a village game', w - 4 * u, h - 4 * u);
   c.toBlob((b) => {
     if (!b) return;
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(b); a.download = `gaon-${(currentRegion || 'gaon').split(' — ')[0].toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`;
+    a.href = URL.createObjectURL(b); a.download = `marigold-vale-${(currentRegion || 'marigold').split(' — ')[0].toLowerCase().replace(/[^a-z0-9]+/g, '-')}.jpg`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }, 'image/jpeg', 0.92);
@@ -4343,7 +4343,7 @@ function busEvents(evs) {
     if (e.type === 'door' && e.veh !== 'erick') { audio.busDoor(); setTimeout(() => { audio.cycleBell(0.9); setTimeout(() => audio.cycleBell(0.9), 260); }, 300); }
     if (e.type === 'alight') {
       queueToast(`${e.n} got off at ${e.stop} · +₹${e.paid}`);
-      const line = e.stop === 'Noorpur' ? 'Thank you, brother' : e.stop === 'Mariapur' ? 'Thank you, God bless' : pick(['Thanks, driver', 'Bless you, kid']);
+      const line = e.stop === 'Lanternfield' ? 'Thank you, brother' : e.stop === 'Chapel Green' ? 'Thank you, God bless' : pick(['Thanks, driver', 'Bless you, kid']);
       setTimeout(() => audio.say(line, { pitch: 1.0, rate: 1.05, volume: 0.9 }), 500);
     }
     if (e.type === 'empty') queueToast(e.full ? (e.veh === 'erick' ? 'The e-rickshaw is full — 4 riders max' : 'The bus is full') + ' — drop someone off first' : `Nobody waiting at ${e.stop} right now`);

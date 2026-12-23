@@ -1228,7 +1228,7 @@ export function buildAnimals(scene) {
   for (const [i, coat] of [['#8a847c', 0], ['#6e6862', 1], ['#9a928a', 0]].entries()) {
     goats.push(new Goat([coat[0], '#e6e0d4', coat[1]], 0.95 + i * 0.05, dk, R, null, 'donkey'));
   }
-  // camels in Marudhar
+  // camels in Bluestone
   if (layout.rv) {
     const camelHome = { x: layout.rv.x + 22, z: layout.rv.z + 26, r: 18 };
     later(camelHome, [['#c49a62', 1], ['#b08454', 0], ['#d2aa72', 0]].map((coat, i) => (R) => new Goat([coat[0], '#e2c89a', coat[1]], 1 - i * 0.05, camelHome, R, null, 'camel')));

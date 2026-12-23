@@ -3,27 +3,27 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Gaon — a village walk</title>
-    <meta name="description" content="A peaceful country village in Marigold Vale you can explore in your browser: ride the trains, drive the village bus, play street cricket with the kids, find hidden postcards. No download, no sign-up." />
+    <title>Marigold Vale — a village game</title>
+    <meta name="description" content="Marigold Vale is a peaceful village game: a country village you can explore in your browser: ride the trains, drive the village bus, play street cricket with the kids, find hidden postcards. No download, no sign-up." />
     <meta name="theme-color" content="#1d1a16" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="./favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="preload" as="image" href="./start-bg.jpg" />
-    <link rel="canonical" href="https://gaon-game.pages.dev/" />
+    <link rel="canonical" href="https://the-village-game.pages.dev/" />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Gaon" />
-    <meta property="og:title" content="Gaon — a peaceful village in your browser" />
+    <meta property="og:site_name" content="Marigold Vale" />
+    <meta property="og:title" content="Marigold Vale — a peaceful village game in your browser" />
     <meta property="og:description" content="Wander a living country village: steam trains, canal country, street cricket, tea at the stall, hidden postcards to find. Free, no download." />
-    <meta property="og:url" content="https://gaon-game.pages.dev/" />
-    <meta property="og:image" content="https://gaon-game.pages.dev/og.jpg" />
+    <meta property="og:url" content="https://the-village-game.pages.dev/" />
+    <meta property="og:image" content="https://the-village-game.pages.dev/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="A country village of thatched huts and tiled houses, a bus on the lane" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Gaon — a peaceful village in your browser" />
+    <meta name="twitter:title" content="Marigold Vale — a peaceful village game in your browser" />
     <meta name="twitter:description" content="Steam trains, canal country, street cricket, tea at the stall, hidden postcards. Free, no download." />
-    <meta name="twitter:image" content="https://gaon-game.pages.dev/og.jpg" />
+    <meta name="twitter:image" content="https://the-village-game.pages.dev/og.jpg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Inter:wght@400;500&display=swap" rel="stylesheet" />
@@ -318,7 +318,7 @@
       #rh-pax .px-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink); }
       #rh-pax .px-next { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #ridehud.bus { width: 230px; }
-      /* the tractor's panel: field-green glass, an rpm bar, the gear in a box, what's on the trolley */
+      /* the tractor's panel: field-green glass, an rpm bar, the gear in a box, what's on the trailer */
       #rh-tractor { display: none; }
       #ridehud.tractor { width: 228px; background: linear-gradient(165deg, rgba(38, 48, 22, 0.66), rgba(14, 18, 8, 0.6)); border-color: rgba(190, 220, 120, 0.22); }
       #ridehud.tractor #rh-tractor { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
@@ -358,10 +358,10 @@
   <body>
     <div id="overlay">
       <div class="card">
-        <h1>Gaon</h1>
-        <div class="sub">a village in Marigold Vale</div>
+        <h1>Marigold Vale</h1>
+        <div class="sub">a village game</div>
         <div class="orn" aria-hidden="true"><span></span><i></i><span></span></div>
-        <p>A quiet walk through a country village — wind in the neem trees, a river slipping past, a train far off in the hills, nowhere to be.</p>
+        <p>A quiet walk through a country village — wind in the tall old trees, a river slipping past, a train far off in the hills, nowhere to be.</p>
         <div class="gate">
           <button id="start" disabled>Preparing the village…</button>
           <div id="loadbar" aria-hidden="true">
@@ -379,7 +379,7 @@
     <div id="hud">
       <div id="toast"></div>
       <div id="caption"></div>
-      <div id="place" class="glass"><span class="pl-name" id="pl-name">Gaon</span><span class="pl-meta" id="pl-meta"></span></div>
+      <div id="place" class="glass"><span class="pl-name" id="pl-name">Marigold</span><span class="pl-meta" id="pl-meta"></span></div>
       <div id="lockhint">Click to look around</div>
       <div id="wxbar" title="Weather (J)"></div>
       <div id="pc-count" class="glass" title="Postcards found (O)"></div>
@@ -427,12 +427,12 @@
           <div class="rh-speed"><span id="rh-speed">0</span><small>km/h</small></div></div>
         <div class="rh-speed rh-old"><svg id="rh-wheel" viewBox="-12 -12 24 24" aria-hidden="true"><circle r="10" fill="none" stroke="currentColor" stroke-width="2.4"/><circle r="2.6" fill="currentColor"/><path d="M-9.6 1.5 L-2.4 0.6 M9.6 1.5 L2.4 0.6 M0 2.6 L0 9.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="0" cy="-10" r="1.4" fill="#f2b544"/></svg></div>
         <div class="rh-nitro"><span class="rh-label" id="rh-label">NITRO</span><div class="rh-bar"><div id="rh-nitro"></div></div><kbd id="rh-key">N</kbd></div>
-        <div class="rh-row" id="rh-tractor"><div class="tr-top"><span class="tr-rpm"><b id="tr-rpm">800</b> rpm</span><span id="tr-lamp" title="lamps">💡</span><span class="tr-gear" id="tr-gear">N</span></div><div class="rh-bar tr-bar"><div id="tr-rpmbar"></div></div><div class="px-next" id="tr-load">No trolley</div></div>
+        <div class="rh-row" id="rh-tractor"><div class="tr-top"><span class="tr-rpm"><b id="tr-rpm">800</b> rpm</span><span id="tr-lamp" title="lamps">💡</span><span class="tr-gear" id="tr-gear">N</span></div><div class="rh-bar tr-bar"><div id="tr-rpmbar"></div></div><div class="px-next" id="tr-load">No trailer</div></div>
         <div class="rh-row" id="rh-pax"><div class="px-top"><span id="px-count">🧍 0 / 10 aboard</span><span id="px-fare">₹0</span></div><div class="px-next" id="px-next">Stop at a 🚏 bus stop to pick people up</div></div>
       </div>
       <div id="tunnel">IN THE TUNNEL…</div>
       <div id="flyhud">
-        <div class="fh-top"><span id="fh-title">✈ MV-GAON</span><span id="fh-ap">AUTOPILOT</span></div>
+        <div class="fh-top"><span id="fh-title">✈ MV-GOLD</span><span id="fh-ap">AUTOPILOT</span></div>
         <div class="fh-main">
           <div class="fh-ai"><div id="fh-hz"></div><div class="fh-plane"></div></div>
           <div class="fh-nums">
@@ -468,28 +468,28 @@
 <h3>Looking</h3>
 <div class="row"><span><kbd>C</kbd></span><span>camera: follow · close-up · wide · cinematic · bird's-eye</span></div>
 <div class="row"><span><kbd>F</kbd></span><span>strike a match: light the stove at the tea stall (then <kbd>E</kbd> makes tea), the little lamps at the temple and the river steps, the lamps by the doors, the winter bonfire — or burn a heap of leaves, a haystack, or the stubble on the harvested field by the road (it spreads with the wind; rain puts it out)</span></div>
-<div class="row"><span>ride animals</span><span>a camel at Marudhar, the temple elephant at Thennoor, a bullock cart by the road where you start — walk up and press <kbd>E</kbd></span></div>
+<div class="row"><span>ride animals</span><span>a camel at Bluestone, the temple elephant at Palm Grove, a bullock cart by the road where you start — walk up and press <kbd>E</kbd></span></div>
 <div class="row"><span>⚙ Settings</span><span>picture quality, mouse sensitivity, invert Y, field of view (the button at the bottom right)</span></div>
 <div class="row"><span><kbd>Tab</kbd></span><span>the full map: <kbd>1</kbd> places, <kbd>2</kbd> every train live, <kbd>3</kbd> the buses and jeeps live (the shrine bus too). Click one in the list to follow it.</span></div>
 <div class="row"><span><kbd>U</kbd></span><span>full screen</span></div>
             </div>
             <div class="hp-pane" data-pane="drive">
 <h3>Getting a ride</h3>
-<div class="row"><span><kbd>E</kbd> by a parked vehicle</span><span>get on or in: bicycles, motorbikes, scooters, the auto rickshaw, the car, the e-rickshaw, the minibus, the boat</span></div>
+<div class="row"><span><kbd>E</kbd> by a parked vehicle</span><span>get on or in: bicycles, motorbikes, scooters, the auto rickshaw (a little three-wheeled taxi), the car, the e-rickshaw, the minibus, the boat</span></div>
 <div class="row"><span><kbd>E</kbd> by traffic</span><span>take anything going along the road — a bicycle, motorbike, scooter, car, jeep, bus or bullock cart. The owner waits by the road; park it back near them and walk off to return it</span></div>
 <div class="row"><span><kbd>E</kbd> while riding</span><span>get off or out (stop first in the bigger ones)</span></div>
 <h3>Bicycles, motorbikes, scooters</h3>
 <div class="row"><span><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd></span><span>ride the way you point</span></div>
 <div class="row"><span><kbd>Shift</kbd> · <kbd>N</kbd></span><span>go faster · nitro on the motorbike and scooter</span></div>
 <div class="row"><span><kbd>B</kbd> · <kbd>L</kbd></span><span>bell or horn · lamp</span></div>
-<h3>Car, jeep, auto, e-rickshaw, buses, bullock cart</h3>
+<h3>Car, jeep, rickshaws, buses, bullock cart</h3>
 <div class="row"><span><kbd>W</kbd> / <kbd>S</kbd></span><span>accelerate · brake, then reverse</span></div>
 <div class="row"><span><kbd>A</kbd> / <kbd>D</kbd></span><span>steer — the front wheels turn, and the little wheel on the speed panel shows how far</span></div>
 <div class="row"><span><kbd>Shift</kbd> · <kbd>N</kbd></span><span>faster · nitro (the car)</span></div>
 <div class="row"><span><kbd>B</kbd></span><span>horn: people step aside and traffic ahead pulls over to let you by</span></div>
 <div class="row"><span><kbd>L</kbd></span><span>headlights on and off (they come on by themselves if you get in after dark)</span></div>
 <div class="row"><span><kbd>V</kbd></span><span>inside view · driver's view · outside</span></div>
-<div class="row"><span>🚑 · 🚒</span><span>the ambulance waits outside the hospital in Chhota Gaon, the fire tender by the village water tank: <kbd>B</kbd> sets the siren going and the traffic pulls over</span></div>
+<div class="row"><span>🚑 · 🚒</span><span>the ambulance waits outside the hospital in Little Marigold, the fire engine by the village water tank: <kbd>B</kbd> sets the siren going and the traffic pulls over</span></div>
 <div class="row"><span>🚏 bus stops</span><span>stop the minibus or e-rickshaw at one and riders climb in; drop them at their village for the fare</span></div>
 <h3>The boat</h3>
 <div class="row"><span><kbd>W</kbd> <kbd>A</kbd> <kbd>D</kbd></span><span>row; <kbd>E</kbd> near the bank to step out</span></div>
@@ -505,7 +505,7 @@
 <div class="row"><span><kbd>B</kbd> · <kbd>V</kbd> · <kbd>E</kbd></span><span>whistle · driver's view · climb down (stopped)</span></div>
 <div class="row"><span>platforms</span><span>stop alongside one and passengers get on and off</span></div>
 <h3>The plane ✈ and the helicopter 🚁</h3>
-<div class="row"><span>where</span><span>the airstrip and helipad are out in the open country beyond Vitthalwadi — follow the dirt track</span></div>
+<div class="row"><span>where</span><span>the airstrip and helipad are out in the open country beyond Emberwell — follow the dirt track</span></div>
 <div class="row"><span>plane: <kbd>R</kbd> / <kbd>F</kbd></span><span>more · less power; at about 70 km/h hold <kbd>S</kbd> to lift off</span></div>
 <div class="row"><span><kbd>S</kbd> / <kbd>W</kbd> · <kbd>A</kbd> / <kbd>D</kbd></span><span>nose up · down · bank and turn</span></div>
 <div class="row"><span><kbd>G</kbd> · <kbd>L</kbd> · <kbd>P</kbd></span><span>landing gear · flaps · autopilot</span></div>
@@ -515,23 +515,23 @@
             </div>
             <div class="hp-pane" data-pane="places">
 <p class="tip">Everything here is marked on the map (<kbd>Tab</kbd>), and signposts at the crossroads point the way. Roads link every village; buses and jeeps run between them.</p>
-<h3>Gaon and close by</h3>
-<div class="place"><b>Gaon</b><p>The home village: the square under the old banyan, the temple and its bell, the well, the tea stall, the market, the school, the cricket ground, mud houses painted with white stick figures.</p></div>
+<h3>Marigold and close by</h3>
+<div class="place"><b>Marigold</b><p>The home village: the square under the old banyan, the temple and its bell, the well, the tea stall, the market, the school, the cricket ground, mud houses painted with white stick figures.</p></div>
 <div class="place"><b>The village fair</b><p>Out past the edge of the village: a giant wheel, a merry-go-round, swings and stalls of sweets and bangles. At night its lights come on.</p></div>
 <div class="place"><b>The river steps</b><p>Stone steps down to the water, the rowing boat, the footbridge, buffaloes wallowing below the steps.</p></div>
-<div class="place"><b>Paar Gaon</b><p>The little hamlet across the river, over the footbridge.</p></div>
-<div class="place"><b>Chhota Gaon</b><p>A small village up the road, with the post office and the hospital.</p></div>
+<div class="place"><b>Farbank</b><p>The little hamlet across the river, over the footbridge.</p></div>
+<div class="place"><b>Little Marigold</b><p>A small village up the road, with the post office and the hospital.</p></div>
 <div class="place"><b>The grazing ground</b><p>The meadow where the shepherds bring their sheep, goats and cows.</p></div>
 <h3>Other villages</h3>
-<div class="place"><b>Marudhar</b><p>A village of sandstone and blue-washed houses round a stepwell, over the road bridge.</p></div>
-<div class="place"><b>Banglagram</b><p>A village of curved-roof huts round a pond.</p></div>
-<div class="place"><b>Thennoor</b><p>A village with tiled roofs, verandahs and a temple under a tall carved tower.</p></div>
-<div class="place"><b>Vitthalwadi</b><p>A village of basalt and tile, with its old courtyard mansion and a temple with a tower of lamps.</p></div>
-<div class="place"><b>Pahadi Gaon</b><p>A hill village of stone and slate, with apple trees.</p></div>
+<div class="place"><b>Bluestone</b><p>A village of sandstone and blue-washed houses round a deep stepped well, over the road bridge.</p></div>
+<div class="place"><b>Lotus Pond</b><p>A village of curved-roof huts round a pond.</p></div>
+<div class="place"><b>Palm Grove</b><p>A village with tiled roofs, verandahs and a temple under a tall carved tower.</p></div>
+<div class="place"><b>Emberwell</b><p>A village of dark stone and tile, with its old courtyard mansion and a temple with a tower of lamps.</p></div>
+<div class="place"><b>Pinehill</b><p>A hill village of stone and slate, with apple trees.</p></div>
 <div class="place"><b>Bamboo Hill</b><p>Bamboo houses on stilts and a terraced tea garden.</p></div>
-<div class="place"><b>Noorpur and Mariapur</b><p>A Muslim village round its mosque, and a Christian village round its church — both by the railway.</p></div>
-<div class="place"><b>Khetpura and Rannvas</b><p>By the ring railway: farmers among the wheat in Khetpura; herders, goats and a camel among the round huts of Rannvas.</p></div>
-<div class="place"><b>Dhaniyapur, Nadipar, Pathargaon</b><p>The far villages: mud houses with tiled roofs, thatched huts by the little river, a stone hill village.</p></div>
+<div class="place"><b>Lanternfield and Chapel Green</b><p>A Muslim village round its mosque, and a Christian village round its church — both by the railway.</p></div>
+<div class="place"><b>Wheatfield and Whitesands</b><p>By the ring railway: farmers and haystacks at Wheatfield; herders, goats and a camel among the round huts at Whitesands.</p></div>
+<div class="place"><b>Greenleaf, Riverbend, Stonecroft</b><p>The far villages: mud houses with tiled roofs, thatched huts by the little river, a stone hill village.</p></div>
 <h3>Out in the country</h3>
 <div class="place"><b>The hilltop shrine and the summit</b><p>The stone stairway climbs the great mountain to the summit temple. Two orange Temple Service buses, saffron flags on the roof, run between the village bus stop and the summit temple; follow the dashed saffron line and the 🛕 badges on the map.</p></div>
 <div class="place"><b>The waterfall</b><p>A tall waterfall far out in the hills, its stream running down a gorge to the river.</p></div>
@@ -544,26 +544,26 @@
 <div class="row"><span>tea stall</span><span>a cup of tea (<kbd>E</kbd>) on the bench with the regulars; <kbd>W</kbd> to get up</span></div>
 <div class="row"><span>street cricket</span><span>at the cricket ground, <kbd>E</kbd> to join the kids: bat first (<kbd>Space</kbd> to swing as the ball pitches, <kbd>A</kbd> <kbd>D</kbd> to place it), then bowl and defend your score; <kbd>X</kbd> swaps, <kbd>E</kbd> stops</span></div>
 <div class="row"><span>postcards</span><span>find all 18 (<kbd>O</kbd> for the album and the hints)</span></div>
-<div class="row"><span>the police</span><span>three police stations — by Gaon, Noorpur and Naharpur — each with a police jeep you can drive (<kbd>B</kbd> for siren and lights)</span></div>
+<div class="row"><span>the police</span><span>three police stations — by Marigold, Lanternfield and Lockgate — each with a police jeep you can drive (<kbd>B</kbd> for siren and lights)</span></div>
 <div class="row"><span>the temple</span><span>ring the bell (<kbd>E</kbd>)</span></div>
 <div class="row"><span>the brown dog</span><span>pat it (<kbd>E</kbd>) — it follows you about</span></div>
 <div class="row"><span>the river bank</span><span>scatter puffed rice for the fish, then <kbd>E</kbd> again to sit and fish; at dusk, float a little lamp (<kbd>E</kbd>)</span></div>
-<div class="row"><span>the canal</span><span>out east past Noorpur: sit on the bank and fish (<kbd>E</kbd>) — rohu, catla, magur… (walk off to stop)</span></div>
+<div class="row"><span>the canal</span><span>out east past Lanternfield: sit on the bank and fish (<kbd>E</kbd>) — carp, catfish, perch… (walk off to stop)</span></div>
 <div class="row"><span>the hand pump</span><span>pump some cold water (<kbd>E</kbd>)</span></div>
 <div class="row"><span>the cows</span><span>feed one some bread (<kbd>E</kbd>)</span></div>
 <div class="row"><span>the tame elephant</span><span>by the ring line, with her keeper: offer her a banana (<kbd>E</kbd>) for a blessing</span></div>
 <div class="row"><span>anywhere</span><span>sit a while (<kbd>Q</kbd>), save a postcard (<kbd>P</kbd>)</span></div>
-<div class="row"><span>the shops</span><span>every village has a little shop or two: buy something (<kbd>E</kbd>) — biscuits, samosas, jalebi, an ice lolly</span></div>
+<div class="row"><span>the shops</span><span>every village has a little shop or two: buy something (<kbd>E</kbd>) — biscuits, samosas, syrupy sweets, an ice lolly</span></div>
 <h3>Things to watch</h3>
 <div class="row"><span>the kites</span><span>the kite fights on the meadow</span></div>
 <div class="row"><span>the cricket</span><span>the match by the school</span></div>
 <div class="row"><span>the goods trains</span><span>three goods trains — coal and stone wagons, grain vans, a tank wagon — dropping and picking up loads; porters carry the sacks</span></div>
 <div class="row"><span>village life</span><span>farmers in the fields round every village, washermen beating clothes at the river steps, postmen cycling their rounds, the police on patrol</span></div>
-<div class="row"><span>the far north line</span><span>the Northern Queen runs from Greenleaf (a bay beside the outer line's station, by Dhaniyapur) to Sunnymead by Kheri Kalan; a new road and bus run alongside, over a new river bridge</span></div>
+<div class="row"><span>the far north line</span><span>the Northern Queen runs from Greenleaf (a bay beside the outer line's station) to Sunnymead; a new road and bus run alongside, over a new river bridge</span></div>
 <div class="row"><span>the herds</span><span>shepherds bringing the flocks out to graze and home at dusk</span></div>
 <div class="row"><span>the trains</span><span>from the lineside, or ride one at a window seat — groves, hamlets, peacocks, dogs racing the train, elephants</span></div>
-<div class="row"><span>the canal country</span><span>Naharpur and Kheri Kalan, out east: fields of wheat, mustard, sugarcane and sunflowers, cyclists along the canal bank, a little shrine by the canal (ring its bell, <kbd>E</kbd>)</span></div>
-<div class="row"><span>the canal branch</span><span>the Canal Shuttle runs from the bay at Lockgate Road (beside Sunrise Junction on the ring) out to Lockgate, by Naharpur; or take the Naharpur bus from the village, by road through Marudhar</span></div>
+<div class="row"><span>the canal country</span><span>Lockgate and Sunnymead, out east: fields of wheat, mustard, sugarcane and sunflowers, cyclists along the canal bank, a little shrine by the canal (ring its bell, <kbd>E</kbd>)</span></div>
+<div class="row"><span>the canal branch</span><span>the Canal Shuttle runs from the bay at Lockgate Road (beside Sunrise Junction on the ring) out to Lockgate; or take the Lockgate bus from the village, by road through Bluestone</span></div>
             </div>
             <div class="hp-pane" data-pane="world">
 <h3>Time, weather and seasons</h3>

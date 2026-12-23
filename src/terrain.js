@@ -82,7 +82,7 @@ export function terrainColor(x, z, out, hIn) {
     mix(c, sand, db * 0.97, c);
   } }
   { const dO = Math.hypot(x - OASIS.x, z - OASIS.z); if (dO < OASIS.r + 40) mix(c, mix(C.g1, C.meadow, n, [0, 0, 0]), 0.85 * (1 - smoothstep(OASIS.r + 14, OASIS.r + 40, dO)), c); }
-  // Sonagarh's hill: bare rock and scree on its steep flanks, packed earth on top
+  // Goldcrest's hill: bare rock and scree on its steep flanks, packed earth on top
   { const dF = Math.hypot(x - FORT.x, z - FORT.z); if (dF < FORT.rTop + 175) {
     const flank = smoothstep(FORT.rTop - 4, FORT.rTop + 20, dF) * (1 - smoothstep(FORT.rTop + 110, FORT.rTop + 170, dF));
     mix(c, mix(C.rock, [150, 128, 98], noise2(x * 0.2, z * 0.2) * 0.5 + 0.5, [0, 0, 0]), flank * 0.75, c);

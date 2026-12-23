@@ -711,7 +711,7 @@ export class Ambience {
     const g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07 * v, t + 0.6); g.gain.setValueAtTime(0.07 * v, t + 2.2); g.gain.linearRampToValueAtTime(0.0001, t + 3.1);
     o.connect(g).connect(this.master); o.start(t); vib.start(t); o.stop(t + 3.2); vib.stop(t + 3.2);
   }
-  // Marudhar's folk music drifting from the chhatri: a plucked kamaicha-like melody over a dholak
+  // Bluestone's folk music drifting from the chhatri: a plucked kamaicha-like melody over a dholak
   setFolk(dist) {
     if (!this.ctx) return;
     const v = Math.max(0, Math.min(1, 1 - dist / 70));

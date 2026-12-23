@@ -830,7 +830,7 @@ const noticeTexture = kept(() => {
   const nt = new THREE.CanvasTexture(nc); nt.colorSpace = THREE.SRGBColorSpace; return nt;
 });
 export class VillageBus {
-  constructor({ color = '#b8322b', band = '#f2e6c8', stripe = '#1a1a1a', dest = 'GAON-MARUDHAR', name = 'VILLAGE SERVICE' } = {}) {
+  constructor({ color = '#b8322b', band = '#f2e6c8', stripe = '#1a1a1a', dest = 'MARIGOLD-BLUESTONE', name = 'VILLAGE SERVICE' } = {}) {
     this.kind = 'bus';
     const paint = new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.2, clearcoat: 0.7, clearcoatRoughness: 0.2 });
     const bandM = new THREE.MeshPhysicalMaterial({ color: band, roughness: 0.35, clearcoat: 0.5 });
@@ -1242,7 +1242,7 @@ export class MiniBus {
       }
     }
     for (const sz of [-1, 1]) add(RB(W + 0.02, 0.12, 0.03, 0.012), bandM, 0, base + 0.86, sz * (fz + 0.003));
-    const liv = new THREE.MeshStandardMaterial({ map: liveryTexture({ base: '#f2ead6', band: color, stripe: band, en: 'GAON MINI BUS' }), roughness: 0.35 });
+    const liv = new THREE.MeshStandardMaterial({ map: liveryTexture({ base: '#f2ead6', band: color, stripe: band, en: 'MARIGOLD MINIBUS' }), roughness: 0.35 });
     for (const sx of [-1, 1]) { const pl = add(new THREE.PlaneGeometry(L - 2.6, 0.5), liv, sx * (W / 2 + 0.006), base + 0.52, -0.6); pl.rotation.y = sx * Math.PI / 2; pl.castShadow = false; }
     // the glasshouse: slim pillars and big clear side windows
     const winY = base + 1.42;

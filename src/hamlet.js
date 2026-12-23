@@ -1,5 +1,5 @@
-// Life in the two villages out by the ring line. Khetpura: Punjabi farmers in bright turbans, cows by the
-// haystacks. Rannvas: Kutchi herders, women in deep red and black, goats and a camel among the round huts.
+// Life in the two villages out by the ring line. Wheatfield: Punjabi farmers in bright turbans, cows by the
+// haystacks. Whitesands: Kutchi herders, women in deep red and black, goats and a camel among the round huts.
 // A handful of people in each go about the day: women fetching water in pots on their heads, men talking on
 // charpais, an old man leaning on his stick, children chasing about, a farmer bringing in hay. Each village's
 // people and animals are made when the boy first comes within reach of it (they're seen from 360 m).
@@ -86,14 +86,14 @@ export function buildHamlets(scene, villages) {
         for (let i = 0; i < 2; i++) { const f = add(L.man(i + 3), 'talk'); f.x = centre.x + 4 + (i ? 1.6 : -1.6); f.z = centre.z; f.face = i ? -Math.PI / 2 : Math.PI / 2; yield; }
         for (let i = 0; i < 2; i++) { const f = add(L.man(i + 7), 'elder'); f.p.prop('stick', true); yield; }
       }
-      // the animals: cows at Khetpura; goats and a decorated camel at Rannvas
+      // the animals: cows at Wheatfield; goats and a decorated camel at Whitesands
       const beast = (a) => { animals.push(a); adopt(scene, a.root); };
       const pen = { x: v.x + Math.cos(v.th + Math.PI) * 44, z: v.z + Math.sin(v.th + Math.PI) * 44, r: 14 };
       if (v.style === 'kutch') {
         for (let i = 0; i < 5; i++) yield beast(new Goat([['#1d1a19', '#2a2524'], ['#5a3a26', '#e8e0d2'], ['#efe9dd', '#d9cdb8']][i % 3], 0.95 + R() * 0.1, pen, R));
         yield beast(new Goat(['#c49a62', '#e2c89a', 1], 1, { ...pen, r: 10 }, R, null, 'camel'));
       } else for (let i = 0; i < 2; i++) yield beast(new Goat([['#ece6da'], ['#b98e64']][i], 0.95, pen, R, null, 'cow'));
-      // and in the big villages a flock of goats, a buffalo or two, and (in Devgarh) a camel
+      // and in the big villages a flock of goats, a buffalo or two, and (in Redrock) a camel
       if (v.big) {
         const pen2 = { x: v.x + Math.cos(v.th) * 60, z: v.z + Math.sin(v.th) * 60, r: 14 };
         for (let i = 0; i < 6; i++) yield beast(new Goat([['#1d1a19', '#2a2524'], ['#5a3a26', '#e8e0d2'], ['#efe9dd', '#d9cdb8']][i % 3], 0.95 + R() * 0.1, pen2, R));

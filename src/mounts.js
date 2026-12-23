@@ -1,4 +1,4 @@
-// Animals to ride: a decorated camel at Marudhar and a temple elephant at Thennoor. Each is the same animal
+// Animals to ride: a decorated camel at Bluestone and a temple elephant at Palm Grove. Each is the same animal
 // as the ones that roam the country, with a saddle (the camel: a red and gold one on the hump; the elephant:
 // a quilted cloth and a rope on its neck, where a mahout sits) and a walk driven by how fast the boy urges it
 // on. They plug into the riding code like a bicycle: a saddle to sit on, reins to hold, somewhere for the feet.

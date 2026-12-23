@@ -13,12 +13,12 @@ const pick = (a, i) => a[i % a.length];
 // how people dress depends on the village the stop is in
 export function lookFor(village, i) {
   const female = i % 2 === 0, skin = pick(SKIN, i * 7 + 3);
-  if (village === 'Noorpur') {
+  if (village === 'Lanternfield') {
     return female
       ? { dress: 'saree', pallu: false, k: 0.9, top: pick(['#2e6b5a', '#5a3a6a', '#3a4a7a', '#7a3a3a'], i), bottom: pick(['#2e6b5a', '#4a2a5a', '#2a3a6a', '#5a2a2a'], i), hijab: pick(['#1a1a1a', '#e8e4dc', '#2a4a3a', '#5a4a6a'], i), skin }
       : { dress: 'kurta', top: pick(['#f4f2ec', '#e8e4d8', '#dfe8e4', '#efe6d0'], i), bottom: '#f4f2ec', headwear: 'topi', beard: i % 3 !== 1, mustache: i % 3 === 1, skin };
   }
-  if (village === 'Mariapur') {
+  if (village === 'Chapel Green') {
     return female
       ? { dress: 'saree', pallu: i % 4 === 0, k: 0.9, top: pick(['#f4f2ec', '#e88aa0', '#7ab0d8', '#f2d46a'], i), bottom: pick(['#f4f2ec', '#c0392b', '#2e6aa8', '#e8e0cc'], i), skin }
       : { dress: i % 3 ? 'pants' : 'dhoti', top: pick(['#f4f2ec', '#8fb8d8', '#e8d8a8', '#c8d8c0'], i), bottom: i % 3 ? '#4a4a52' : '#f4f2ec', mustache: i % 2 === 0, sleeves: i % 2 ? 'short' : undefined, skin };
