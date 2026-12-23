@@ -6,11 +6,12 @@ import { Puffs } from './particles.js';
 import { WATER, warp } from './world.js';
 import { rng } from './noise.js';
 import { onDemand, adopt } from './ondemand.js';
-import { lathe, limb, limbZ, bodyZ, ellipsoid, taperTube, furMat } from './shapes.js';
+import { bodyZ, ellipsoid, taperTube, furMat } from './shapes.js';
 import { sameShape, lookOf } from './mats.js';
+import { make, coatOf, dress, backcloth, clothTrim } from './species.js';
 
 const mat = (c, r = 0.9) => (r >= 0.85 ? furMat(c, { rough: r }) : new THREE.MeshStandardMaterial({ color: c, roughness: r }));
-const coatM = (c) => furMat(c, { rough: 0.82, short: true }); // a short, sleek coat (cattle, donkeys, deer, dogs)
+const plain = (c, r = 0.8, side = THREE.FrontSide) => new THREE.MeshStandardMaterial({ color: c, roughness: r, side });
 function part(geo, m, parent, x = 0, y = 0, z = 0) {
   const o = new THREE.Mesh(geo, m);
   o.position.set(x, y, z);
@@ -121,166 +122,20 @@ export function gaitPolish(a, dt, legH) {
     l.ankle.rotation.x = sum > 1.2 ? -sum * 0.5 : -sum * (l.front ? 0.55 : 0.85) + Math.max(0, l.knee.rotation.x) * (l.front ? 0.9 : 0.3);
   }
   void legH;
+  if (a.graze) reachDown(a);
 }
-
-// ---------------- generic four-legged rig ----------------
-// A sculpted barrel (withers, a dip behind them, the croup, a deep chest and a tucked-up flank), muscled
-// shoulders and haunches, and three-jointed legs with real angulation: the hind leg's stifle points forward
-// and the hock back, the cannons stand upright, pasterns slope to cloven hooves, a solid hoof or a paw.
-// hip & knee rotations are driven by each animal's gait; the ankle keeps the foot flat (see gaitPolish).
-function sculptBarrel(geo, L, r, o) {
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const t = z / (L / 2); // -1 rump … +1 chest
-    const up = y / r;
-    // withers: a rise over the shoulders; the back dips a little behind them; the croup rounds over the hips
-    if (up > 0) y += r * up * up * (0.16 * Math.exp(-((t - 0.62) ** 2) / 0.04) * (o.withers ?? 1) - 0.05 * Math.exp(-((t - 0.1) ** 2) / 0.08) + 0.08 * Math.exp(-((t + 0.62) ** 2) / 0.05));
-    // a deeper chest, a tucked flank before the hind legs
-    if (up < 0) { y *= 1 + 0.12 * Math.exp(-((t - 0.45) ** 2) / 0.08) - (o.tuck ?? 0.18) * Math.exp(-((t + 0.42) ** 2) / 0.05); x *= 1 - 0.1 * Math.exp(-((t + 0.42) ** 2) / 0.05); }
-    // the ribcage is wider than the loin
-    x *= 1 + 0.06 * Math.exp(-((t - 0.25) ** 2) / 0.1) - 0.05 * Math.exp(-((t + 0.25) ** 2) / 0.05);
-    p.setXYZ(i, x, y, z);
-  }
-  geo.computeVertexNormals();
-  return geo;
+// the head put down to the grass (or the water), as far as the neck is bent: see `graze` in species.js
+export function reachDown(a) {
+  const G = a.graze, t = Math.max(0, Math.min(1, a.neck.rotation.x / G.rot)), k = 1 + G.k * t * t;
+  a.head.position.set(0, G.at[0] * k, G.at[1] * k);
+  a.head.rotation.x = G.head * t + (a.nod ?? 0);
 }
-export function quadruped(o) {
-  const { L, r, legH, legR, coat, belly = coat, hoof, deep = 1.1, neckLen, neckTilt = 0.7, neckR = r * 0.45 } = o;
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  body.position.y = legH;
-  root.add(body);
-  const prof = [[0, -L / 2 - r * 0.42], [r * 0.62, -L / 2 - r * 0.25], [r * 0.9, -L / 2 + r * 0.1], [r * 0.96, -L / 2 + r * 0.45], [r * 0.92, -L * 0.1], [r * 0.95, L * 0.1], [r * 1.0, L * 0.3], [r * 0.92, L / 2 - r * 0.1], [r * 0.6, L / 2 + r * 0.25], [0, L / 2 + r * 0.38]];
-  part(sculptBarrel(bodyZ(prof, 26).scale(o.wide ?? 0.92, deep, 1), L, r * deep, o), coat, body);
-  if (belly !== coat) part(ellipsoid(r * 0.66, r * 0.4, L * 0.4, 20, 10), belly, body, 0, -r * 0.55, 0.04);
-  const hipDrop = r * 0.35;
-  const total = legH - hipDrop;
-  const paw = hoof === 'paw';
-  const sock = o.sock ?? coat;
-  const hoofM = paw ? sock : mat(hoof, 0.45);
-  const legs = [];
-  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
-    const front = sz > 0;
-    const hip = new THREE.Group();
-    hip.position.set(sx * r * 0.5, -hipDrop, front ? L / 2 - r * 0.45 : -(L / 2 - r * 0.6));
-    body.add(hip);
-    // shoulder blade / haunch: big muscle masses that blend the leg into the body
-    if (front) {
-      const sh = part(ellipsoid(r * 0.24, r * 0.6, r * 0.36, 14, 10), coat, hip, sx * r * 0.02, r * 0.34, r * 0.02);
-      sh.rotation.x = -0.35;
-    } else {
-      // the haunch: one muscle mass from the hip down over the stifle to the top of the gaskin
-      part(ellipsoid(r * 0.3, r * 0.62, r * 0.55, 14, 10), coat, hip, -sx * r * 0.04, r * 0.3, -r * 0.05);
-      const th = part(ellipsoid(r * 0.3, r * 0.7, r * 0.45, 14, 10), coat, hip, sx * r * 0.04, -r * 0.4, r * 0.06);
-      th.rotation.x = -0.15;
-    }
-    // the upper bone (humerus / femur) sits inside the body, ending at the elbow / stifle on the belly line;
-    // below it the forearm / gaskin, then the cannon and a sloping pastern down to the foot
-    const belly = r * deep * 0.92 - hipDrop;
-    const a0 = front ? 0.32 : -0.38, a1 = front ? -0.04 : 0.3, a2 = front ? 0.02 : -0.04, a3 = paw ? -0.35 : -0.6;
-    const l0 = Math.max(0.01, belly / Math.cos(a0));
-    const rest = total - belly;
-    const fa = front ? 0.5 : 0.46, fp = paw ? 0.1 : 0.13;
-    const l3 = rest * fp / Math.cos(a3);
-    const l1 = (rest * fa) / Math.cos(a1), l2 = (rest * (1 - fa - fp)) / Math.cos(a2);
-    const end = (l, a) => [-Math.cos(a) * l, -Math.sin(a) * l];
-    // upper bone: thick muscle, mostly hidden inside the barrel
-    part(limb(legR * (front ? 2.3 : 2.9), legR * (front ? 1.5 : 1.7), l0, 12).rotateX(a0), coat, hip);
-    const knee = new THREE.Group();
-    { const [y, z] = end(l0, a0); knee.position.set(0, y, z); }
-    hip.add(knee);
-    part(new THREE.SphereGeometry(legR * (front ? 1.3 : 1.42), 10, 8), coat, knee);
-    // forearm / gaskin: muscled at the top, slimming to the knee / hock
-    part(limb(legR * (front ? 1.45 : 1.3), legR * 0.86, l1, 12).rotateX(a1), coat, knee);
-    const ankle = new THREE.Group();
-    { const [y, z] = end(l1, a1); ankle.position.set(0, y, z); }
-    knee.add(ankle);
-    part(new THREE.SphereGeometry(legR * 0.9, 10, 8).scale(1, 1.15, 1.1), sock, ankle);
-    // cannon: slim and straight, a little knob at the fetlock, then the pastern
-    part(limb(legR * 0.8, legR * 0.72, l2, 10).rotateX(a2), sock, ankle);
-    const [fy0, fz0] = end(l2, a2);
-    part(new THREE.SphereGeometry(legR * 0.8, 8, 6), sock, ankle, 0, fy0, fz0);
-    part(limb(legR * 0.74, legR * 0.7, l3, 10).rotateX(a3), sock, ankle, 0, fy0, fz0);
-    const [py, pz] = end(l3, a3);
-    const fy = fy0 + py, fz = fz0 + pz;
-    if (paw) {
-      part(ellipsoid(legR * 1.1, legR * 0.6, legR * 1.45, 12, 8), sock, ankle, 0, fy - legR * 0.05, fz + legR * 0.4);
-      for (let k = 0; k < 4; k++) part(new THREE.SphereGeometry(legR * 0.4, 8, 6), sock, ankle, (k - 1.5) * legR * 0.55, fy - legR * 0.22, fz + legR * 1.3 - Math.abs(k - 1.5) * legR * 0.22);
-    } else if (o.solid) {
-      part(lathe([[legR * 1.12, 0], [legR * 1.05, legR * 0.8], [legR * 0.82, legR * 1.4]], 12), hoofM, ankle, 0, fy - legR * 0.7, fz + legR * 0.15).rotation.x = -0.2;
-    } else {
-      // cloven: two toes with a cleft between them, dew claws behind
-      for (const tx of [-1, 1]) {
-        const toe = part(ellipsoid(legR * 0.52, legR * 0.7, legR * 1.1, 10, 8), hoofM, ankle, tx * legR * 0.46, fy - legR * 0.4, fz + legR * 0.45);
-        toe.rotation.x = -0.25;
-        part(new THREE.SphereGeometry(legR * 0.2, 6, 5), hoofM, ankle, tx * legR * 0.3, fy + legR * 0.75, fz - legR * 0.6);
-      }
-    }
-    const groups = [hip, knee, ankle];
-    legs.push({ hip, knee: groups[1], ankle: groups[2], front, ph: sx * sz > 0 ? 0 : Math.PI });
-  }
-  const neck = new THREE.Group();
-  neck.position.set(0, r * 0.35, L / 2 - r * 0.05);
-  body.add(neck);
-  // the neck: thick where it meets the chest, a throat line, tapering to the head
-  part(limb(neckR * 1.08, neckR * 0.78, neckLen, 14).rotateX(Math.PI + neckTilt), coat, neck);
-  part(ellipsoid(neckR * 1.08, neckR * 1.15, neckR * 1.1, 14, 10), coat, neck, 0, -neckR * 0.35, -neckR * 0.45);
-  const head = new THREE.Group();
-  head.position.set(0, Math.cos(neckTilt) * neckLen, Math.sin(neckTilt) * neckLen);
-  neck.add(head);
-  const tail = new THREE.Group();
-  tail.position.set(0, r * 0.5, -L / 2 - r * 0.15);
-  body.add(tail);
-  return { root, body, legs, neck, head, tail };
-}
-
-// a head built as one lofted shape: cranium, the stop, the muzzle and a soft chin, with a nose pad
-export function headShape({ len, w, h, muzzleW = w * 0.62, muzzleH = h * 0.6, drop = 0.25, nose = null, coat, noseM, cheek = 1 }) {
-  const g = new THREE.Group();
-  const rings = 14, seg = 18;
-  const pts = [], idx = [];
-  for (let i = 0; i <= rings; i++) {
-    const t = i / rings; // 0 back of skull … 1 nose tip
-    const z = -len * 0.25 + t * len;
-    const ease = t < 0.4 ? 1 : 1 - (t - 0.4) / 0.6;
-    const rw = (t < 0.08 ? Math.sin((t / 0.08) * Math.PI / 2) : 1) * (muzzleW + (w - muzzleW) * ease) * (1 + 0.12 * cheek * Math.exp(-((t - 0.32) ** 2) / 0.01));
-    const rh = (t < 0.08 ? Math.sin((t / 0.08) * Math.PI / 2) : 1) * (muzzleH + (h - muzzleH) * ease) * (t > 0.95 ? Math.sqrt(Math.max(0.05, (1 - t) / 0.05)) : 1);
-    const cy = -drop * h * Math.max(0, t - 0.35) * 1.4;
-    for (let j = 0; j <= seg; j++) {
-      const a = (j / seg) * Math.PI * 2;
-      const sy = Math.sin(a), cx = Math.cos(a);
-      // flatter on top of the face, rounder under the jaw
-      const yy = sy > 0 ? sy * (1 - 0.18 * t) : sy;
-      pts.push(cx * rw, cy + yy * rh, z);
-    }
-  }
-  for (let i = 0; i < rings; i++) for (let j = 0; j < seg; j++) {
-    const a = i * (seg + 1) + j, b = a + seg + 1;
-    idx.push(a, a + 1, b, a + 1, b + 1, b);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  // (real uvs, round the head and along it, so the coat's hair runs over the face too instead of one flat colour)
-  const uv = new Float32Array((pts.length / 3) * 2);
-  for (let i = 0; i <= rings; i++) for (let j = 0; j <= seg; j++) { const k = (i * (seg + 1) + j) * 2; uv[k] = j / seg; uv[k + 1] = (i / rings) * len * 2.2; }
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  part(geo, coat, g);
-  if (noseM) {
-    // the nose pad, moist, with its two nostrils
-    const py = -drop * h * 0.85 + muzzleH * 0.15, pz = -len * 0.25 + len * 0.99;
-    part(ellipsoid(muzzleW * 0.7, muzzleH * 0.55, len * 0.06, 12, 8), wetNose(noseM), g, 0, py, pz);
-    for (const sx of [-1, 1]) { const n = part(ellipsoid(muzzleW * 0.17, muzzleH * 0.13, len * 0.025, 8, 6), NOSTRIL_M, g, sx * muzzleW * 0.33, py - muzzleH * 0.06, pz + len * 0.045); n.rotation.z = sx * 0.5; }
-  }
-  void nose;
-  g.userData.tip = new THREE.Vector3(0, -drop * h * 0.9, len * 0.75);
-  return g;
+// lying down, by r (0 standing … 1 down)
+export function foldLegs(a, r) {
+  if (r > 0.001) for (const l of a.legs) { const R = [l.hip, l.knee, l.ankle]; for (let i = 0; i < 3; i++) R[i].rotation.x += (l.lie[i] - R[i].rotation.x) * r; }
 }
 
 // eyes: dark, wet and glossy, each catching a bright little highlight; a soft lid of skin over the top
-const NOSTRIL_M = new THREE.MeshStandardMaterial({ color: '#0e0a08', roughness: 0.6 });
 const EYE_M = new THREE.MeshPhysicalMaterial({ color: '#1a120c', roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.03, sheen: 0 });
 const LID_M = new THREE.MeshStandardMaterial({ color: '#2a201a', roughness: 0.7 });
 export function eyes(head, x, y, z, s = 0.012) {
@@ -293,36 +148,13 @@ export function eyes(head, x, y, z, s = 0.012) {
     lo.rotation.x = 0.2;
   }
 }
-// a moist nose: whatever colour it is, it shines
-const wetCache = new Map();
-export function wetNose(m) {
-  if (!m || !m.color) return m;
-  const k = m.color.getHexString();
-  if (!wetCache.has(k)) wetCache.set(k, new THREE.MeshPhysicalMaterial({ color: m.color, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.15 }));
-  return wetCache.get(k);
-}
-
 // ---------------- dog ----------------
+let DOGS = 0;
 export class Dog {
   constructor(color, accent, follower, start, home = null) {
     this.home = home;
-    const fur = coatM(color), acc = coatM(accent), dark = mat('#141110', 0.4);
-    const q = quadruped({ L: 0.44, r: 0.12, legH: 0.45, legR: 0.024, coat: fur, belly: acc, hoof: 'paw', sock: fur, deep: 1.2, tuck: 0.35, neckLen: 0.17, neckTilt: 0.6, neckR: 0.058 });
-    Object.assign(this, q);
-    const h = this.head;
-    // an Indian pariah dog: a wedge-shaped head with a clear stop, a long pointed muzzle, tall pricked ears
-    const hs = headShape({ len: 0.22, w: 0.058, h: 0.058, muzzleW: 0.03, muzzleH: 0.028, drop: 0.12, coat: fur, noseM: dark });
-    hs.position.set(0, 0.01, 0.0); hs.rotation.x = 0.08;
-    h.add(hs);
-    part(ellipsoid(0.03, 0.012, 0.05), acc, hs, 0, -0.035, 0.09); // pale under the jaw
-    for (const s of [-1, 1]) {
-      const ear = part(new THREE.ConeGeometry(0.03, 0.08, 10).scale(1, 1, 0.38), fur, hs, s * 0.038, 0.07, -0.025);
-      ear.rotation.set(-0.15, 0, -s * 0.22);
-      part(new THREE.ConeGeometry(0.018, 0.05, 8).scale(1, 1, 0.2), mat('#c8988a', 0.7), hs, s * 0.038, 0.066, -0.019).rotation.set(-0.15, 0, -s * 0.22);
-    }
-    eyes(hs, 0.036, 0.022, 0.045, 0.01);
-    part(taperTube([[0, 0, 0], [0, 0.08, -0.05], [0, 0.15, -0.02], [0, 0.16, 0.05]], 0.024, 0.01), fur, this.tail);
-    consolidate(this.root);
+    // (a street dog: lean, deep-chested, prick-eared, his tail carried in a sickle over his back)
+    Object.assign(this, make('dog', color, DOGS++, accent));
     this.follower = follower;
     this.p = { ...start };
     this.y = heightAt(start.x, start.z);
@@ -404,11 +236,9 @@ export class Dog {
     for (const l of this.legs) {
       const ph = this.phase + l.ph;
       const walkX = Math.sin(ph) * amp, walkK = Math.max(0, -Math.cos(ph)) * 0.7 * Math.min(1, this.speed);
-      const restX = l.front ? -1.45 : -1.25, restK = l.front ? 0.0 : 2.4;
-      l.hip.rotation.x = walkX * (1 - r) + restX * r;
-      l.knee.rotation.x = walkK * (1 - r) + restK * r;
+      l.hip.rotation.x = walkX; l.knee.rotation.x = walkK;
     }
-    this.body.position.y = 0.43 * (1 - r) + 0.16 * r + Math.abs(Math.sin(this.phase)) * 0.02 * (1 - r);
+    this.body.position.y = 0.43 * (1 - r) + this.lieH * r + Math.abs(Math.sin(this.phase)) * 0.02 * (1 - r);
     const lift = Math.max(0, Math.sin(this.t * 0.15)) > 0.8 ? 1 : 0;
     this.neck.rotation.x = r * (0.5 - lift * 0.5) + (1 - r) * Math.sin(this.t * 0.8) * 0.05;
     // barking: head up and a little jolt on each bark
@@ -429,66 +259,37 @@ export class Dog {
     }
     this.tail.rotation.z = Math.sin(this.t * (this.state === 'follow' ? 9 : 3)) * (this.state === 'follow' ? 0.5 : 0.2);
     gaitPolish(this, dt, 0.43);
+    foldLegs(this, r);
   }
 }
 
 // ---------------- zebu cow ----------------
+let COWS = 0;
 export function makeCow(color) {
-  const body = coatM(color), dark = mat('#2a211b', 0.6), pink = mat('#a88478', 0.6), horn = mat('#d8cbb0', 0.5);
-  const shade = new THREE.Color(color).multiplyScalar(0.82);
-  const coat2 = coatM('#' + shade.getHexString());
-  const q = quadruped({ L: 1.25, r: 0.36, legH: 0.95, legR: 0.05, coat: body, sock: body, hoof: '#2a211b', deep: 1.18, tuck: 0.1, withers: 0.6, neckLen: 0.4, neckTilt: 1.0, neckR: 0.17 });
-  // the zebu's hump over the shoulders and a loose dewlap hanging under the neck
-  part(ellipsoid(0.13, 0.17, 0.2), coat2, q.body, 0, 0.3, 0.4);
-  const dew = part(ellipsoid(0.03, 0.13, 0.2), body, q.neck, 0, -0.1, 0.2); dew.rotation.x = 0.9;
-  const h = q.head;
-  // a long face: broad forehead, the muzzle squarish and moist, the nose pad wide
-  const hs = headShape({ len: 0.5, w: 0.11, h: 0.12, muzzleW: 0.085, muzzleH: 0.075, drop: 0.3, coat: body, noseM: pink });
-  hs.rotation.x = 0.45;
-  h.add(hs);
-  for (const sx of [-1, 1]) {
-    part(taperTube([[0, 0, 0], [sx * 0.06, 0.07, -0.01], [sx * 0.09, 0.17, 0.02], [sx * 0.07, 0.25, 0.06]], 0.03, 0.008), horn, hs, sx * 0.07, 0.1, -0.06);
-    // ears: a long leaf held out sideways and a little down, pink and hairy inside
-    const ear = part(ellipsoid(0.095, 0.016, 0.042), body, hs, sx * 0.15, 0.04, -0.07);
-    ear.rotation.set(0.25, 0, sx * -0.4);
-    const ein = part(ellipsoid(0.075, 0.008, 0.03), pink, hs, sx * 0.152, 0.032, -0.064);
-    ein.rotation.set(0.25, 0, sx * -0.4);
-  }
-  eyes(hs, 0.1, 0.05, 0.03, 0.018);
-  const tail = q.tail;
-  tail.position.y += 0.06;
-  part(taperTube([[0, 0, 0], [0, -0.2, -0.08], [0, -0.5, -0.06], [0, -0.75, -0.04]], 0.028, 0.015), body, tail);
-  part(ellipsoid(0.05, 0.12, 0.05), dark, tail, 0, -0.84, -0.04);
-  consolidate(q.root);
+  const q = make('cow', color, COWS++);
   // gentle standing pose
   for (const l of q.legs) { l.hip.rotation.x = l.front ? 0.03 : -0.03; }
-  return { g: q.root, neck: q.neck, tail, head: h, legs: q.legs, body: q.body };
+  return { g: q.root, neck: q.neck, tail: q.tail, head: q.head, legs: q.legs, body: q.body };
 }
 
 // ---------------- the tonga's horse ----------------
 // A lean country horse: a long neck with a dark mane, a long head, neat hooves, a flowing tail; a red-and-gold
 // harness with a collar, a plume on the browband and little bells.
 export function makeHorse(color = '#7a4a2a') {
-  const c = coatM(color), dark = mat('#1e1714', 0.85), pale = coatM('#e8dccb');
-  const q = quadruped({ L: 1.12, r: 0.3, legH: 1.05, legR: 0.045, coat: c, sock: c, hoof: '#1e1a17', solid: true, deep: 1.15, tuck: 0.2, withers: 0.5, neckLen: 0.62, neckTilt: 0.55, neckR: 0.12 });
-  const hs = headShape({ len: 0.56, w: 0.085, h: 0.1, muzzleW: 0.065, muzzleH: 0.07, drop: 0.2, coat: c, noseM: dark });
-  hs.rotation.x = 0.95;
-  q.head.add(hs);
-  part(ellipsoid(0.03, 0.045, 0.05), pale, hs, 0, 0.06, 0.12); // a white star on the forehead
-  eyes(hs, 0.085, 0.04, 0.0, 0.016);
-  for (const sx of [-1, 1]) { const e = part(new THREE.ConeGeometry(0.03, 0.12, 8).scale(1, 1, 0.5), c, hs, sx * 0.045, 0.13, -0.08); e.rotation.z = -sx * 0.15; }
-  // mane down the neck and a forelock, the long tail
-  part(limb(0.045, 0.03, 0.62, 8).rotateX(Math.PI + 0.55), dark, q.neck, 0, 0.08, -0.04);
-  part(ellipsoid(0.035, 0.06, 0.04), dark, hs, 0, 0.14, 0.02);
-  part(taperTube([[0, 0, 0], [0, -0.18, -0.14], [0, -0.5, -0.16], [0, -0.8, -0.1]], 0.07, 0.04), dark, q.tail);
-  // the harness: a padded collar, a saddle pad with a gold border, the bridle, a red plume
-  const red = mat('#b8322b', 0.6), gold = mat('#d8a83a', 0.4);
-  part(new THREE.TorusGeometry(0.17, 0.05, 8, 16).rotateX(Math.PI / 2 - 0.5), red, q.neck, 0, 0.12, 0.1);
-  part(ellipsoid(0.33, 0.07, 0.3), red, q.body, 0, 0.27, 0.1);
-  part(ellipsoid(0.34, 0.05, 0.31), gold, q.body, 0, 0.245, 0.1);
-  part(new THREE.TorusGeometry(0.1, 0.012, 6, 14).rotateY(Math.PI / 2), mat('#2a1a12', 0.6), hs, 0, -0.02, 0.2);
-  const plume = part(new THREE.ConeGeometry(0.035, 0.22, 8), red, hs, 0, 0.24, -0.02); plume.rotation.x = -0.3;
-  for (const sx of [-1, 1]) part(new THREE.SphereGeometry(0.022, 8, 6), gold, q.neck, sx * 0.12, 0.05, 0.16);
+  const q = make('horse', color), hs = q.face;
+  const red = plain('#b8322b', 0.6), gold = plain('#d8a83a', 0.4), strap = plain('#2a1a12', 0.6);
+  // the padded collar round the base of the neck, a saddle pad with a gold border, the girth
+  { const c = part(new THREE.TorusGeometry(0.2, 0.034, 8, 28).scale(0.74, 1.12, 1).rotateX(-0.96), red, q.neck, 0, 0.03, 0.06); void c; }
+  part(new THREE.TorusGeometry(0.2, 0.013, 6, 28).scale(0.82, 1.22, 1).rotateX(-0.96), gold, q.neck, 0, 0.055, 0.08);
+  const pad = backcloth(q, { z0: -0.12, z1: 0.24, a: 0.95, lift: 0.014, nz: 8, na: 14 });
+  part(pad, plain('#b8322b', 0.6, THREE.DoubleSide), q.body); part(clothTrim(pad, 8, 14, 0.011), gold, q.body);
+  { const g = backcloth(q, { z0: 0.04, z1: 0.09, a: 3.14, lift: 0.008, nz: 1, na: 26 }); part(g, plain('#2a1a12', 0.6, THREE.DoubleSide), q.body); }
+  // the bridle: a noseband, cheek straps and a browband with its plume
+  part(new THREE.TorusGeometry(0.063, 0.007, 6, 20).scale(0.92, 1.05, 1), strap, hs, 0, -0.016, 0.29);
+  part(new THREE.TorusGeometry(0.092, 0.007, 6, 20).scale(0.95, 1.22, 1).rotateX(-0.25), strap, hs, 0, -0.025, 0.02);
+  for (const sx of [-1, 1]) { part(taperTube([[sx * 0.062, 0.0, 0.29], [sx * 0.084, 0.01, 0.16], [sx * 0.09, 0.03, 0.02]], 0.006, 0.006, 5), strap, hs); part(new THREE.SphereGeometry(0.012, 8, 6), gold, hs, sx * 0.062, 0.0, 0.29); }
+  for (let i = -1; i <= 1; i++) part(taperTube([[0, 0.08, -0.03], [i * 0.012, 0.16, -0.07], [i * 0.03, 0.24, -0.1], [i * 0.045, 0.27, -0.07]], 0.013, 0.006, 6), red, hs);
+  for (const sx of [-1, 0, 1]) part(new THREE.SphereGeometry(0.02, 8, 6), gold, q.neck, sx * 0.075, -0.12 + Math.abs(sx) * 0.04, 0.265 - Math.abs(sx) * 0.03);
   consolidate(q.root);
   for (const l of q.legs) l.hip.rotation.x = l.front ? 0.03 : -0.03;
   return { g: q.root, neck: q.neck, tail: q.tail, head: q.head, legs: q.legs, body: q.body };
@@ -497,6 +298,7 @@ export function makeHorse(color = '#7a4a2a') {
 // ---------------- goat ----------------
 const GOAT_COATS = [['#1d1a19', '#2a2524'], ['#5a3a26', '#e8e0d2'], ['#efe9dd', '#d9cdb8'], ['#7a5236', '#2a1f1a'], ['#2a2422', '#e9e2d6']];
 
+let BEASTS = 0;
 export class Goat {
   constructor(coat, scale, home, R, mother = null, species = 'goat') {
     this.species = species;
@@ -507,7 +309,7 @@ export class Goat {
     else if (species === 'sheep') this.buildSheep(coat, mother);
     else if (species === 'cow') this.buildCow(coat);
     else this.buildGoat(coat, mother);
-    if (species !== 'cow') consolidate(this.root);
+    if (coat[2]) consolidate(this.root); // (what they wear)
     this.root.scale.setScalar(scale);
     this.scale = scale;
     this.home = home;
@@ -515,147 +317,38 @@ export class Goat {
     this.mother = mother;
     this.init(home, R);
   }
-  buildDeer(coat) {
-    // chital: a russet coat dappled with white spots, white belly and throat, the stag with tall antlers
-    const spot = document.createElement('canvas');
-    spot.width = 128; spot.height = 256;
-    const sg = spot.getContext('2d');
-    sg.fillStyle = '#b8743a'; sg.fillRect(0, 0, 128, 256);
-    sg.fillStyle = '#f2e6d0';
-    for (let i = 0; i < 90; i++) { const x = 20 + Math.random() * 88, y = Math.random() * 256; sg.beginPath(); sg.ellipse(x, y, 2.5, 3.5, 0, 0, 7); sg.fill(); }
-    const tex = new THREE.CanvasTexture(spot); tex.colorSpace = THREE.SRGBColorSpace;
-    const c = furMat('#ffffff', { rough: 0.85, map: tex, short: true }), plain = coatM('#b8743a'), pale = coatM('#f2e8d8'), dark = mat('#2a2220', 0.5);
-    const q = quadruped({ L: 0.74, r: 0.16, legH: 0.8, legR: 0.022, coat: c, belly: pale, hoof: '#2a2420', sock: plain, deep: 1.15, tuck: 0.3, neckLen: 0.34, neckTilt: 0.42, neckR: 0.062 });
-    Object.assign(this, q);
-    this.legH = 0.8; this.restH = 0.28; this.cr = 0.35;
-    const h = this.head;
-    // a fine, tapering head with big ears, a white throat patch and a dark muzzle
-    const hs = headShape({ len: 0.27, w: 0.055, h: 0.06, muzzleW: 0.028, muzzleH: 0.032, drop: 0.28, coat: plain, noseM: dark });
-    hs.rotation.x = 0.5;
-    h.add(hs);
-    part(ellipsoid(0.035, 0.03, 0.03), pale, hs, 0, -0.06, 0.04);
-    eyes(hs, 0.048, 0.025, 0.04, 0.012);
-    for (const sx of [-1, 1]) { const e = part(ellipsoid(0.022, 0.075, 0.035), plain, hs, sx * 0.055, 0.06, -0.05); e.rotation.set(-0.2, 0, -sx * 0.75); part(ellipsoid(0.014, 0.05, 0.01), pale, hs, sx * 0.058, 0.06, -0.032).rotation.set(-0.2, 0, -sx * 0.75); }
-    if (coat[2]) for (const sx of [-1, 1]) {
-      // the stag's three-tined antlers
-      part(taperTube([[0, 0, 0], [sx * 0.04, 0.15, -0.05], [sx * 0.08, 0.32, -0.04], [sx * 0.06, 0.45, 0.02]], 0.013, 0.005), mat('#6a5a44', 0.7), hs, sx * 0.03, 0.06, -0.06);
-      part(taperTube([[0, 0, 0], [sx * 0.02, 0.08, 0.06], [sx * 0.03, 0.14, 0.08]], 0.009, 0.004), mat('#6a5a44', 0.7), hs, sx * 0.05, 0.2, -0.1);
-      part(taperTube([[0, 0, 0], [sx * 0.01, 0.04, 0.05], [sx * 0.01, 0.06, 0.09]], 0.009, 0.004), mat('#6a5a44', 0.7), hs, sx * 0.035, 0.08, -0.06);
-    }
-    part(ellipsoid(0.03, 0.06, 0.02), pale, this.tail, 0, -0.03, -0.01);
-  }
-  buildSheep(coat, mother) {
-    // a Deccani sheep: a thick, lumpy fleece, a bare dark face with long drooping ears, thin dark legs
-    const wool = furMat(coat[0], { rough: 1 }), face = mat(coat[1], 0.8), dark = mat('#1e1a18', 0.5);
-    const q = quadruped({ L: 0.56, r: 0.2, legH: 0.46, legR: 0.02, coat: wool, belly: wool, hoof: '#2a2420', sock: face, deep: 1.12, tuck: 0.05, neckLen: 0.15, neckTilt: 0.62, neckR: 0.085, wide: 1.05 });
-    Object.assign(this, q);
-    this.legH = 0.46; this.restH = 0.18; this.cr = 0.32;
-    // the fleece: overlapping tufts all over the back and sides
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2, zz = -0.26 + (i % 5) * 0.13;
-      part(ellipsoid(0.1 + (i % 3) * 0.015, 0.09, 0.11), wool, this.body, Math.cos(a) * 0.13, 0.06 + Math.abs(Math.sin(a)) * 0.08, zz);
-    }
-    part(ellipsoid(0.12, 0.1, 0.1), wool, this.neck, 0, 0.0, 0.04);
-    const h = this.head;
-    const hs = headShape({ len: 0.2, w: 0.052, h: 0.058, muzzleW: 0.034, muzzleH: 0.038, drop: 0.3, coat: face, noseM: dark });
-    hs.rotation.x = 0.6;
-    h.add(hs);
-    eyes(hs, 0.045, 0.022, 0.03, 0.01);
-    for (const sx of [-1, 1]) { const ear = part(ellipsoid(0.018, 0.07, 0.03), face, hs, sx * 0.055, -0.005, -0.02); ear.rotation.set(0.2, 0, sx * 1.0); }
-    part(ellipsoid(0.07, 0.05, 0.06), wool, hs, 0, 0.05, -0.04); // a woolly cap
-    part(ellipsoid(0.05, 0.07, 0.05), wool, this.tail, 0, -0.04, -0.02);
-    void mother;
-  }
-  buildCow(coat) {
-    const c = makeCow(coat[0]);
-    this.root = c.g; this.body = c.body; this.legs = c.legs; this.neck = c.neck; this.head = c.head; this.tail = c.tail;
-    this.legH = 0.95; this.restH = 0.4; this.cr = 0.55;
-  }
-  buildCat(coat) {
-    const c = coatM(coat[0]), acc = coatM(coat[1]), pink = mat('#d8a09a', 0.8);
-    const q = quadruped({ L: 0.32, r: 0.07, legH: 0.22, legR: 0.014, coat: c, belly: acc, hoof: 'paw', sock: c, deep: 1.1, tuck: 0.3, neckLen: 0.06, neckTilt: 0.5, neckR: 0.042 });
-    Object.assign(this, q);
-    this.legH = 0.22; this.restH = 0.08; this.cr = 0.15;
-    const h = this.head;
-    // a round cat's head: short muzzle with whisker pads, big eyes, triangular ears
-    part(ellipsoid(0.05, 0.045, 0.047, 18, 12), c, h, 0, 0.02, 0);
-    for (const sx of [-1, 1]) part(ellipsoid(0.017, 0.014, 0.016), acc, h, sx * 0.012, 0.0, 0.042);
-    part(ellipsoid(0.014, 0.01, 0.012), acc, h, 0, -0.012, 0.038);
-    part(new THREE.SphereGeometry(0.007, 6, 4), pink, h, 0, 0.01, 0.052);
-    const eyeM = mat('#b8c24a', 0.2);
-    for (const sx of [-1, 1]) { part(ellipsoid(0.011, 0.01, 0.006), eyeM, h, sx * 0.02, 0.026, 0.04); part(ellipsoid(0.003, 0.009, 0.004), mat('#0a0806', 0.2), h, sx * 0.02, 0.026, 0.045); }
-    for (const sx of [-1, 1]) { const e = part(new THREE.ConeGeometry(0.019, 0.042, 4).scale(1, 1, 0.5), c, h, sx * 0.028, 0.064, -0.005); e.rotation.z = -sx * 0.25; }
-    for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) { const w = part(new THREE.CylinderGeometry(0.0007, 0.0007, 0.06, 3).rotateZ(Math.PI / 2), mat('#f4f0e8', 0.5), h, sx * 0.04, 0.0 - k * 0.005, 0.04); w.rotation.y = -sx * 0.25; w.rotation.z = (k - 1) * 0.15 * sx; }
-    part(taperTube([[0, 0, 0], [0, 0.08, -0.06], [0, 0.18, -0.06], [0, 0.24, -0.02]], 0.014, 0.01), c, this.tail);
-  }
+  // (what each is given: its coat's colours, and the size of a few things its behaviour goes by)
+  become(kind, coat, legH, cr) { const q = make(kind, coat[0], BEASTS++, coat[1]); Object.assign(this, q); this.legH = legH; this.restH = q.lieH; this.cr = cr; return q; }
+  buildDeer(coat) { this.become(coat[2] ? 'stag' : 'chital', coat, 0.78, 0.35); }
+  buildSheep(coat) { this.become('sheep', coat, 0.46, 0.32); }
+  buildCow(coat) { this.become('cow', coat, 0.95, 0.55); }
+  buildCat(coat) { this.become('cat', coat, 0.22, 0.15); }
+  buildGoat(coat, mother) { this.become(mother ? 'kid' : 'goat', coat, 0.5, 0.3); }
   buildCamel(coat) {
-    const c = mat(coat[0], 0.95), pale = mat('#e2c89a', 0.95), dark = mat('#5a4030', 0.9);
-    const q = quadruped({ L: 1.3, r: 0.36, legH: 1.5, legR: 0.055, coat: c, belly: pale, hoof: 'paw', sock: c, deep: 1.05, neckLen: 0.85, neckTilt: 0.75, neckR: 0.13 });
-    Object.assign(this, q);
-    this.legH = 1.5; this.restH = 0.55; this.cr = 0.8;
-    part(ellipsoid(0.3, 0.38, 0.42), c, this.body, 0, 0.42, 0.0); // the hump
-    const h = this.head;
-    part(ellipsoid(0.11, 0.11, 0.15), c, h, 0, 0.0, 0.02);
-    const m = part(limbZ(0.09, 0.07, 0.3, 12), c, h, 0, -0.04, 0.08); m.rotation.x = 0.35;
-    part(ellipsoid(0.07, 0.035, 0.05), dark, h, 0, -0.14, 0.36);
-    eyes(h, 0.09, 0.04, 0.05, 0.016);
-    for (const sx of [-1, 1]) part(ellipsoid(0.02, 0.045, 0.025), c, h, sx * 0.07, 0.11, -0.06);
-    part(taperTube([[0, 0, 0], [0, -0.25, -0.05], [0, -0.45, -0.04]], 0.03, 0.02), c, this.tail);
-    if (coat[2]) {
-      // a decorated saddle: red and gold cloth with tassels, a bead collar
-      part(ellipsoid(0.42, 0.12, 0.5), mat('#b8322b', 0.8), this.body, 0, 0.62, 0.0);
-      part(ellipsoid(0.44, 0.04, 0.52), mat('#e0a82a', 0.6), this.body, 0, 0.57, 0.0);
-      for (let i = 0; i < 6; i++) part(new THREE.SphereGeometry(0.04, 6, 4), mat(['#e0612b', '#2e8b57', '#f2b705'][i % 3], 0.6), this.body, (i % 2 ? 1 : -1) * 0.42, 0.35, -0.3 + Math.floor(i / 2) * 0.3);
-      part(new THREE.TorusGeometry(0.15, 0.025, 6, 14).rotateX(Math.PI / 2 - 0.7), mat('#f2b705', 0.5), this.neck, 0, 0.3, 0.3);
-    }
+    const q = this.become('camel', coat, 1.5, 0.8);
+    if (!coat[2]) return;
+    // a decorated saddle: red cloth with a gold border over the hump, hung with tassels, and a pad on top; a bead collar
+    const red = plain('#b8322b', 0.85, THREE.DoubleSide), gold = plain('#e0a82a', 0.6);
+    const cloth = backcloth(q, { z0: -0.52, z1: 0.36, a: 1.35, y: 0.05, lift: 0.016, nz: 16, na: 20, hem: 0.006 });
+    part(cloth, red, q.body); part(clothTrim(cloth, 16, 20, 0.016), gold, q.body);
+    const inner = backcloth(q, { z0: -0.4, z1: 0.24, a: 0.95, y: 0.05, lift: 0.024, nz: 12, na: 16 });
+    part(clothTrim(inner, 12, 16, 0.01), plain('#2e8b57', 0.7), q.body);
+    const seat = backcloth(q, { z0: -0.3, z1: 0.12, a: 0.62, y: 0.05, lift: 0.045, nz: 8, na: 10 }); part(seat, plain('#8a2a4a', 0.9, THREE.DoubleSide), q.body); part(clothTrim(seat, 8, 10, 0.022), gold, q.body);
+    const P = cloth.attributes.position, W = 21;
+    for (let i = 0; i <= 16; i += 2) for (const j of [0, 20]) { const o = i * W + j, c = plain(['#e0612b', '#2e8b57', '#f2b705'][(i / 2) % 3], 0.8); part(new THREE.SphereGeometry(0.02, 7, 5), c, q.body, P.getX(o), P.getY(o) - 0.02, P.getZ(o)); part(new THREE.ConeGeometry(0.02, 0.075, 7), c, q.body, P.getX(o), P.getY(o) - 0.065, P.getZ(o)); }
+    part(new THREE.TorusGeometry(0.148, 0.014, 6, 24).scale(0.8, 1, 1).rotateX(-0.8), plain('#f2b705', 0.5), q.neck, 0, 0.106, 0.339);
+    for (let k = -2; k <= 2; k++) part(new THREE.SphereGeometry(0.02, 7, 5), plain(['#e0612b', '#2e8b57', '#c4241c'][(k + 2) % 3], 0.6), q.neck, k * 0.042, -0.005 + Math.abs(k) * 0.016, 0.455 - Math.abs(k) * 0.016);
+    // the halter
+    part(new THREE.TorusGeometry(0.07, 0.007, 6, 20).scale(0.92, 1.12, 1), plain('#b8322b', 0.8), q.face, 0, -0.02, 0.2);
+    part(new THREE.TorusGeometry(0.094, 0.007, 6, 20).scale(0.98, 1.08, 1), plain('#b8322b', 0.8), q.face, 0, -0.005, 0.0);
   }
   buildDonkey(coat) {
-    const c = coatM(coat[0]), pale = coatM('#e6e0d4'), dark = mat('#2e2925', 0.9);
-    const q = quadruped({ L: 0.8, r: 0.22, legH: 0.74, legR: 0.04, coat: c, belly: pale, hoof: '#2a2420', solid: true, deep: 1.2, tuck: 0.12, neckLen: 0.36, neckTilt: 0.62, neckR: 0.095 });
-    Object.assign(this, q);
-    this.legH = 0.74; this.restH = 0.27; this.cr = 0.45;
-    const h = this.head;
-    // a big, long donkey head: pale muzzle and eye rings, very long ears with dark tips
-    const hs = headShape({ len: 0.42, w: 0.082, h: 0.095, muzzleW: 0.062, muzzleH: 0.068, drop: 0.25, coat: c, noseM: dark });
-    hs.rotation.x = 0.75;
-    h.add(hs);
-    part(ellipsoid(0.066, 0.07, 0.1, 16, 10), pale, hs, 0, -0.065, 0.22);
-    for (const sx of [-1, 1]) part(new THREE.TorusGeometry(0.018, 0.007, 6, 14).rotateY(Math.PI / 2), pale, hs, sx * 0.078, 0.035, 0.03);
-    eyes(hs, 0.08, 0.035, 0.03, 0.014);
-    for (const sx of [-1, 1]) {
-      const ear = part(ellipsoid(0.03, 0.17, 0.048), c, hs, sx * 0.05, 0.16, -0.08);
-      ear.rotation.set(-0.35, 0, -sx * 0.3);
-      part(ellipsoid(0.017, 0.05, 0.02), dark, hs, sx * 0.1, 0.31, -0.13).rotation.set(-0.35, 0, -sx * 0.3);
-    }
-    // stiff dark mane and the shoulder cross stripe
-    part(limb(0.035, 0.03, 0.34, 8).rotateX(Math.PI + 0.62), dark, this.neck, 0, 0.07, -0.02);
-    part(new THREE.TorusGeometry(0.235, 0.012, 4, 16, Math.PI).rotateY(Math.PI / 2), dark, this.body, 0, 0.0, 0.18).scale.y = 1.15;
-    part(taperTube([[0, 0, 0], [0, -0.15, -0.05], [0, -0.38, -0.04]], 0.02, 0.012), c, this.tail);
-    part(ellipsoid(0.035, 0.09, 0.035), dark, this.tail, 0, -0.45, -0.04);
-    if (coat[2]) {
-      // a dhobi's donkey carrying bundles of washing
-      for (const sx of [-1, 1]) part(ellipsoid(0.14, 0.13, 0.2), mat(sx < 0 ? '#e9e2d2' : '#c84a3a', 0.95), this.body, sx * 0.24, 0.12, -0.02);
-      part(ellipsoid(0.16, 0.06, 0.18), mat('#d8c8a0', 0.95), this.body, 0, 0.27, -0.02);
-    }
-  }
-  buildGoat(coat, mother) {
-    const c = mat(coat[0], 0.95), acc = mat(coat[1], 0.95);
-    const q = quadruped({ L: 0.54, r: 0.15, legH: 0.5, legR: 0.022, coat: c, belly: acc, hoof: '#2a2420', sock: c, deep: 1.2, tuck: 0.15, neckLen: 0.2, neckTilt: 0.5, neckR: 0.06 });
-    Object.assign(this, q);
-    this.legH = 0.5; this.restH = 0.17; this.cr = 0.3;
-    const h = this.head;
-    // a goat's head: a Roman nose, long floppy ears (as Indian goats have), swept-back horns and a beard
-    const hs = headShape({ len: 0.24, w: 0.05, h: 0.06, muzzleW: 0.03, muzzleH: 0.036, drop: 0.32, coat: c, noseM: mat('#2a2220', 0.5) });
-    hs.rotation.x = 0.55;
-    h.add(hs);
-    eyes(hs, 0.046, 0.025, 0.035, 0.011);
-    for (const sx of [-1, 1]) {
-      const ear = part(ellipsoid(0.02, 0.09, 0.04), c, hs, sx * 0.058, -0.01, -0.02);
-      ear.rotation.set(0.15, 0, sx * 0.6);
-      if (!mother) part(taperTube([[0, 0, 0], [0, 0.05, -0.03], [0, 0.08, -0.09], [0, 0.065, -0.15]], 0.015, 0.004), mat('#5d544a', 0.6), hs, sx * 0.025, 0.055, -0.04);
-    }
-    if (!mother) part(new THREE.ConeGeometry(0.016, 0.075, 6).rotateX(Math.PI), c, hs, 0, -0.1, 0.1);
-    part(limb(0.022, 0.012, 0.08, 8).rotateX(Math.PI - 0.5), c, this.tail);
+    const q = this.become('donkey', coat, 0.74, 0.45);
+    if (!coat[2]) return;
+    // a dhobi's donkey carrying bundles of washing over a folded blanket
+    part(backcloth(q, { z0: -0.26, z1: 0.18, a: 1.3, lift: 0.014, nz: 8, na: 14 }), plain('#6a7a5a', 0.95, THREE.DoubleSide), q.body);
+    for (const sx of [-1, 1]) { const b = part(ellipsoid(0.13, 0.15, 0.2, 16, 12), plain(sx < 0 ? '#e9e2d2' : '#c84a3a', 0.95), q.body, sx * 0.27, 0.08, -0.04); b.rotation.z = sx * 0.25; part(new THREE.TorusGeometry(0.135, 0.009, 5, 18).scale(1, 1.15, 1), plain('#8a7448', 0.95), q.body, sx * 0.27, 0.08, -0.04).rotation.z = sx * 0.25; }
+    part(ellipsoid(0.17, 0.075, 0.18, 16, 10), plain('#d8c8a0', 0.95), q.body, 0, 0.27, -0.04);
   }
   init(home, R) {
     this.p = { x: home.x + (R() - 0.5) * 4, z: home.z + (R() - 0.5) * 4 };
@@ -749,9 +442,7 @@ export class Goat {
     for (const l of this.legs) {
       const ph = this.phase + l.ph;
       const wx = Math.sin(ph) * amp, wk = Math.max(0, -Math.cos(ph)) * 0.8 * Math.min(1, this.speed * 1.5);
-      // lying down: legs folded beneath
-      l.hip.rotation.x = wx * (1 - r) + (l.front ? -1.5 : -1.35) * r;
-      l.knee.rotation.x = wk * (1 - r) + (l.front ? 2.9 : 2.6) * r;
+      l.hip.rotation.x = wx; l.knee.rotation.x = wk;
     }
     const graze = this.state === 'graze' ? 1 : 0;
     this.grazeB = (this.grazeB ?? 0) + (graze - (this.grazeB ?? 0)) * damp(dt, 2.5);
@@ -762,75 +453,29 @@ export class Goat {
     const watchW = this.speed < 0.3 && watchD < 11 && watchD > shy ? 1 - Math.max(0, (watchD - 6) / 5) : 0;
     this.watchB = (this.watchB ?? 0) + (watchW - (this.watchB ?? 0)) * damp(dt, 2);
     const wb = this.watchB, bearing = wrap(Math.atan2(boy.x - this.p.x, boy.z - this.p.z) - this.facing);
-    this.neck.rotation.x = (g * (1.35 - lookUp * 1.2) + Math.sin(this.t * 7) * 0.03 * g + r * 0.15) * (1 - wb * 0.85);
+    this.neck.rotation.x = (g * this.graze.rot * (1 - lookUp * 0.9) + Math.sin(this.t * 7) * 0.03 * g + r * 0.15) * (1 - wb * 0.85);
     this.neck.rotation.y = Math.sin(this.t * 0.35) * 0.3 * (g + r) * (1 - wb) + Math.max(-1.0, Math.min(1.0, bearing)) * wb * 0.9;
-    this.head.rotation.x = g * 0.3 + Math.sin(this.t * 9) * 0.04 * g;
+    this.nod = Math.sin(this.t * 9) * 0.04 * g;
     this.tail.rotation.x = Math.sin(this.t * 6) * 0.25 * (Math.sin(this.t * 0.7) > 0.3 ? 1 : 0.1);
     this.body.position.y = this.legH * (1 - r) + this.restH * r + Math.abs(Math.sin(this.phase)) * 0.015 * (1 - r);
     gaitPolish(this, dt, this.legH);
+    foldLegs(this, r);
   }
 }
 
 // ---------------- hens ----------------
 const HEN_COLS = [['#8a4b22', '#5e2f14'], ['#efe7d8', '#d8ccb5'], ['#2a201c', '#5a2c1c'], ['#b8743a', '#6e3a18'], ['#d9cbb0', '#8a6a48']];
-let henMats = null;
 
 export class Hen {
   constructor(cols, rooster, home, R) {
-    if (!henMats) henMats = { yellow: mat('#d9a43a', 0.6), red: mat('#c4241c', 0.5), eye: mat('#120d0a', 0.3), sickle: mat('#1c2a24', 0.35) };
-    const M = henMats;
-    const plum = mat(cols[0], 0.95), wing = mat(cols[1], 0.95);
-    const s = rooster ? 1.22 : 1;
+    const s = rooster ? 1.22 : 1, joint = (p, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
     this.root = new THREE.Group();
-    this.body = new THREE.Group();
-    this.body.position.y = 0.2;
-    this.root.add(this.body);
-    const torso = new THREE.Group();
-    torso.rotation.x = 0.22;
-    this.body.add(torso);
-    part(bodyZ([[0, -0.13], [0.055, -0.12], [0.09, -0.065], [0.1, 0.0], [0.092, 0.05], [0.06, 0.095], [0, 0.11]], 16).scale(0.92, 1.05, 1), plum, torso);
-    // tail feathers, fanned
-    const tailMat = rooster ? M.sickle : wing;
-    for (let i = -2; i <= 2; i++) {
-      const f = part(ellipsoid(0.01, rooster ? 0.1 : 0.065, rooster ? 0.06 : 0.04), tailMat, torso, i * 0.018, 0.07, -0.11);
-      f.rotation.set(-0.45 - (rooster ? 0.2 : 0), 0, i * 0.18);
-    }
-    if (rooster) for (const i of [-1, 1]) {
-      part(taperTube([[0, 0, 0], [0, 0.1, -0.06], [0, 0.12, -0.16], [0, 0.04, -0.22]], 0.012, 0.004), M.sickle, torso, i * 0.015, 0.08, -0.1);
-    }
-    this.wings = [-1, 1].map((sx) => {
-      const w = new THREE.Group();
-      w.position.set(sx * 0.075, 0.025, 0.02);
-      torso.add(w);
-      part(ellipsoid(0.022, 0.055, 0.095), wing, w, sx * 0.008, -0.02, -0.03);
-      return w;
-    });
-    this.neck = new THREE.Group();
-    this.neck.position.set(0, 0.05, 0.075);
-    this.body.add(this.neck);
-    part(limb(0.034, 0.042, 0.1, 10).rotateX(Math.PI - 0.15), rooster ? wing : plum, this.neck);
-    this.head = new THREE.Group();
-    this.head.position.set(0, 0.1, 0.02);
-    this.neck.add(this.head);
-    part(ellipsoid(0.033, 0.036, 0.04), plum, this.head);
-    part(new THREE.ConeGeometry(0.011, 0.032, 6).rotateX(Math.PI / 2), M.yellow, this.head, 0, -0.006, 0.045);
-    const cs = rooster ? 1.6 : 1;
-    for (let i = 0; i < 3; i++) part(new THREE.SphereGeometry(0.011 * cs, 6, 5), M.red, this.head, 0, 0.034 + (i === 1 ? 0.008 * cs : 0), 0.022 - i * 0.016);
-    for (const sx of [-1, 1]) part(ellipsoid(0.007, 0.014 * cs, 0.009), M.red, this.head, sx * 0.006, -0.03, 0.03);
-    for (const sx of [-1, 1]) part(new THREE.SphereGeometry(0.0065, 6, 4), M.eye, this.head, sx * 0.027, 0.008, 0.018);
-    this.legs = [-1, 1].map((sx) => {
-      const hip = new THREE.Group();
-      hip.position.set(sx * 0.035, -0.04, 0.005);
-      this.body.add(hip);
-      part(ellipsoid(0.035, 0.04, 0.045), plum, hip, 0, 0.0, 0);
-      part(limb(0.008, 0.007, 0.11, 6), M.yellow, hip, 0, -0.02, 0);
-      for (const a of [-0.45, 0, 0.45]) {
-        const toe = part(limbZ(0.005, 0.004, 0.04, 5), M.yellow, hip, 0, -0.152, 0);
-        toe.rotation.y = a;
-      }
-      return hip;
-    });
-    consolidate(this.root);
+    this.body = joint(this.root, 0, 0.2, 0);
+    this.wings = [-1, 1].map((sx) => joint(this.body, sx * 0.06, 0.03, 0.03));
+    this.neck = joint(this.body, 0, 0.05, 0.075);
+    this.head = joint(this.neck, 0, 0.1, 0.02);
+    this.legs = [-1, 1].map((sx) => joint(this.body, sx * 0.035, -0.04, 0.005));
+    dress(rooster ? 'rooster' : 'hen', this.root, [this.body, this.neck, this.head, ...this.wings, ...this.legs], coatOf('hen', cols[0], 0, cols[1]), [0.2, 0, 0.42]);
     this.root.scale.setScalar(s);
     this.s = s;
     this.home = home;
@@ -935,27 +580,13 @@ function featherTexture() {
 }
 export class Peacock {
   constructor(home, R) {
-    const blue = mat('#1f4fb8', 0.35), green = mat('#2a6a4a', 0.5), brown = mat('#8a5a32', 0.8), grey = mat('#8a8a86', 0.7), white = mat('#f2f0ea', 0.5), dark = mat('#121010', 0.3);
+    const joint = (p, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
     this.root = new THREE.Group();
-    this.body = new THREE.Group();
-    this.body.position.y = 0.55;
-    this.root.add(this.body);
-    part(bodyZ([[0, -0.2], [0.08, -0.17], [0.13, -0.06], [0.14, 0.04], [0.11, 0.13], [0, 0.18]], 16).scale(0.85, 1, 1), blue, this.body);
-    for (const sx of [-1, 1]) part(ellipsoid(0.04, 0.1, 0.17), brown, this.body, sx * 0.1, 0.0, -0.05);
-    this.neck = new THREE.Group();
-    this.neck.position.set(0, 0.06, 0.12);
-    this.body.add(this.neck);
-    part(limb(0.045, 0.055, 0.3, 10).rotateX(Math.PI - 0.25), blue, this.neck);
-    this.head = new THREE.Group();
-    this.head.position.set(0, 0.3, 0.07);
-    this.neck.add(this.head);
-    part(ellipsoid(0.04, 0.045, 0.055), blue, this.head);
-    part(new THREE.ConeGeometry(0.013, 0.05, 6).rotateX(Math.PI / 2), grey, this.head, 0, -0.01, 0.07);
-    for (const sx of [-1, 1]) { part(ellipsoid(0.01, 0.014, 0.022), white, this.head, sx * 0.032, 0.008, 0.02); part(new THREE.SphereGeometry(0.007, 6, 4), dark, this.head, sx * 0.035, 0.008, 0.028); }
-    for (let i = -2; i <= 2; i++) { // crest
-      part(new THREE.CylinderGeometry(0.002, 0.002, 0.08, 3), blue, this.head, i * 0.008, 0.07, -0.01 - Math.abs(i) * 0.004);
-      part(new THREE.SphereGeometry(0.009, 6, 4), blue, this.head, i * 0.008, 0.11, -0.01 - Math.abs(i) * 0.004);
-    }
+    this.body = joint(this.root, 0, 0.55, 0);
+    this.neck = joint(this.body, 0, 0.06, 0.12);
+    this.head = joint(this.neck, 0, 0.3, 0.07);
+    this.legs = [-1, 1].map((sx) => joint(this.body, sx * 0.05, -0.08, 0));
+    this.train = joint(this.body, 0, 0.05, -0.17);
     // the train: feathers on pivots at the rump; trailing behind or raised in a fan
     this.feathers = [];
     const fm = new THREE.MeshLambertMaterial({ map: featherTexture(), side: THREE.DoubleSide, transparent: true, alphaTest: 0.4 });
@@ -972,14 +603,7 @@ export class Peacock {
       this.fan.add(pv);
       this.feathers.push({ pv, a: (i / (N - 1) - 0.5) * Math.PI * 0.95, layer: i % 2 });
     }
-    this.legs = [-1, 1].map((sx) => {
-      const hip = new THREE.Group();
-      hip.position.set(sx * 0.05, -0.08, 0);
-      this.body.add(hip);
-      part(limb(0.014, 0.011, 0.45, 6), grey, hip);
-      return hip;
-    });
-    consolidate(this.root);
+    dress('peacock', this.root, [this.body, this.neck, this.head, ...this.legs, this.train], coatOf('peacock'), [0.6, -0.4, 1.2]);
     this.home = home; this.R = R;
     this.p = { x: home.x + (R() - 0.5) * 4, z: home.z + (R() - 0.5) * 4 };
     this.y = heightAt(this.p.x, this.p.z);
@@ -1021,12 +645,13 @@ export class Peacock {
     const d = this.display, shiver = d > 0.9 ? Math.sin(this.t * 40) * 0.02 : 0;
     for (const f of this.feathers) {
       // trailing: lie back close together; display: stand up and spread into a fan
-      const spread = f.a * d;
+      const spread = f.a * (0.075 + 0.925 * d);
       f.pv.rotation.set(-Math.PI / 2 * (1 - d) - 0.12 * d + shiver + f.layer * 0.02, 0, -spread, 'YXZ');
       f.pv.rotation.y = 0;
       f.pv.position.z = -f.layer * 0.01;
     }
-    this.fan.rotation.x = -0.1 * (1 - d);
+    this.fan.rotation.x = -0.36 * (1 - d); // (the train droops behind him till the tips just clear the ground)
+    this.train.scale.setScalar(Math.max(0.001, 1 - d * 1.4));
     this.body.position.y = this.night ? 0.25 : 0.55 + Math.abs(Math.sin(this.phase)) * 0.01;
     const peck = this.state === 'peck' ? Math.max(0, Math.sin(this.t * 2.2)) ** 6 : 0;
     this.neck.rotation.x = peck * 1.2 + (this.night ? 0.8 : 0) - d * 0.15;
@@ -1037,33 +662,14 @@ export class Peacock {
 // ---------------- hare / rabbit ----------------
 export class Rabbit {
   constructor(home, R) {
-    const fur = mat(['#9a7a5a', '#a88a68', '#8a7058'][Math.floor(R() * 3)], 0.95), pale = mat('#e6dccb', 0.95), pink = mat('#d8a09a', 0.8), dark = mat('#2a2220', 0.7);
+    const fur = ['#9a7a5a', '#a88a68', '#8a7058'][Math.floor(R() * 3)], joint = (p, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
     this.root = new THREE.Group();
-    this.body = new THREE.Group();
-    this.body.position.y = 0.13;
-    this.root.add(this.body);
-    part(ellipsoid(0.1, 0.1, 0.15, 14, 10), fur, this.body, 0, 0, -0.02);
-    part(ellipsoid(0.07, 0.06, 0.1), pale, this.body, 0, -0.04, 0.0);
-    for (const sx of [-1, 1]) part(ellipsoid(0.045, 0.08, 0.09), fur, this.body, sx * 0.06, -0.01, -0.07);
-    this.hind = [-1, 1].map((sx) => { const g = new THREE.Group(); g.position.set(sx * 0.06, -0.07, -0.06); this.body.add(g); part(ellipsoid(0.03, 0.02, 0.09), fur, g, 0, -0.04, 0.04); return g; });
-    this.front = [-1, 1].map((sx) => { const g = new THREE.Group(); g.position.set(sx * 0.04, -0.05, 0.09); this.body.add(g); part(limb(0.015, 0.012, 0.07, 6), fur, g); return g; });
-    part(new THREE.SphereGeometry(0.035, 8, 6), pale, this.body, 0, 0.03, -0.16);
-    part(ellipsoid(0.02, 0.018, 0.012), dark, this.body, 0, 0.055, -0.17);
-    this.head = new THREE.Group();
-    this.head.position.set(0, 0.07, 0.12);
-    this.body.add(this.head);
-    part(ellipsoid(0.055, 0.055, 0.07), fur, this.head);
-    part(new THREE.SphereGeometry(0.012, 6, 4), pink, this.head, 0, -0.01, 0.068);
-    eyes(this.head, 0.04, 0.012, 0.035, 0.009);
-    this.ears = [-1, 1].map((sx) => {
-      const e = new THREE.Group();
-      e.position.set(sx * 0.022, 0.04, -0.02);
-      this.head.add(e);
-      part(ellipsoid(0.02, 0.1, 0.035), fur, e, 0, 0.09, 0);
-      part(ellipsoid(0.012, 0.08, 0.02), pink, e, 0, 0.09, 0.012);
-      return e;
-    });
-    consolidate(this.root);
+    this.body = joint(this.root, 0, 0.13, 0);
+    this.head = joint(this.body, 0, 0.07, 0.12);
+    this.hind = [-1, 1].map((sx) => joint(this.body, sx * 0.06, -0.07, -0.06));
+    this.front = [-1, 1].map((sx) => joint(this.body, sx * 0.04, -0.05, 0.09));
+    this.ears = [-1, 1].map((sx) => joint(this.head, sx * 0.022, 0.04, -0.02));
+    dress('rabbit', this.root, [this.body, this.head, ...this.hind, ...this.front, ...this.ears], coatOf('rabbit', fur), [0.17, 0, 0.3]);
     this.home = home; this.R = R;
     this.p = { x: home.x + (R() - 0.5) * 6, z: home.z + (R() - 0.5) * 6 };
     this.y = heightAt(this.p.x, this.p.z);

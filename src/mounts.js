@@ -5,18 +5,11 @@
 import * as THREE from 'three';
 import { Goat } from './animals.js';
 import { Elephant } from './wildlife.js';
+import { backTop, backcloth, clothTrim } from './species.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const mat = (c, r = 0.85) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
 const noRng = () => 0.5;
-
-// the top of the animal's back at (0, z): cast a ray down onto it
-function backTop(root, z) {
-  root.updateMatrixWorld(true);
-  const rc = new THREE.Raycaster(V(0, 10, z), V(0, -1, 0));
-  const hit = rc.intersectObject(root, true)[0];
-  return hit ? hit.point.y : 2;
-}
 
 export class AnimalMount {
   constructor(kind) {
@@ -36,18 +29,18 @@ export class AnimalMount {
     for (const l of A.legs) { l.hip.rotation.x = 0; if (l.knee) l.knee.rotation.x = 0; }
     const holder = new THREE.Group();
     holder.add(model);
-    const top = backTop(holder, this.seatZ * model.scale.z);
+    const top = (backTop(A, this.seatZ) + (kind === 'elephant' ? 0.03 : 0.05)) * model.scale.y;
     model.position.z = -this.seatZ * model.scale.z; // the seat sits over the root's origin
     this.root.add(holder);
     const seatY = top + (kind === 'elephant' ? 0.06 : 0.02);
     if (kind === 'elephant') {
-      // a quilted cloth over the neck and shoulders, red with a gold border, and the mahout's rope
-      const cloth = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.32).scale(0.62, 0.3, 0.7), mat('#a8202a', 0.8));
-      cloth.position.set(0, seatY - 0.3, 0); this.root.add(cloth);
-      const border = new THREE.Mesh(new THREE.TorusGeometry(1, 0.03, 5, 28).rotateX(Math.PI / 2).scale(0.55, 1, 0.6), mat('#e0a82a', 0.5));
-      border.position.set(0, seatY - 0.22, 0); this.root.add(border);
-      const rope = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.025, 6, 22).rotateY(Math.PI / 2), mat('#c8b080', 0.95));
-      rope.position.set(0, seatY - 0.45, 0.32); this.root.add(rope);
+      // a quilted cloth over the neck and shoulders, red with a gold border, and the mahout's rope behind the ears
+      const add = (g, m) => { const o = new THREE.Mesh(g, m); o.castShadow = true; A.body.add(o); };
+      const cloth = backcloth(A, { z0: 0.28, z1: 0.92, a: 1.25, lift: 0.03, nz: 12, na: 20 });
+      const red = mat('#a8202a', 0.85); red.side = THREE.DoubleSide;
+      add(cloth, red); add(clothTrim(cloth, 12, 20, 0.022), mat('#e0a82a', 0.5));
+      const pad = backcloth(A, { z0: 0.42, z1: 0.8, a: 0.62, lift: 0.055, nz: 8, na: 10 }), green = mat('#2e6b4a', 0.9); green.side = THREE.DoubleSide; add(pad, green); add(clothTrim(pad, 8, 10, 0.03), mat('#e0a82a', 0.5));
+      add(clothTrim(backcloth(A, { z0: 0.94, z1: 0.96, a: 3.1, lift: 0.02, nz: 1, na: 30 }), 1, 30, 0.02), mat('#c8b080', 0.95));
     }
     this.L = { saddle: V(0, seatY, 0), bar: V(0, seatY + (kind === 'elephant' ? 0.12 : 0.28), kind === 'elephant' ? 0.38 : 0.42) };
     this.camLift = seatY - 0.75; // the follow camera looks at the rider up there, not at the ground
@@ -70,7 +63,7 @@ export class AnimalMount {
       const off = this.kind === 'camel' ? (l.hip.position.x > 0 ? 0 : Math.PI) : l.ph + (l.front ? 0 : Math.PI / 2);
       const sw = Math.sin(this.phase + off);
       l.hip.rotation.x = sw * 0.38 * walk;
-      if (l.knee) l.knee.rotation.x = (l.front ? 1 : -1) * Math.max(0, Math.cos(this.phase + off)) * 0.45 * walk;
+      if (l.knee) l.knee.rotation.x = Math.max(0, -Math.cos(this.phase + off)) * 0.6 * walk;
     });
     // the body rolls and bobs with the gait; the head nods; the tail swishes; the elephant flaps its ears and
     // swings its trunk

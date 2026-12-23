@@ -2,9 +2,9 @@
 // and a wolf pack on the far side. They keep away from the villages, but don't get too close.
 import * as THREE from 'three';
 import { heightAt, groundHeight, riverX, RIVER_HALF, WATER_Y, resolveCollisions, WILD, warpR, JUNGLE_HOMES, layout } from './world.js';
-import { quadruped, eyes, consolidate, gaitPolish, headShape, Peacock, Rabbit, Goat } from './animals.js';
-import { ellipsoid, limb, limbZ, bodyZ, taperTube, lathe, furMat } from './shapes.js';
-import { kept } from './mats.js';
+import { gaitPolish, foldLegs, Peacock, Rabbit, Goat } from './animals.js';
+import { make, coatOf, dress } from './species.js';
+import { ellipsoid, taperTube, furMat } from './shapes.js';
 import { rng } from './noise.js';
 import { onDemand, adopt } from './ondemand.js';
 
@@ -18,115 +18,19 @@ function part(geo, m, parent, x = 0, y = 0, z = 0) {
 }
 const damp = (dt, r) => 1 - Math.exp(-dt * r);
 const wrap = (a) => ((((a + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
-const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
-
-const tigerCoat = kept(() => {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 512;
-  const g = c.getContext('2d');
-  const grd = g.createLinearGradient(0, 0, 256, 0);
-  grd.addColorStop(0, '#e9e2d2'); grd.addColorStop(0.22, '#d77a22'); grd.addColorStop(0.5, '#c8661a'); grd.addColorStop(0.78, '#d77a22'); grd.addColorStop(1, '#e9e2d2');
-  g.fillStyle = grd; g.fillRect(0, 0, 256, 512);
-  const R = rng(77);
-  g.fillStyle = '#16110d';
-  for (let y = 10; y < 512; y += 22 + R() * 10) {
-    // a stripe wraps from the spine (u = 0.5) down each flank, thinning and forking
-    for (const side of [-1, 1]) {
-      g.beginPath();
-      const w = 5 + R() * 6, len = 70 + R() * 40;
-      g.moveTo(128, y);
-      g.bezierCurveTo(128 + side * len * 0.4, y + (R() - 0.5) * 18, 128 + side * len * 0.8, y + (R() - 0.3) * 24, 128 + side * len, y + 10 + R() * 12);
-      g.lineTo(128 + side * len - side * 3, y + 14 + R() * 10);
-      g.bezierCurveTo(128 + side * len * 0.7, y + w + 6, 128 + side * len * 0.35, y + w, 128, y + w);
-      g.fill();
-    }
-  }
-  return tex(c);
-});
-const leopardCoat = kept(() => {
-  // golden fur covered in rosettes: broken dark rings with a tawny centre
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 512;
-  const g = c.getContext('2d');
-  const grd = g.createLinearGradient(0, 0, 256, 0);
-  grd.addColorStop(0, '#efe4cc'); grd.addColorStop(0.24, '#d8a24a'); grd.addColorStop(0.5, '#c88e3a'); grd.addColorStop(0.76, '#d8a24a'); grd.addColorStop(1, '#efe4cc');
-  g.fillStyle = grd; g.fillRect(0, 0, 256, 512);
-  const R = rng(99);
-  for (let i = 0; i < 260; i++) {
-    const x = 30 + R() * 196, y = R() * 512, r = 5 + R() * 6;
-    g.fillStyle = '#b8782a'; g.beginPath(); g.arc(x, y, r * 0.7, 0, 7); g.fill();
-    g.strokeStyle = '#1a140e'; g.lineWidth = 2.6;
-    for (let k = 0; k < 4; k++) { const a0 = (k / 4) * Math.PI * 2 + R(); g.beginPath(); g.arc(x, y, r, a0, a0 + 1.1); g.stroke(); }
-  }
-  return tex(c);
-});
-const crocSkin = kept(() => {
-  const c = document.createElement('canvas');
-  c.width = 128; c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#4a4a32'; g.fillRect(0, 0, 128, 256);
-  for (let y = 0; y < 256; y += 8) for (let x = 0; x < 128; x += 8) {
-    const v = 50 + ((x * 7 + y * 13) % 23);
-    g.fillStyle = `rgb(${v + 10},${v + 12},${v - 8})`;
-    g.fillRect(x + 1, y + 1, 6, 6);
-  }
-  const grd = g.createLinearGradient(0, 0, 128, 0);
-  grd.addColorStop(0, 'rgba(190,180,130,0.7)'); grd.addColorStop(0.25, 'rgba(0,0,0,0)'); grd.addColorStop(0.75, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(190,180,130,0.7)');
-  g.fillStyle = grd; g.fillRect(0, 0, 128, 256);
-  return tex(c);
-});
 
 // ---------------- mugger crocodile ----------------
-class Crocodile {
+export class Crocodile {
   constructor(z, side, R) {
-    const skin = new THREE.MeshStandardMaterial({ map: crocSkin(), roughness: 0.6 });
-    const dark = mat('#2f3020', 0.7), belly = mat('#b8ae84', 0.8), tooth = mat('#f2ecd8', 0.4), eye = mat('#c8a43a', 0.3, { emissive: '#3a2a08' });
+    const joint = (p, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
     this.root = new THREE.Group();
-    this.body = new THREE.Group();
-    this.body.position.y = 0.18;
-    this.root.add(this.body);
-    part(bodyZ([[0, -0.55], [0.16, -0.45], [0.27, -0.2], [0.3, 0.15], [0.26, 0.45], [0.16, 0.62], [0, 0.68]], 18).scale(1, 0.42, 1), skin, this.body);
-    part(ellipsoid(0.27, 0.06, 0.55), belly, this.body, 0, -0.09, 0.05);
-    for (let i = 0; i < 9; i++) for (const sx of [-0.08, 0.08]) part(new THREE.ConeGeometry(0.03, 0.05, 4), dark, this.body, sx, 0.12, -0.45 + i * 0.12);
-    // tail in three swinging segments
-    this.tail = [];
-    let parent = this.body, z0 = -0.5;
-    for (let i = 0; i < 3; i++) {
-      const seg = new THREE.Group();
-      seg.position.set(0, 0, z0);
-      parent.add(seg);
-      const r0 = 0.15 - i * 0.045, r1 = 0.11 - i * 0.04, L = 0.55;
-      part(limbZ(r0, Math.max(0.015, r1), L, 10).rotateY(Math.PI).scale(0.75, 0.6, 1), skin, seg);
-      for (let k = 0; k < 4; k++) part(new THREE.ConeGeometry(0.022, 0.05, 4), dark, seg, 0, r0 * 0.55, -0.1 - k * 0.12);
-      this.tail.push(seg);
-      parent = seg; z0 = -L;
-    }
-    // head: flat broad snout, a hinged lower jaw with teeth
-    this.head = new THREE.Group();
-    this.head.position.set(0, 0.03, 0.62);
-    this.body.add(this.head);
-    part(ellipsoid(0.16, 0.08, 0.16), skin, this.head, 0, 0.02, 0.05);
-    part(limbZ(0.12, 0.06, 0.42, 12).scale(1, 0.35, 1), skin, this.head, 0, 0.01, 0.12);
-    for (const sx of [-1, 1]) {
-      part(new THREE.SphereGeometry(0.025, 8, 6), eye, this.head, sx * 0.07, 0.08, 0.06);
-      for (let k = 0; k < 6; k++) part(new THREE.ConeGeometry(0.008, 0.03, 4).rotateX(Math.PI), tooth, this.head, sx * (0.09 - k * 0.01), -0.02, 0.18 + k * 0.06);
-    }
-    this.jaw = new THREE.Group();
-    this.jaw.position.set(0, -0.02, 0.08);
-    this.head.add(this.jaw);
-    part(limbZ(0.11, 0.05, 0.42, 12).scale(1, 0.25, 1), belly, this.jaw, 0, -0.02, 0.04);
-    for (const sx of [-1, 1]) for (let k = 0; k < 5; k++) part(new THREE.ConeGeometry(0.008, 0.03, 4), tooth, this.jaw, sx * (0.08 - k * 0.01), 0.0, 0.12 + k * 0.06);
-    // splayed legs
-    this.legs = [];
-    for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
-      const hip = new THREE.Group();
-      hip.position.set(sx * 0.24, -0.04, sz * 0.32);
-      this.body.add(hip);
-      part(limbZ(0.06, 0.04, 0.22, 8).rotateY(sx * Math.PI / 2).rotateZ(-sx * 0.5), skin, hip);
-      part(ellipsoid(0.06, 0.02, 0.07), dark, hip, sx * 0.2, -0.12, 0.03);
-      this.legs.push({ hip, sx, sz });
-    }
-    consolidate(this.root);
+    this.body = joint(this.root, 0, 0.18, 0);
+    this.tail = []; // three swinging segments
+    for (let i = 0, p = this.body; i < 3; i++) { p = joint(p, 0, 0, i ? -0.55 : -0.5); this.tail.push(p); }
+    this.head = joint(this.body, 0, 0.03, 0.62);
+    this.jaw = joint(this.head, 0, -0.02, 0.08);
+    this.legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => ({ hip: joint(this.body, sx * 0.2, -0.03, sz * 0.32), sx, sz }));
+    dress('croc', this.root, [this.body, this.head, this.jaw, ...this.tail, ...this.legs.map((l) => l.hip)], coatOf('croc'), [0.2, -0.45, 1.8]);
     this.root.scale.setScalar(1.25);
     this.z = z;
     this.side = side;
@@ -203,42 +107,10 @@ class Crocodile {
 }
 
 // ---------------- tiger ----------------
-class Tiger {
+export class Tiger {
   constructor(home, R, kind = 'tiger') {
     this.kind = kind;
-    const lion = kind === 'lion' || kind === 'lioness';
-    const coat = lion ? mat('#c39a5e', 0.9) : furMat('#ffffff', { rough: 0.85, map: kind === 'leopard' ? leopardCoat() : tigerCoat() });
-    const orange = lion ? mat('#c39a5e', 0.9) : mat('#d06a1e', 0.85), white = mat(lion ? '#e3cfa6' : '#efe8d8', 0.85), dark = mat('#16110d', 0.6), nose = mat(lion ? '#7a4a3a' : '#c88a7a', 0.6);
-    const q = quadruped({ L: 1.15, r: 0.27, legH: 0.74, legR: 0.07, coat, belly: white, hoof: 'paw', sock: orange, deep: 1.1, neckLen: 0.28, neckTilt: 1.0, neckR: 0.17 });
-    Object.assign(this, q);
-    const h = this.head;
-    part(ellipsoid(0.2, 0.18, 0.19), orange, h, 0, 0.02, 0.02);
-    part(ellipsoid(0.13, 0.09, 0.12), white, h, 0, -0.07, 0.15);
-    part(ellipsoid(0.05, 0.035, 0.03), nose, h, 0, -0.03, 0.26);
-    for (const sx of [-1, 1]) {
-      part(ellipsoid(0.08, 0.06, 0.05), white, h, sx * 0.09, -0.05, 0.17);
-      part(ellipsoid(0.055, 0.06, 0.025), orange, h, sx * 0.13, 0.17, -0.04);
-      part(ellipsoid(0.04, 0.045, 0.015), dark, h, sx * 0.13, 0.17, -0.065);
-      if (!lion) for (let k = 0; k < 3; k++) part(ellipsoid(0.015, 0.006, 0.06), dark, h, sx * (0.17 + k * 0.005), 0.06 - k * 0.04, 0.06).rotation.z = sx * 0.3;
-    }
-    eyes(h, 0.08, 0.06, 0.16, 0.018);
-    this.jaw = new THREE.Group();
-    this.jaw.position.set(0, -0.11, 0.08);
-    h.add(this.jaw);
-    part(ellipsoid(0.09, 0.03, 0.11), white, this.jaw, 0, -0.01, 0.06);
-    part(ellipsoid(0.07, 0.015, 0.08), mat('#8a2a2a', 0.5), this.jaw, 0, 0.015, 0.06);
-    const tailMat = coat;
-    part(taperTube([[0, 0, 0], [0, -0.25, -0.15], [0, -0.55, -0.2], [0, -0.75, -0.05]], 0.05, 0.035), tailMat, this.tail);
-    part(new THREE.SphereGeometry(lion ? 0.07 : 0.045, 8, 6), lion ? mat('#4a2e18', 0.95) : dark, this.tail, 0, -0.77, -0.03);
-    if (kind === 'lion') {
-      // the mane: a big shaggy ruff round the head and down the neck and chest
-      const mane = mat('#6b4322', 0.98), mane2 = mat('#8a5a2c', 0.98);
-      part(ellipsoid(0.33, 0.34, 0.24), mane, h, 0, 0.0, -0.1);
-      part(ellipsoid(0.28, 0.3, 0.2), mane2, h, 0, 0.06, -0.02);
-      part(ellipsoid(0.26, 0.34, 0.3), mane, this.neck, 0, 0.12, 0.08);
-      part(ellipsoid(0.2, 0.26, 0.2), mane2, this.body, 0, 0.0, 0.62);
-    }
-    consolidate(this.root);
+    Object.assign(this, make(kind));
     if (kind === 'leopard') this.root.scale.setScalar(0.72);
     if (kind === 'lion') this.root.scale.setScalar(1.08);
     if (kind === 'lioness') this.root.scale.setScalar(0.94);
@@ -336,47 +208,24 @@ function animateCat(a, dt, rest, crouch, legH) {
   const amp = Math.min(1, a.speed * 0.9) * (0.5 + gallop * 0.35);
   for (const l of a.legs) {
     const ph = a.phase + (gallop > 0.5 ? (l.front ? 0 : Math.PI * 0.8) : l.ph);
-    l.hip.rotation.x = Math.sin(ph) * amp * (1 - r) + (l.front ? -1.4 : -1.25) * r + (l.front ? 0.2 : -0.3) * c * (1 - r);
-    l.knee.rotation.x = Math.max(0, -Math.cos(ph)) * 0.9 * Math.min(1, a.speed) * (1 - r) + (l.front ? 0.1 : 2.4) * r + (l.front ? 0.4 : 0.6) * c * (1 - r);
+    l.hip.rotation.x = Math.sin(ph) * amp + (l.front ? 0.2 : -0.3) * c;
+    l.knee.rotation.x = Math.max(0, -Math.cos(ph)) * 0.9 * Math.min(1, a.speed) + (l.front ? 0.4 : 0.6) * c;
   }
-  a.body.position.y = legH * (1 - r) * (1 - c * 0.22) + 0.24 * r + Math.abs(Math.sin(a.phase)) * 0.03 * (1 - r);
+  a.body.position.y = legH * (1 - r) * (1 - c * 0.22) + a.lieH * r + Math.abs(Math.sin(a.phase)) * 0.03 * (1 - r);
   a.body.rotation.x = -gallop * Math.sin(a.phase * 2) * 0.05;
   a.neck.rotation.x = r * 0.35 + c * 0.35 + Math.sin(a.t * 0.7) * 0.04;
   a.tail.rotation.x = 0.3 + Math.sin(a.t * 1.2) * 0.2;
   a.tail.rotation.z = Math.sin(a.t * (c ? 3 : 0.9)) * (c ? 0.4 : 0.25);
   gaitPolish(a, dt, legH);
+  foldLegs(a, r);
 }
 
 // ---------------- wolf pack ----------------
-const hyenaCoat = kept(() => {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
-  const g = c.getContext('2d'); g.fillStyle = '#a89068'; g.fillRect(0, 0, 256, 256);
-  const R = rng(91); g.fillStyle = '#3a2c1e';
-  for (let i = 0; i < 150; i++) { g.beginPath(); g.ellipse(R() * 256, R() * 256, 4 + R() * 5, 3 + R() * 4, R() * 3, 0, 7); g.fill(); }
-  return tex(c);
-});
-class Wolf {
+export class Wolf {
   constructor(home, R, leader = null, i = 0, kind = 'wolf') {
     this.kind = kind;
-    const hy = kind === 'hyena', jk = kind === 'jackal';
-    // (the golden jackal: smaller, sandy gold with a grizzled saddle and a pale throat)
-    const coat = hy ? furMat('#ffffff', { rough: 0.95, map: hyenaCoat() }) : jk ? mat(['#b98a4e', '#a87c46', '#c29458'][i % 3], 0.95) : mat(['#7a746a', '#8a8378', '#5f5a52'][i % 3], 0.95), pale = mat(hy ? '#c4b08a' : jk ? '#e8d6b0' : '#d8d2c4', 0.95), dark = mat('#2a2622', 0.7);
-    const q = quadruped({ L: 0.72, r: 0.17, legH: 0.6, legR: 0.035, coat, belly: pale, hoof: 'paw', sock: pale, deep: 1.15, neckLen: 0.2, neckTilt: 0.7, neckR: 0.09 });
-    Object.assign(this, q);
-    const h = this.head;
-    part(ellipsoid(0.1, 0.09, 0.11), coat, h, 0, 0.02, 0);
-    part(limbZ(0.06, 0.035, 0.17, 12), pale, h, 0, -0.03, 0.06);
-    part(ellipsoid(0.025, 0.02, 0.02), dark, h, 0, -0.02, 0.235);
-    for (const sx of [-1, 1]) { const e = hy ? part(ellipsoid(0.05, 0.06, 0.02), dark, h, sx * 0.07, 0.11, -0.03) : part(new THREE.ConeGeometry(0.045, 0.12, 8).scale(1, 1, 0.4), coat, h, sx * 0.055, 0.11, -0.03); e.rotation.z = -sx * 0.2; }
-    if (hy) { part(ellipsoid(0.12, 0.11, 0.12), coat, h, 0, 0.02, -0.02); part(ellipsoid(0.04, 0.12, 0.2), dark, this.neck, 0, 0.12, 0.02); } // a broad head, and the bristly mane along the neck
-    eyes(h, 0.045, 0.04, 0.08, 0.012);
-    this.jaw = new THREE.Group();
-    this.jaw.position.set(0, -0.06, 0.06);
-    h.add(this.jaw);
-    part(limbZ(0.04, 0.025, 0.15, 8).scale(1, 0.5, 1), pale, this.jaw);
-    part(taperTube([[0, 0, 0], [0, -0.12, -0.12], [0, -0.3, -0.18], [0, -0.42, -0.14]], 0.06, 0.04), coat, this.tail);
-    if (jk) part(ellipsoid(0.035, 0.06, 0.035), dark, this.tail, 0, -0.42, -0.14); // the dark tip of the brush
-    consolidate(this.root);
+    const jk = kind === 'jackal'; // (the golden jackal: smaller, sandy gold with a grizzled saddle and a pale throat)
+    Object.assign(this, make(kind, (jk ? ['#b98a4e', '#a87c46', '#c29458'] : ['#7a746a', '#8a8378', '#5f5a52'])[i % 3]));
     if (jk) this.root.scale.setScalar(0.74);
     this.home = home; this.R = R; this.leader = leader; this.i = i;
     this.p = { x: home.x + (R() - 0.5) * 6, z: home.z + (R() - 0.5) * 6 };
@@ -433,52 +282,13 @@ class Wolf {
     this.howl -= dt;
     if (this.howl > 0) { this.neck.rotation.x = -1.0; this.jaw.rotation.x = 0.4; }
     else this.jaw.rotation.x = this.state === 'circle' ? 0.15 + Math.abs(Math.sin(this.t * 4)) * 0.15 : 0;
-    // sitting wolves keep their front legs straight
-    if (this.restB > 0.5) for (const l of this.legs) if (l.front) { l.hip.rotation.x = 0.1; l.knee.rotation.x = 0; }
   }
 }
 
 // ---------------- Asian elephants ----------------
 export class Elephant {
   constructor(home, R, scale = 1, leader = null, tusks = false) {
-    // (bare, creased skin, not fur: a plain surface that takes the world's fine grain)
-    const skin = mat('#6f6a66', 0.8), dark = mat('#4e4a47', 0.8), pink = mat('#8a6a62', 0.9), ivory = mat('#ece4d0', 0.4);
-    const q = quadruped({ L: 2.1, r: 0.85, legH: 1.75, legR: 0.2, coat: skin, belly: dark, hoof: 'paw', sock: skin, deep: 1.1, wide: 0.95, neckLen: 0.3, neckTilt: 1.3, neckR: 0.55 });
-    Object.assign(this, q);
-    // domed back and the big head
-    part(ellipsoid(0.7, 0.45, 0.9), skin, this.body, 0, 0.52, 0.15);
-    const h = this.head;
-    part(ellipsoid(0.55, 0.62, 0.55), skin, h, 0, 0.15, 0.15);
-    part(ellipsoid(0.22, 0.22, 0.18), skin, h, -0.2, 0.55, 0.18);
-    part(ellipsoid(0.22, 0.22, 0.18), skin, h, 0.2, 0.55, 0.18);
-    eyes(h, 0.42, 0.18, 0.42, 0.035);
-    // ears: big floppy fans that flap
-    this.ears = [-1, 1].map((sx) => {
-      const e = new THREE.Group();
-      e.position.set(sx * 0.42, 0.3, 0.0);
-      h.add(e);
-      part(ellipsoid(0.05, 0.42, 0.34), skin, e, sx * 0.04, -0.12, -0.25);
-      part(ellipsoid(0.03, 0.36, 0.28), pink, e, sx * 0.015, -0.12, -0.2);
-      return e;
-    });
-    // trunk: a chain of tapering segments that sways and curls
-    this.trunk = [];
-    let parent = h, y0 = -0.2, z0 = 0.62;
-    for (let i = 0; i < 7; i++) {
-      const seg = new THREE.Group();
-      seg.position.set(0, y0, z0);
-      parent.add(seg);
-      const r0 = 0.2 - i * 0.022, r1 = 0.18 - i * 0.022, L = 0.26;
-      part(limb(r0, r1, L, 10), skin, seg);
-      // the folds ringing the trunk
-      part(new THREE.TorusGeometry(r0 - 0.014, 0.007, 4, 14).rotateX(Math.PI / 2), dark, seg, 0, -0.13, 0);
-      this.trunk.push(seg);
-      parent = seg; y0 = -L; z0 = 0;
-    }
-    if (tusks) for (const sx of [-1, 1]) part(taperTube([[0, 0, 0], [sx * 0.04, -0.3, 0.2], [sx * 0.08, -0.4, 0.45]], 0.06, 0.025), ivory, h, sx * 0.2, -0.15, 0.55);
-    part(taperTube([[0, 0, 0], [0, -0.5, -0.1], [0, -0.9, -0.08]], 0.05, 0.03), skin, this.tail);
-    part(ellipsoid(0.05, 0.12, 0.05), dark, this.tail, 0, -0.98, -0.08);
-    consolidate(this.root);
+    Object.assign(this, make(tusks ? 'tusker' : 'elephant'));
     this.root.scale.setScalar(scale);
     this.scale = scale;
     this.home = home; this.R = R; this.leader = leader;
@@ -545,66 +355,13 @@ export class Elephant {
 // ---------------- grazing herds: wild buffalo in the valley meadow, rhinos on the hills ----------------
 // They graze and wander near home. Come too close and they snort and face you; the bull buffalo and the
 // rhinos will make a short charge if you keep coming; the rest trot off.
-class Grazer {
+export class Grazer {
   constructor(home, R, kind, leader = null, scale = 1) {
     this.kind = kind; this.home = home; this.R = R; this.leader = leader; this.scale = scale;
-    if (kind === 'bear') { this.buildBear(R, scale); return; }
-    const rh = kind === 'rhino';
-    const coat = mat(rh ? '#7c7570' : ['#26221f', '#2e2925', '#211d1b'][Math.floor(R() * 3)], 0.95);
-    const dark = mat(rh ? '#5e5853' : '#151312', 0.9), horn = mat(rh ? '#4a443e' : '#3a342e', 0.5), pink = mat(rh ? '#8a7068' : '#3a2f2a', 0.8);
-    const q = rh
-      ? quadruped({ L: 2.0, r: 0.72, legH: 0.72, legR: 0.16, coat, belly: dark, hoof: 'paw', sock: coat, deep: 1.05, wide: 0.98, neckLen: 0.26, neckTilt: 1.55, neckR: 0.44 })
-      : quadruped({ L: 1.55, r: 0.5, legH: 0.92, legR: 0.085, coat, belly: coat, hoof: '#141210', deep: 1.15, neckLen: 0.34, neckTilt: 1.2, neckR: 0.29 });
-    Object.assign(this, q);
-    const h = this.head;
-    if (rh) {
-      // the Indian rhino: folds of armour-like skin over shoulder and rump, a long head with one horn
-      part(ellipsoid(0.8, 0.62, 0.5), coat, this.body, 0, 0.1, 0.55);
-      part(ellipsoid(0.77, 0.64, 0.58), coat, this.body, 0, 0.1, -0.62);
-      part(ellipsoid(0.82, 0.08, 0.06), dark, this.body, 0, 0.18, 0.08).rotation.z = Math.PI / 2;
-      for (let k = 0; k < 18; k++) part(new THREE.SphereGeometry(0.035, 5, 4), dark, this.body, (R() - 0.5) * 1.2, -0.1 + R() * 0.5, (R() - 0.5) * 1.6); // the knobbly hide
-      const hd = part(ellipsoid(0.24, 0.27, 0.5), coat, h, 0, -0.05, 0.25); hd.rotation.x = 0.35;
-      part(ellipsoid(0.17, 0.15, 0.14), pink, h, 0, -0.2, 0.62);
-      const hn = part(new THREE.ConeGeometry(0.1, 0.38, 10), horn, h, 0, 0.0, 0.66); hn.rotation.x = 0.25;
-      for (const sx of [-1, 1]) { const e = part(new THREE.ConeGeometry(0.07, 0.18, 8), coat, h, sx * 0.14, 0.24, -0.12); e.rotation.z = -sx * 0.4; }
-      eyes(h, 0.2, 0.06, 0.25, 0.02);
-      part(taperTube([[0, 0, 0], [0, -0.25, -0.05], [0, -0.45, -0.02]], 0.05, 0.03), coat, this.tail);
-    } else {
-      // the wild water buffalo: a heavy dark body, a long face and great swept-back crescent horns
-      part(ellipsoid(0.2, 0.22, 0.36), coat, h, 0, 0, 0.12);
-      part(ellipsoid(0.16, 0.14, 0.13), pink, h, 0, -0.1, 0.4);
-      for (const sx of [-1, 1]) {
-        part(taperTube([[0, 0, 0], [sx * 0.32, 0.06, -0.08], [sx * 0.58, 0.18, -0.3], [sx * 0.6, 0.4, -0.48]], 0.075 * (scale > 1 ? 1.15 : 1), 0.02), horn, h, sx * 0.12, 0.17, 0.02);
-        const e = part(ellipsoid(0.1, 0.05, 0.03), coat, h, sx * 0.21, 0.08, -0.02); e.rotation.z = sx * 0.4;
-      }
-      eyes(h, 0.15, 0.06, 0.24, 0.018);
-      part(taperTube([[0, 0, 0], [0, -0.4, -0.06], [0, -0.7, -0.04]], 0.04, 0.02), coat, this.tail);
-      part(ellipsoid(0.05, 0.1, 0.05), dark, this.tail, 0, -0.75, -0.04);
-    }
-    consolidate(this.root);
+    Object.assign(this, kind === 'buffalo' ? make('wildBuffalo', ['#2e2a27', '#36312d', '#292522'][Math.floor(R() * 3)]) : make(kind));
     this.root.scale.setScalar(scale);
-    this.legH = rh ? 0.72 : 0.92;
+    this.legH = this.H;
     this.p = { x: home.x + (R() - 0.5) * 14, z: home.z + (R() - 0.5) * 14 };
-    this.y = heightAt(this.p.x, this.p.z);
-    this.facing = R() * 6; this.speed = 0; this.phase = R() * 6; this.t = R() * 10;
-    this.state = 'graze'; this.timer = 4 + R() * 10; this.restB = 0; this.target = null; this.cool = 0;
-  }
-  // the sloth bear: a shaggy black coat, a long pale snout, a white V on the chest, big curved claws
-  buildBear(R, scale) {
-    const coat = furMat('#16120f', { rough: 1 }), pale = mat('#cdbb9c', 0.9), dark = mat('#0c0a08', 0.5), claw = mat('#d8ccb4', 0.5);
-    Object.assign(this, quadruped({ L: 1.0, r: 0.42, legH: 0.55, legR: 0.085, coat, belly: coat, hoof: 'paw', sock: coat, deep: 1.18, wide: 1.0, neckLen: 0.2, neckTilt: 1.25, neckR: 0.26 }));
-    part(ellipsoid(0.5, 0.42, 0.55), coat, this.body, 0, 0.08, 0.25); // the shaggy mane over the shoulders
-    const hs = headShape({ len: 0.36, w: 0.15, h: 0.14, muzzleW: 0.07, muzzleH: 0.07, drop: 0.22, coat, noseM: dark }); hs.rotation.x = 0.35; this.head.add(hs);
-    part(ellipsoid(0.075, 0.06, 0.12), pale, this.head, 0, -0.08, 0.26); // the pale muzzle
-    for (const sx of [-1, 1]) part(new THREE.SphereGeometry(0.06, 10, 8).scale(1, 1, 0.5), coat, this.head, sx * 0.12, 0.12, -0.04);
-    eyes(this.head, 0.07, 0.04, 0.12, 0.012);
-    part(new THREE.TorusGeometry(0.13, 0.025, 6, 16, Math.PI * 0.8).rotateZ(Math.PI * 1.1), pale, this.neck, 0, 0.05, 0.25); // the white V on the chest
-    for (const l of this.legs) for (let k = 0; k < 3; k++) part(new THREE.ConeGeometry(0.012, 0.07, 4).rotateX(1.9), claw, l.ankle, (k - 1) * 0.03, -0.36, 0.07);
-    consolidate(this.root);
-    this.root.scale.setScalar(scale);
-    this.legH = 0.55;
-    const home = this.home;
-    this.p = { x: home.x + (R() - 0.5) * 10, z: home.z + (R() - 0.5) * 10 };
     this.y = heightAt(this.p.x, this.p.z);
     this.facing = R() * 6; this.speed = 0; this.phase = R() * 6; this.t = R() * 10;
     this.state = 'graze'; this.timer = 4 + R() * 10; this.restB = 0; this.target = null; this.cool = 0;
@@ -655,28 +412,22 @@ class Grazer {
     animateCat(this, dt, 0, 0, this.legH);
     // grazing: head down to the grass now and then, a flick of the tail
     const graze = this.state === 'graze' ? Math.max(0, Math.sin(this.t * 0.5 + this.phase)) : 0;
-    this.neck.rotation.x = graze * 0.9 + (this.state === 'warn' || this.state === 'charge' ? -0.15 : 0.05);
+    this.neck.rotation.x = graze * (this.graze?.rot ?? 0.9) * 0.95 + (this.state === 'warn' || this.state === 'charge' ? -0.15 : 0.05);
     if (this.home.water && this.state === 'graze') { const W = this.home.water; this.facing += wrap(Math.atan2(W.x - this.p.x, W.z - this.p.z) - this.facing) * damp(dt, 1.5); }
     this.tail.rotation.z = Math.sin(this.t * 1.7) * 0.35;
   }
 }
 
 // ---------------- a troop of langurs: grey with black faces and long tails ----------------
-class Monkey {
+export class Monkey {
+  // sitting on its haunches: the back upright, knees up either side, the hands resting on them
+  squat(r) {
+    this.body.rotation.x = -0.95 * r; this.body.position.y = 0.3 * (1 - r) + 0.215 * r;
+    for (const l of this.legs) { const P = l.front ? [0.45, -0.5, 0.5] : [-0.62, 1.75, -0.35]; [l.hip, l.knee, l.ankle].forEach((j, i) => { j.rotation.x += (P[i] - j.rotation.x) * r; }); }
+  }
   constructor(home, R, i, perch = null) {
     this.home = home; this.R = R; this.i = i; this.perch = perch;
-    const coat = mat(i % 4 === 3 ? '#b49a74' : '#b9b2a4', 0.95), face = mat('#1a1715', 0.6), pale = mat('#e2ddd2', 0.95);
-    const q = quadruped({ L: 0.36, r: 0.12, legH: 0.3, legR: 0.028, coat, belly: pale, hoof: 'paw', sock: face, deep: 1.05, neckLen: 0.07, neckTilt: 0.4, neckR: 0.06 });
-    Object.assign(this, q);
-    const h = this.head;
-    part(ellipsoid(0.085, 0.085, 0.08), coat, h, 0, 0.03, 0);
-    part(ellipsoid(0.06, 0.06, 0.04), face, h, 0, 0.01, 0.06);
-    part(ellipsoid(0.1, 0.03, 0.06), pale, h, 0, 0.09, -0.01); // the pale brow fringe
-    for (const sx of [-1, 1]) part(ellipsoid(0.02, 0.025, 0.01), face, h, sx * 0.08, 0.03, 0);
-    eyes(h, 0.025, 0.035, 0.09, 0.008);
-    // the long tail, held up in a loose curve
-    part(taperTube([[0, 0, 0], [0, 0.15, -0.2], [0, 0.4, -0.35], [0, 0.6, -0.3], [0, 0.7, -0.15]], 0.02, 0.012), coat, this.tail);
-    consolidate(this.root);
+    Object.assign(this, make('monkey', i % 4 === 3 ? '#a8926e' : '#a9a294'));
     this.root.scale.setScalar(i === 0 ? 1.15 : i % 3 === 2 ? 0.7 : 1);
     this.p = perch ? { x: perch.x, z: perch.z } : { x: home.x + (R() - 0.5) * 10, z: home.z + (R() - 0.5) * 10 };
     this.y = perch ? perch.y : heightAt(this.p.x, this.p.z);
@@ -692,10 +443,9 @@ class Monkey {
       this.root.position.set(this.p.x, this.perch.y, this.p.z);
       this.root.rotation.y = this.facing + Math.sin(this.t * 0.3 + this.i) * 0.6;
       this.restB = 1;
-      for (const l of this.legs) { l.hip.rotation.x = l.front ? -0.9 : -1.4; l.knee.rotation.x = l.front ? 0.3 : 2.2; }
-      this.body.position.y = 0.14; this.body.rotation.x = -0.7;
+      this.squat(1);
       this.neck.rotation.x = 0.6 + Math.sin(this.t * 0.8) * 0.2;
-      this.tail.rotation.x = 2.6 + Math.sin(this.t) * 0.2;
+      this.tail.rotation.x = -1.7 + Math.sin(this.t) * 0.2;
       return;
     }
     let want = 0;
@@ -720,8 +470,8 @@ class Monkey {
     animateCat(this, dt, this.state === 'sit' ? 1 : 0, 0, 0.3);
     // hopping gait: a bound with each stride
     if (this.speed > 0.3) this.body.position.y += Math.abs(Math.sin(this.phase)) * 0.08;
-    if (this.state === 'sit') { this.body.rotation.x = -0.6; this.neck.rotation.x = 0.5 + Math.sin(this.t * 0.9) * 0.25; for (const l of this.legs) if (l.front) { l.hip.rotation.x = -0.3; l.knee.rotation.x = 0.2; } }
-    this.tail.rotation.x = (this.state === 'sit' ? 2.3 : 0.4) + Math.sin(this.t * 1.3) * 0.15;
+    if (this.restB > 0.01) { this.squat(this.restB); this.neck.rotation.x = this.restB * (0.5 + Math.sin(this.t * 0.9) * 0.25); }
+    this.tail.rotation.x = 0.4 - this.restB * 1.6 + Math.sin(this.t * 1.3) * 0.15;
   }
 }
 
@@ -799,90 +549,15 @@ class Snake {
 
 
 // ---------------- the jungle's grazers and browsers: spotted deer, zebras and giraffes ----------------
-function coatCanvas(draw, w = 256, h = 512) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return tex(c); }
-// (u runs round the body — the belly at both edges, the spine down the middle — and v along it)
-const chitalCoat = kept(() => coatCanvas((g, w, h) => {
-  const grd = g.createLinearGradient(0, 0, w, 0);
-  grd.addColorStop(0, '#efe6d4'); grd.addColorStop(0.2, '#c47a3c'); grd.addColorStop(0.5, '#a65a26'); grd.addColorStop(0.8, '#c47a3c'); grd.addColorStop(1, '#efe6d4');
-  g.fillStyle = grd; g.fillRect(0, 0, w, h);
-  g.fillStyle = 'rgba(60,34,18,0.7)'; g.fillRect(w * 0.485, 0, w * 0.03, h); // the dark line down the back
-  const R = rng(141); g.fillStyle = '#f6eedf';
-  for (let i = 0; i < 300; i++) { const u = 0.17 + R() * 0.66; if (Math.abs(u - 0.5) < 0.035) continue; g.beginPath(); g.ellipse(u * w, R() * h, 2.6 + R() * 2.4, 2.8 + R() * 2.6, R(), 0, 7); g.fill(); }
-}));
-const zebraCoat = kept(() => coatCanvas((g, w, h) => {
-  g.fillStyle = '#f3f0e8'; g.fillRect(0, 0, w, h);
-  g.fillStyle = '#131313';
-  const R = rng(151);
-  for (let y = 4; y < h; y += 17 + R() * 9) {
-    const th = 6.5 + R() * 5.5, wob = R() * 6;
-    g.beginPath();
-    // each band goes right round, wavy, thinning out under the belly
-    for (let x = 0; x <= w; x += 6) { const k = 0.25 + 0.75 * Math.sin((x / w) * Math.PI); g.lineTo(x, y + Math.sin(x * 0.045 + wob) * 5 - th * k * 0.5); }
-    for (let x = w; x >= 0; x -= 6) { const k = 0.25 + 0.75 * Math.sin((x / w) * Math.PI); g.lineTo(x, y + Math.sin(x * 0.045 + wob) * 5 + th * k * 0.5); }
-    g.closePath(); g.fill();
-  }
-}));
-const giraffeCoat = kept(() => coatCanvas((g, w, h) => {
-  g.fillStyle = '#efe0bc'; g.fillRect(0, 0, w, h);
-  const R = rng(161);
-  // big chestnut patches, each a rounded many-sided shape, with the pale net of lines between them
-  for (let y = -12; y < h + 24; y += 22) for (let x = -12; x < w + 24; x += 22) {
-    const cx = x + ((y / 22) % 2 ? 11 : 0) + (R() - 0.5) * 6, cy = y + (R() - 0.5) * 6, r = 8.2 + R() * 2.2;
-    g.fillStyle = ['#a8622c', '#94501f', '#b06d33'][Math.floor(R() * 3)];
-    g.beginPath();
-    for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.283 + R() * 0.3; g.lineTo(cx + Math.cos(a) * r * (0.82 + R() * 0.25), cy + Math.sin(a) * r * (0.82 + R() * 0.25)); }
-    g.closePath(); g.fill();
-  }
-}));
 const SPEC = {
   deer: { fleeAt: 13, flee: 6.5, walk: 0.9, legH: 0.78, rad: 0.35 },
   zebra: { fleeAt: 11, flee: 5.5, walk: 1.0, legH: 0.88, rad: 0.6 },
   giraffe: { fleeAt: 9, flee: 4.0, walk: 1.1, legH: 1.75, rad: 0.7 },
 };
-class Herbivore {
+export class Herbivore {
   constructor(home, R, kind, leader = null, scale = 1, male = false) {
     this.kind = kind; this.home = home; this.R = R; this.leader = leader; this.scale = scale; this.spec = SPEC[kind];
-    const dark = mat('#1c1612', 0.55);
-    if (kind === 'deer') {
-      const coat = furMat('#ffffff', { rough: 0.86, map: chitalCoat(), short: true }), pale = mat('#efe6d4', 0.92), hoofM = '#1a1410';
-      Object.assign(this, quadruped({ L: 0.95, r: 0.27, legH: 0.78, legR: 0.036, coat, belly: pale, hoof: hoofM, deep: 1.12, neckLen: 0.42, neckTilt: 0.6, neckR: 0.1 }));
-      const hs = headShape({ len: 0.3, w: 0.075, h: 0.082, muzzleW: 0.034, muzzleH: 0.04, drop: 0.3, coat, noseM: dark }); hs.rotation.x = 0.45; this.head.add(hs);
-      for (const sx of [-1, 1]) { const e = part(new THREE.ConeGeometry(0.045, 0.16, 10).scale(1, 1, 0.35), coat, this.head, sx * 0.07, 0.07, -0.04); e.rotation.set(0.2, 0, -sx * 0.9); }
-      eyes(this.head, 0.055, 0.035, 0.05, 0.012);
-      if (male) for (const sx of [-1, 1]) {
-        // the stag's antlers: a long beam sweeping up and back, a brow tine forward and one more near the top
-        const b = [[0, 0, 0], [sx * 0.06, 0.18, -0.05], [sx * 0.12, 0.38, -0.12], [sx * 0.14, 0.58, -0.1]];
-        part(taperTube(b, 0.018, 0.008), mat('#d8c7a4', 0.6), this.head, sx * 0.04, 0.1, -0.02);
-        part(taperTube([[0, 0, 0], [sx * 0.02, 0.05, 0.09], [sx * 0.03, 0.08, 0.17]], 0.011, 0.005), mat('#d8c7a4', 0.6), this.head, sx * 0.05, 0.16, -0.03);
-        part(taperTube([[0, 0, 0], [sx * 0.05, 0.1, 0.03], [sx * 0.07, 0.17, 0.04]], 0.009, 0.004), mat('#d8c7a4', 0.6), this.head, sx * 0.15, 0.46, -0.13);
-      }
-      part(taperTube([[0, 0, 0], [0, -0.06, -0.03], [0, -0.14, -0.02]], 0.03, 0.018), coat, this.tail);
-    } else if (kind === 'zebra') {
-      const coat = furMat('#ffffff', { rough: 0.8, map: zebraCoat(), short: true });
-      Object.assign(this, quadruped({ L: 1.3, r: 0.4, legH: 0.88, legR: 0.055, coat, belly: coat, hoof: '#141414', solid: true, deep: 1.12, neckLen: 0.62, neckTilt: 0.78, neckR: 0.17 }));
-      const hs = headShape({ len: 0.56, w: 0.115, h: 0.13, muzzleW: 0.075, muzzleH: 0.08, drop: 0.3, coat, noseM: dark }); hs.rotation.x = 0.6; this.head.add(hs);
-      for (const sx of [-1, 1]) { const e = part(new THREE.ConeGeometry(0.05, 0.17, 10).scale(1, 1, 0.5), coat, this.head, sx * 0.07, 0.13, -0.08); e.rotation.z = -sx * 0.25; }
-      eyes(this.head, 0.09, 0.05, 0.06, 0.015);
-      // the stiff upright mane along the top of the neck, striped like the rest
-      const nt = 0.78, nl = 0.62;
-      part(taperTube([[0, 0.14, -0.06], [0, Math.cos(nt) * nl * 0.5 + 0.13, Math.sin(nt) * nl * 0.5 - 0.06], [0, Math.cos(nt) * nl + 0.12, Math.sin(nt) * nl - 0.1]], 0.05, 0.035).scale(0.35, 1, 1), coat, this.neck);
-      part(taperTube([[0, 0, 0], [0, -0.3, -0.06], [0, -0.55, -0.04]], 0.03, 0.02), coat, this.tail);
-      part(ellipsoid(0.04, 0.12, 0.04), dark, this.tail, 0, -0.62, -0.04);
-    } else {
-      const coat = furMat('#ffffff', { rough: 0.85, map: giraffeCoat(), short: true }), pale = mat('#ece0c2', 0.9);
-      Object.assign(this, quadruped({ L: 1.35, r: 0.42, legH: 1.75, legR: 0.058, coat, belly: pale, hoof: '#2a2018', solid: true, deep: 1.05, neckLen: 1.9, neckTilt: 0.36, neckR: 0.13 }));
-      const hs = headShape({ len: 0.52, w: 0.1, h: 0.11, muzzleW: 0.065, muzzleH: 0.07, drop: 0.18, coat, noseM: dark }); hs.rotation.x = 1.0; this.head.add(hs);
-      for (const sx of [-1, 1]) {
-        part(new THREE.CylinderGeometry(0.018, 0.024, 0.14, 8), coat, this.head, sx * 0.045, 0.13, -0.08); // the ossicones, with their dark tufted tops
-        part(new THREE.SphereGeometry(0.026, 8, 6), dark, this.head, sx * 0.045, 0.21, -0.08);
-        const e = part(new THREE.ConeGeometry(0.035, 0.15, 8).scale(1, 1, 0.5), coat, this.head, sx * 0.09, 0.08, -0.07); e.rotation.z = -sx * 1.3;
-      }
-      eyes(this.head, 0.075, 0.05, 0.04, 0.016);
-      part(taperTube([[0, 0.12, -0.04], [0, 0.95, 0.34], [0, 1.82, 0.62]], 0.035, 0.02).scale(0.4, 1, 1), mat('#6e4020', 0.9), this.neck); // the short dark mane
-      part(taperTube([[0, 0, 0], [0, -0.4, -0.05], [0, -0.85, -0.03]], 0.025, 0.012), coat, this.tail);
-      part(ellipsoid(0.045, 0.14, 0.045), dark, this.tail, 0, -0.93, -0.03);
-    }
-    consolidate(this.root);
+    Object.assign(this, make(kind === 'deer' ? (male ? 'stag' : 'chital') : kind));
     this.root.scale.setScalar(scale);
     this.legH = this.spec.legH;
     this.p = { x: home.x + (R() - 0.5) * 16, z: home.z + (R() - 0.5) * 16 };
@@ -932,7 +607,7 @@ class Herbivore {
       this.neck.rotation.x = (this.state === 'graze' ? -0.12 + Math.sin(this.t * 0.4 + this.phase) * 0.1 : 0.05) + Math.sin(this.phase) * 0.05 * Math.min(1, this.speed);
     } else {
       const graze = this.state === 'graze' ? Math.max(0, Math.sin(this.t * 0.45 + this.phase)) : 0;
-      this.neck.rotation.x = graze * (this.kind === 'deer' ? 1.15 : 1.0) + (this.state === 'flee' ? -0.2 : 0.02);
+      this.neck.rotation.x = graze * this.graze.rot * 0.95 + (this.state === 'flee' ? -0.2 : 0.02);
     }
     // at the watering hole they stand facing the water, heads going down to drink
     if (this.home.water && this.state === 'graze') {
@@ -944,7 +619,7 @@ class Herbivore {
 }
 
 // ---------------- owls up in the big trees: heads turning, eyes catching the light at night ----------------
-class Owl {
+export class Owl {
   constructor(perch, R) {
     this.perch = perch; this.R = R;
     const plume = furMat('#7a5c3e', { rough: 0.95 }), pale = mat('#d8c8a6', 0.95), dark = mat('#2a2018', 0.6);

@@ -335,9 +335,9 @@ export function uploadStep(renderer, camera, ms) {
       if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite)) return;
       const mask = o.layers.mask;
       if (freeMeshes.has(o)) {
-        const fc = o.frustumCulled, { start, count } = o.geometry.drawRange;
-        undo.push(() => { o.layers.mask = mask; o.frustumCulled = fc; o.geometry.setDrawRange(start, count); });
-        o.layers.mask = camera.layers.mask; o.frustumCulled = false; o.geometry.setDrawRange(0, 0);
+        const fc = o.frustumCulled, g = o.geometry, { start, count } = g.drawRange; // (its geometry as it is now: an animal may take up its coarser one as it's drawn)
+        undo.push(() => { o.layers.mask = mask; o.frustumCulled = fc; g.setDrawRange(start, count); });
+        o.layers.mask = camera.layers.mask; o.frustumCulled = false; g.setDrawRange(0, 0);
         sent.push(o);
       } else { undo.push(() => { o.layers.mask = mask; }); o.layers.mask = 0; } // (everything else left out of it)
     });

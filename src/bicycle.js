@@ -211,7 +211,7 @@ export function poseRider(rig, bike, lean = 0.32) {
     const side = i === 0 ? -1 : 1;
     const s = ik2(B.bar.y - shY, B.bar.z - shZ, A1, A2);
     a.shoulder.rotation.x = -(s.phi - s.a) - lean;
-    a.shoulder.rotation.z = side * 0.12;
+    a.shoulder.rotation.z = side * (0.12 + Math.max(0, 0.178 - Math.abs(a.shoulder.position.x)) * 1.8); // (narrow shoulders reach out a little)
     a.elbow.rotation.x = -s.bend;
   });
 }

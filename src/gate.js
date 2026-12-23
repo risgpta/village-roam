@@ -4,6 +4,7 @@
 // game would only crash it), with a way to try anyway; a browser without WebGL 2 gets what to do about it.
 import { showScreen, copyLink } from './screen.js';
 import { startBakes } from './bakepool.js';
+import { startSculpting } from './sculptpool.js';
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const mq = (q) => { try { return matchMedia(q).matches; } catch { return false; } };
@@ -95,6 +96,7 @@ function launch(gl) {
   window.__gaonGate = { device, gpu: gl.gpu, vendor: gl.vendor, tried: device !== 'desktop' };
   // the terrain's bakes take longest of all: begun at once on the other cores, while the game itself loads
   window.__gaonBakes = startBakes(['height', 'color', 'ringA', 'ringB', 'grass', 'map']);
+  startSculpting(); // (and the people and animals: see sculptpool.js)
   import('./main.js');
 }
 

@@ -9,7 +9,7 @@ import { poseRower } from './vehicles.js';
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _X = new THREE.Vector3(1, 0, 0), _Y = new THREE.Vector3(0, 1, 0);
 export class Boy {
   constructor() {
-    const rig = buildHuman({ k: 0.72, headScale: 1.24, dress: 'shorts', top: '#e9a23b', bottom: '#3f5a7a', skin: '#8a5a3c', sleeves: 'short', noSkin: true });
+    const rig = buildHuman({ k: 0.72, headScale: 1.24, dress: 'shorts', top: '#e9a23b', bottom: '#3f5a7a', skin: '#8a5a3c', sleeves: 'short' });
     Object.assign(this, rig);
     this.gear = new Gear(this);
     this.gearB = 0;
@@ -141,6 +141,10 @@ export class Boy {
       a.shoulder.rotation.x += ((vy > 0 ? -1.6 : -0.9) - a.shoulder.rotation.x) * air;
       a.shoulder.rotation.z = (i ? 1 : -1) * (0.1 + air * 0.35);
     });
+
+    // a blink now and then
+    this.blink = (this.blink ?? 2) - dt; if (this.blink < -0.15) this.blink = 1.8 + ((this.t * 7.31) % 1) * 3.5;
+    this.lids.rotation.x = this.blink < 0 ? Math.sin((-this.blink / 0.15) * Math.PI) * 0.92 : 0;
 
     const bob = Math.abs(Math.cos(this.phase)) * (0.03 + run * 0.03) * b;
     const breathe = Math.sin(this.t * 2.2) * 0.006 * (1 - b);

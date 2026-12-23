@@ -69,6 +69,9 @@ import { shareLook, dropShapes } from './mats.js';
 import { sampleAtmo, WEATHERS, TIMES, clockText } from './daycycle.js';
 import { onDemand, adopt, buildAround, demandLive, pumpDemand, demandStats } from './ondemand.js';
 import { warmUp } from './warm.js';
+import { sculptsDone, sculptTheRest } from './sculptpool.js';
+import { shapesSettled } from './sculpt.js';
+import { beastMeshes } from './anatomy.js';
 import { updateCull, streamGroup, updateStream, setupTinyCull, updateTinyCull, freeStatic, uploadStatic, packMatrixCache } from './perf.js';
 import { wheelRig, groundPose, settleWheels } from './suspension.js';
 import { WaterJet } from './waterjet.js';
@@ -2294,6 +2297,8 @@ async function build() {
   applySharedLink();
   buildAround(player.x, player.z); // (what's far from here is made as the boy comes near it: see ondemand.js)
   lap('near by');
+  await sculptsDone(player.x, player.z); shapesSettled(); // (the people and animals, sculpted on the other cores meanwhile)
+  lap('sculpting');
   // every identical material, and every identical shape, made one (see mats.js): before the grain, which gives
   // each material a shader hook of its own
   const shared = shareLook(scene); dropShapes();
@@ -2333,7 +2338,7 @@ async function build() {
   // meshes too small to see left out of each frame (see perf.js)
   setupTinyCull(scene, { skip: [terrainObj, vegGroup], streamed: scene.children.filter((c) => c.userData.stream || c === village.group) });
   // (memory: the merged static meshes' arrays go once the GPU has them, see perf.js; the shape caches too)
-  const kinds = kindMeshes(); scene.add(kinds); // (everyone's shared bodies, just for the upload below)
+  const kinds = beastMeshes(kindMeshes()); scene.add(kinds); // (everyone's shared bodies, just for the upload below)
   freeStatic(scene); dropShapeCache(); dropBoxCache(); packMatrixCache(); packColliders();
   peopleSettled(REAL);
   lap('tiny-mesh culling');
@@ -2351,6 +2356,7 @@ async function build() {
   $('start').disabled = false;
   document.body.classList.add('ready');
   tele.ready({ loadTimes });
+  sculptTheRest();
   uploadStatic(renderer, scene, camera, () => { scene.remove(kinds); }); // (in idle moments from now on: see perf.js)
 }
 

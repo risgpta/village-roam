@@ -77,7 +77,7 @@ export function buildFriends(scene, ctx) {
     if (fi >= 0) { farewell(friends[fi]); return; }
     if (friends.length >= MAX_FRIENDS) { ctx.toast(`You already have ${MAX_FRIENDS} friends with you — mark one and press F to say goodbye first`); return; }
     if (!orig.opts) { ctx.toast("They smile, but they're busy just now"); return; }
-    const person = new Person(orig.opts);
+    const person = new Person({ ...orig.opts, faceSeed: orig.face }) /* the same face, height and build */;
     for (const [k, pr] of Object.entries(orig.props)) if (pr.visible && k !== 'stick') person.prop(k, true);
     scene.add(person.root);
     person.root.position.set(t.x, groundHeight(t.x, t.z), t.z);

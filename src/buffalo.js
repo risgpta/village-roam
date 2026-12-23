@@ -3,35 +3,14 @@
 // and a slow roll that sends ripples out — while a few graze on the bank. Toward dark they wade out and stand
 // on the bank for the night.
 import * as THREE from 'three';
-import { quadruped, eyes, consolidate } from './animals.js';
-import { ellipsoid, taperTube, furMat } from './shapes.js';
+import { make } from './species.js';
+import { reachDown } from './animals.js';
 import { groundHeight, riverX, RIVER_HALF, WATER_Y, WATER, layout } from './world.js';
 import { rng } from './noise.js';
 
-function part(geo, m, parent, x = 0, y = 0, z = 0) {
-  const o = new THREE.Mesh(geo, m);
-  o.position.set(x, y, z); o.castShadow = true;
-  parent.add(o);
-  return o;
-}
 // the domestic buffalo: slate-black and heavy, a long face with a broad wet muzzle, horns curling back and in
 export function makeBuffalo(R, scale = 1) {
-  const coat = furMat(['#2b2826', '#33302d', '#252220'][Math.floor(R() * 3)], { rough: 0.9, short: true, sheen: 0.25 });
-  const dark = furMat('#171514', { rough: 0.9, short: true }), horn = new THREE.MeshStandardMaterial({ color: '#4a443c', roughness: 0.45 });
-  const muzzle = new THREE.MeshStandardMaterial({ color: '#3d3330', roughness: 0.35 });
-  const q = quadruped({ L: 1.5, r: 0.5, legH: 0.86, legR: 0.085, coat, belly: coat, hoof: '#141210', deep: 1.2, neckLen: 0.34, neckTilt: 1.15, neckR: 0.28 });
-  const h = q.head;
-  part(ellipsoid(0.2, 0.21, 0.36), coat, h, 0, 0, 0.12);
-  part(ellipsoid(0.16, 0.13, 0.13), muzzle, h, 0, -0.1, 0.41);
-  for (const sx of [-1, 1]) {
-    part(taperTube([[0, 0, 0], [sx * 0.26, 0.03, -0.1], [sx * 0.42, 0.1, -0.32], [sx * 0.34, 0.2, -0.52], [sx * 0.2, 0.27, -0.58]], 0.07, 0.018), horn, h, sx * 0.12, 0.17, 0.02);
-    const e = part(ellipsoid(0.11, 0.05, 0.03), coat, h, sx * 0.22, 0.07, -0.03); e.rotation.z = sx * 0.4;
-    part(new THREE.SphereGeometry(0.016, 8, 6), dark, h, sx * 0.05, -0.1, 0.53); // nostrils
-  }
-  eyes(h, 0.15, 0.06, 0.24, 0.018);
-  part(taperTube([[0, 0, 0], [0, -0.4, -0.06], [0, -0.72, -0.04]], 0.04, 0.02), coat, q.tail);
-  part(ellipsoid(0.05, 0.1, 0.05), dark, q.tail, 0, -0.78, -0.04);
-  consolidate(q.root);
+  const q = make('buffalo', ['#3a3634', '#443f3b', '#332f2d'][Math.floor(R() * 3)]);
   q.root.scale.setScalar(scale);
   return q;
 }
@@ -93,12 +72,13 @@ export function buildBuffaloes(scene, hooks = {}) {
         b.q.legs.forEach((l) => {
           const ph = b.phase + l.ph + (l.front ? 0 : Math.PI * 0.5);
           l.hip.rotation.x = Math.sin(ph) * 0.3 * b.walk + (l.front ? 0.03 : -0.03);
-          if (l.knee) l.knee.rotation.x = Math.max(0, -Math.cos(ph)) * 0.35 * b.walk * (l.front ? 1 : -1);
+          if (l.knee) l.knee.rotation.x = Math.max(0, -Math.cos(ph)) * 0.6 * b.walk;
         });
         // the head: held just clear of the water when wallowing, down to graze on the bank, up when walking
         const graze = Math.pow(Math.sin(b.t * 0.3 + b.phase) * 0.5 + 0.5, 2);
-        const headWant = b.inWater ? -0.5 * deep + rolling * 0.5 : moving ? 0.1 : 0.1 + graze * 1.25;
+        const headWant = b.inWater ? -0.5 * deep + rolling * 0.5 : moving ? 0.1 : 0.1 + graze * b.q.graze.rot * 0.92;
         b.q.neck.rotation.x += (headWant - b.q.neck.rotation.x) * (1 - Math.exp(-dt * 2));
+        reachDown(b.q);
         b.q.neck.rotation.y = Math.sin(b.t * 0.21 + b.phase) * 0.3;
         b.q.tail.rotation.z = Math.sin(b.t * 2.3 + b.phase) * (b.inWater ? 0.15 : 0.45);
         b.q.tail.rotation.x = 0.15 + Math.sin(b.t * 1.2) * 0.1;
