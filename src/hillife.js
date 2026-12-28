@@ -92,13 +92,13 @@ export function updateHerd(h, dt, player, night, hooks) {
   }
   h.soundT -= dt;
   if (h.soundT <= 0) {
-    h.soundT = 4 + h.R() * 7;
+    h.soundT = 7 + h.R() * 13;
     const a = h.animals[Math.floor(h.R() * h.animals.length)], dA = Math.hypot(player.x - a.p.x, player.z - a.p.z);
     if (dA < 60) {
       const v = Math.max(0, 1 - dA / 60);
-      if (h.kind === 'cow') { if (h.R() < 0.4) hooks.moo?.(v); else hooks.cowbell?.(v); }
-      else if (h.kind === 'camel') { if (h.R() < 0.35) hooks.camel?.(v * 0.7); }
-      else hooks.bleat?.(v);
+      if (h.kind === 'cow') { if (h.R() < 0.4) hooks.moo?.(v, a); else hooks.cowbell?.(v, a); }
+      else if (h.kind === 'camel') { if (h.R() < 0.35) hooks.camel?.(v * 0.7, a); }
+      else hooks.bleat?.(v, a, h.kind);
     }
   }
 }
@@ -249,7 +249,7 @@ export function buildHillLife(scene, hooks = {}) {
           // a stranger close by: a bark or two
           g.barkCool -= dt;
           const dd = Math.hypot(g.p.x - player.x, g.p.z - player.z);
-          if (dd < 9 && g.barkCool <= 0) { g.bark(); hooks.bark?.(Math.max(0, Math.min(1, 1.1 - dd / 30))); }
+          if (dd < 9 && g.barkCool <= 0) { g.bark(); hooks.bark?.(Math.max(0, Math.min(1, 1.1 - dd / 30)), g); }
         }
       }
       for (const c of cats) {

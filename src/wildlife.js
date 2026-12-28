@@ -58,7 +58,7 @@ export class Crocodile {
     let speed = 0;
     if (this.state === 'bask') {
       this.gape += ((Math.sin(this.t * 0.15) > 0.3 ? 0.55 : 0.05) - this.gape) * damp(dt, 1);
-      if (bd < 9) { this.state = 'alert'; ev.hiss?.(bd); this.timer = 2.5; }
+      if (bd < 9) { this.state = 'alert'; ev.hiss?.(bd, this); this.timer = 2.5; }
       this.timer -= dt;
       if (this.timer < 0) { this.state = 'swim'; this.timer = 15 + this.R() * 20; this.swimDir = this.R() < 0.5 ? 1 : -1; }
     } else if (this.state === 'alert') {
@@ -136,7 +136,7 @@ export class Tiger {
         this.target = hd > 1.2 ? { x: this.home.x, z: this.home.z } : null;
         want = hd > 1.2 ? 1.2 : 0;
         if (!this.target) this.facing += wrap(Math.atan2(bx, bz) - this.facing) * damp(dt, bd < 45 ? 1.5 : 0.2);
-        if (bd < 21 && this.timer < 0) { this.state = 'charge'; this.timer = 1.8; ev.roar?.(bd); }
+        if (bd < 21 && this.timer < 0) { this.state = 'charge'; this.timer = 1.8; ev.roar?.(bd, this); }
         this.speed += (want - this.speed) * damp(dt, 3);
         if (this.target && this.speed > 0.05) { this.p.x += (hx / hd) * this.speed * dt; this.p.z += (hz / hd) * this.speed * dt; this.facing += wrap(Math.atan2(hx, hz) - this.facing) * damp(dt, 4); }
         animateCat(this, dt, 0, 1, 0.74);
@@ -147,7 +147,7 @@ export class Tiger {
       if (this.state === 'leave' && this.timer < 0) { this.state = 'hide'; this.timer = 12; }
     }
     if (this.state !== 'charge' && this.state !== 'roar' && this.state !== 'leave') {
-      if (bd < (this.kind === 'leopard' ? 24 : 32) && this.state !== 'watch') { this.state = 'watch'; this.timer = 4 + this.R() * 2; ev.growl?.(bd, this.kind === 'leopard' ? 'leopard' : 'tiger'); }
+      if (bd < (this.kind === 'leopard' ? 24 : 32) && this.state !== 'watch') { this.state = 'watch'; this.timer = 4 + this.R() * 2; ev.growl?.(bd, this.kind === 'leopard' ? 'leopard' : 'tiger', this); }
     }
     if (this.state === 'prowl') {
       if (!this.target || this.timer < 0) {
@@ -164,13 +164,13 @@ export class Tiger {
       this.target = { x: boy.x, z: boy.z };
       this.facing += wrap(Math.atan2(bx, bz) - this.facing) * damp(dt, 3);
       want = bd > 18 ? 0.8 : 0; // creeping closer, low to the ground
-      if (bd < 13 && this.timer < 0) { this.state = 'charge'; this.timer = 1.4; if (this.kind === 'leopard') ev.growl?.(bd, 'leopard'); else ev.roar?.(bd); }
+      if (bd < 13 && this.timer < 0) { this.state = 'charge'; this.timer = 1.4; if (this.kind === 'leopard') ev.growl?.(bd, 'leopard', this); else ev.roar?.(bd, this); }
       if (bd > 40) { this.state = 'prowl'; this.timer = -1; }
     } else if (this.state === 'charge') {
       this.target = { x: boy.x, z: boy.z };
       want = this.kind === 'leopard' ? 10 : 8.5;
       if (bd < 2.2) { ev.snap?.(this.p.x, this.p.z, this.kind === 'lioness' ? 'lion' : this.kind); this.state = 'roar'; this.timer = 1.6; this.roar = 1; }
-      else if (this.timer < 0) { this.state = 'roar'; this.timer = 1.6; this.roar = 1; if (this.kind === 'leopard') ev.growl?.(bd, 'leopard'); else ev.roar?.(bd); }
+      else if (this.timer < 0) { this.state = 'roar'; this.timer = 1.6; this.roar = 1; if (this.kind === 'leopard') ev.growl?.(bd, 'leopard', this); else ev.roar?.(bd, this); }
     } else if (this.state === 'roar') {
       this.facing += wrap(Math.atan2(bx, bz) - this.facing) * damp(dt, 6);
       if (this.timer < 0) { this.state = 'leave'; this.timer = 8; this.target = { x: this.home.x, z: this.home.z }; }
@@ -241,7 +241,7 @@ export class Wolf {
     this.timer -= dt;
     if (bd < 16) {
       // circle the boy at a wary distance, growling; dart in if he comes too close
-      if (this.state !== 'circle') { this.state = 'circle'; if (this.i === 0) { if (this.kind === 'hyena') ev.cackle?.(bd); else ev.growl?.(bd, 'wolf'); } }
+      if (this.state !== 'circle') { this.state = 'circle'; if (this.i === 0) { if (this.kind === 'hyena') ev.cackle?.(bd, this); else ev.growl?.(bd, 'wolf', this); } }
       const a = Math.atan2(this.p.x - boy.x, this.p.z - boy.z) + dt * 0.5 + this.i * 0.002;
       const rr = bd < 3.5 && this.snapCool < 0 ? 0.8 : 7 + this.i;
       if (rr < 1 && bd < 2) { ev.snap?.(this.p.x, this.p.z, this.kind); this.snapCool = 4; }
@@ -266,7 +266,7 @@ export class Wolf {
         if (Math.hypot(this.target.x - this.p.x, this.target.z - this.p.z) < 1) this.timer = -1;
       }
     } else if (this.state === 'sit') {
-      if (night && this.howl <= 0 && this.R() < dt * 0.15) { this.howl = 3; if (this.kind === 'hyena') ev.cackle?.(bd); else ev.howl?.(bd); }
+      if (night && this.howl <= 0 && this.R() < dt * 0.15) { this.howl = 3; if (this.kind === 'hyena') ev.cackle?.(bd, this); else ev.howl?.(bd, this); }
       if (this.timer < 0) this.state = 'roam';
     }
     if (this.leader && this.leader.state === 'sit' && this.state === 'roam' && want === 0) { this.state = 'sit'; this.timer = this.leader.timer; }
@@ -304,10 +304,10 @@ export class Elephant {
     let want = 0;
     if (!this.leader) {
       // the matriarch: trumpets at intruders and mock-charges if they come too close
-      if (bd < 26 && this.state !== 'warn' && this.state !== 'charge') { this.state = 'warn'; this.timer = 3; ev.trumpet?.(bd); }
+      if (bd < 26 && this.state !== 'warn' && this.state !== 'charge') { this.state = 'warn'; this.timer = 3; ev.trumpet?.(bd, this); }
       if (this.state === 'warn') {
         this.facing += wrap(Math.atan2(bx, bz) - this.facing) * damp(dt, 2);
-        if (bd < 11) { this.state = 'charge'; this.timer = 2; ev.trumpet?.(bd); }
+        if (bd < 11) { this.state = 'charge'; this.timer = 2; ev.trumpet?.(bd, this); }
         else if (bd > 32 && this.timer < 0) this.state = 'graze';
       } else if (this.state === 'charge') {
         this.target = { x: boy.x, z: boy.z }; want = 5;
@@ -372,12 +372,12 @@ export class Grazer {
     const bold = this.kind === 'rhino' || this.kind === 'bear' || !this.leader; // rhinos and the herd bull stand their ground
     let want = 0;
     if (this.state !== 'charge' && this.state !== 'flee' && bd < (bold ? 20 : 14)) {
-      if (this.state !== 'warn') { this.state = 'warn'; this.timer = 3 + this.R() * 2; if (this.cool < 0) { ev.snort?.(bd); this.cool = 4; } }
+      if (this.state !== 'warn') { this.state = 'warn'; this.timer = 3 + this.R() * 2; if (this.cool < 0) { ev.snort?.(bd, this); this.cool = 4; } }
     }
     if (this.state === 'warn') {
       this.facing += wrap(Math.atan2(bx, bz) - this.facing) * damp(dt, 2.5);
       if (!bold) { this.state = 'flee'; this.timer = 6; }
-      else if (bd < 9 && this.timer < 0) { this.state = 'charge'; this.timer = 2.2; ev.snort?.(bd); }
+      else if (bd < 9 && this.timer < 0) { this.state = 'charge'; this.timer = 2.2; ev.snort?.(bd, this); }
       else if (bd > 26) { this.state = 'graze'; this.timer = 5; }
     } else if (this.state === 'charge') {
       this.target = { x: boy.x, z: boy.z }; want = this.kind === 'rhino' ? 6.5 : this.kind === 'bear' ? 5 : 6;
@@ -437,7 +437,7 @@ export class Monkey {
   update(dt, boy, ev) {
     this.t += dt; this.timer -= dt; this.cool -= dt;
     const bx = boy.x - this.p.x, bz = boy.z - this.p.z, bd = Math.hypot(bx, bz);
-    if (bd < 14 && this.cool < 0 && this.R() < dt * 0.6) { ev.chatter?.(bd); this.cool = 5; }
+    if (bd < 14 && this.cool < 0 && this.R() < dt * 0.6) { ev.chatter?.(bd, this); this.cool = 5; }
     if (this.perch) {
       // up in a tree: sitting on a branch, looking about, tail hanging down
       this.root.position.set(this.p.x, this.perch.y, this.p.z);
@@ -508,7 +508,7 @@ class Snake {
     const bx = boy.x - this.p.x, bz = boy.z - this.p.z, bd = Math.hypot(bx, bz);
     let want = 0;
     if (this.cobra && bd < 6) {
-      if (this.state !== 'rear') { this.state = 'rear'; ev.hiss?.(bd); this.cool = 2; }
+      if (this.state !== 'rear') { this.state = 'rear'; ev.hiss?.(bd, this); this.cool = 2; }
       this.facing += wrap(Math.atan2(bx, bz) - this.facing) * damp(dt, 3);
       if (bd < 1.6 && this.cool < 0) { ev.snap?.(this.p.x, this.p.z, 'snake'); this.cool = 4; }
     } else if (this.state === 'rear') { this.state = 'rest'; this.timer = 4; }
@@ -573,7 +573,7 @@ export class Herbivore {
     const herdFled = this.leader && this.leader.state === 'flee';
     if (this.state !== 'flee' && (bd < S.fleeAt || herdFled)) {
       this.state = 'flee'; this.timer = 2.5 + this.R() * 1.5;
-      if (this.cool < 0 && this.kind !== 'giraffe') { ev.snort?.(bd); this.cool = 6; }
+      if (this.cool < 0 && this.kind !== 'giraffe') { ev.snort?.(bd, this); this.cool = 6; }
     }
     if (this.state === 'flee') {
       const ax = this.p.x - boy.x, az = this.p.z - boy.z, ad = Math.hypot(ax, az) || 1;
@@ -657,7 +657,7 @@ export class Owl {
     this._b = Math.max(0, (this._b ?? 0) - dt);
     for (const e of this.blink) e.scale.y = this._b > 0 ? 0.15 : 1;
     this.eyeM.emissiveIntensity = night ? 0.9 : 0.05;
-    if (night && this.hootT < 0 && bd < 90) { this.hootT = 9 + this.R() * 18; ev.hoot?.(bd); }
+    if (night && this.hootT < 0 && bd < 90) { this.hootT = 9 + this.R() * 18; ev.hoot?.(bd, this); }
   }
 }
 
@@ -705,7 +705,7 @@ class JungleBirds {
     // a screech from the flock now and then when the boy is about
     const d = Math.hypot(boy.x - H.x, boy.z - H.z);
     this.callT = (this.callT ?? 2) - dt;
-    if (this.callT < 0 && d < 140) { this.callT = 3 + this.R() * 6; ev.screech?.(d); }
+    if (this.callT < 0 && d < 140) { this.callT = 3 + this.R() * 6; ev.screech?.(d, this); }
   }
 }
 

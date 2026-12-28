@@ -239,7 +239,7 @@ export function buildWorkers(scene, hooks = {}) {
         D.p.update(dt, 0, 'idle');
         // thwack!
         const c = (D.p.t * 0.9) % 1;
-        if (c > 0.68 && D.lastHit < 0.68 && dP < 60) hooks.onThwack?.(dP);
+        if (c > 0.68 && D.lastHit < 0.68 && dP < 60) hooks.onThwack?.(dP, D.p);
         D.lastHit = c;
       }
     },

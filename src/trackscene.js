@@ -212,7 +212,7 @@ export function buildTrackScenery(scene, railway, hooks = {}) {
         const R2 = rng(7320 + Math.round(x + z));
         for (let i = 0; i < n; i++) {
           const pc = new Peacock({ x, z, r: 8 }, R2);
-          pc.onCall = (dd) => hooks.peacock?.(dd);
+          pc.onCall = (dd) => hooks.peacock?.(dd, pc);
           adopt(scene, pc.root);
           peacocks.push(pc);
           yield;
@@ -330,7 +330,7 @@ export function buildTrackScenery(scene, railway, hooks = {}) {
             d.target = { x: pq.x - pq.tz * side * 6.5, z: pq.z + pq.tx * side * 6.5 };
           }
           d.state = 'wander'; d.rush = 6.5; d.stuck = 0;
-          if (d.barkCool <= 0 && d.barkT <= 0) { d.bark(); d.barkCool = 0.9 + Math.random() * 0.8; hooks.bark?.(Math.hypot(d.p.x - player.x, d.p.z - player.z)); }
+          if (d.barkCool <= 0 && d.barkT <= 0) { d.bark(); d.barkCool = 0.9 + Math.random() * 0.8; hooks.bark?.(Math.hypot(d.p.x - player.x, d.p.z - player.z), d); }
           if (d.chaseT <= 0) { d.rush = 0; d.target = { x: d.home.x, z: d.home.z }; d.state = 'wander'; }
         } else d.rush = 0;
         d.update(dt, player);
@@ -346,7 +346,7 @@ export function buildTrackScenery(scene, railway, hooks = {}) {
         if (pd > 280) continue;
         pc.night = night;
         const tn = trainNear(pc.root.position.x, pc.root.position.z);
-        if (tn.d < 70 && callCool <= 0 && !night) { callCool = 8; hooks.peacock?.(Math.hypot(pc.root.position.x - player.x, pc.root.position.z - player.z)); }
+        if (tn.d < 70 && callCool <= 0 && !night) { callCool = 8; hooks.peacock?.(Math.hypot(pc.root.position.x - player.x, pc.root.position.z - player.z), pc); }
         pc.update(dt, player);
       }
       for (const f of shrineFolk) {

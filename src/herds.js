@@ -164,13 +164,13 @@ export function buildHerds(scene, P, hooks = {}) {
         }
         h.soundT -= dt;
         if (h.soundT <= 0) {
-          h.soundT = 3 + R() * 6;
+          h.soundT = 6 + R() * 12;
           const a = h.animals[Math.floor(R() * h.animals.length)];
           const dA = Math.hypot(player.x - a.p.x, player.z - a.p.z);
           if (dA < 60) {
             const v = Math.max(0, 1 - dA / 60);
-            if (h.H.kind === 'cow') { if (R() < 0.4) hooks.moo?.(v); else hooks.cowbell?.(v); }
-            else hooks.bleat?.(v * (h.H.kind === 'sheep' ? 0.8 : 1));
+            if (h.H.kind === 'cow') { if (R() < 0.4) hooks.moo?.(v, a); else hooks.cowbell?.(v, a); }
+            else hooks.bleat?.(v, a, h.H.kind);
           }
         }
         void tmp; void heightAt;

@@ -86,7 +86,7 @@ export function buildBuffaloes(scene, hooks = {}) {
         // ripples when it rolls or wades; a low grunt now and then
         if (b.inWater && (rolling > 0.5 || moving) && Math.random() < dt * 5) hooks.ripple?.(b.p.x + (Math.random() - 0.5) * 1.4 * b.scale, wy, b.p.z + (Math.random() - 0.5) * 1.4 * b.scale, dist);
         b.snort -= dt;
-        if (b.snort < 0) { b.snort = 18 + Math.random() * 40; if (dist < 60) hooks.grunt?.(Math.max(0, 1 - dist / 60), b.scale < 0.7); }
+        if (b.snort < 0) { b.snort = 18 + Math.random() * 40; if (dist < 60) hooks.grunt?.(Math.max(0, 1 - dist / 60), b.scale < 0.7, b); }
       }
       void time;
     },
