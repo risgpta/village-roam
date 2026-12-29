@@ -2582,8 +2582,8 @@ const settings = { quality: 'high', sens: 1, invertY: false, fov: 55 };
 let savedSettings = null;
 try { savedSettings = JSON.parse(localStorage.getItem('gaon.settings') || 'null'); Object.assign(settings, savedSettings); } catch { /* defaults */ }
 // A first visit (no level picked in Settings) gets a level guessed from the computer, then checked against the
-// real frame rate in the first moments of the walk (see quality.js); the result is kept for the next visit
-// (qualityAuto), when it is only ever stepped down. An old save that kept the default 'high' without anyone
+// real frame rate early in the walk (see quality.js). Every visit starts from the guess again unless a level was
+// picked: what the check changed is for that visit only. An old save that kept the default 'high' without anyone
 // choosing it counts as not picked; any other saved level was the player's choice.
 const gfx = { gpu: window.__gaonGate?.gpu || gpuName(renderer.getContext()), auto: false, guess: null, note: '' };
 if (settings.qualityPicked === undefined) settings.qualityPicked = !!savedSettings?.quality && savedSettings.quality !== 'high' && !!QUALITY[savedSettings.quality];
@@ -2592,8 +2592,8 @@ function autoQuality() {
   settings.quality = gfx.guess.preset; settings.qualityAuto = true; gfx.auto = true;
   gfx.note = `Graphics set to ${QLABEL[settings.quality]} for your computer — change in Settings`;
 }
-const revisit = !settings.qualityPicked && settings.qualityAuto && !!QUALITY[settings.quality];
-if (revisit) gfx.auto = true; else if (!settings.qualityPicked) autoQuality();
+const seenBefore = !!savedSettings?.qualityAuto;
+if (!settings.qualityPicked) { autoQuality(); if (seenBefore) gfx.note = ''; } // (said once, on the first visit)
 const autoTune = new AutoTune({
   enabled: !settings.qualityPicked,
   get: () => settings.quality,
@@ -2602,7 +2602,6 @@ const autoTune = new AutoTune({
     queueToast(dir === 'down' ? `Graphics lowered to ${QLABEL[q]} to keep things smooth — change in Settings` : `Graphics raised to ${QLABEL[q]} — your computer has room to spare`);
   },
 });
-if (revisit) autoTune.wasUp = true; // (on a later visit: only ever down)
 const settingsView = () => (QUALITY[settings.quality] ?? QUALITY.high).view;
 function applySettings(save = true) {
   const Q = QUALITY[settings.quality] ?? QUALITY.high;
@@ -2636,7 +2635,7 @@ function toggleSettings(v) {
   $('settingsbtn').addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(); });
   $('settings').addEventListener('click', (e) => { if (e.target.id === 'settings') toggleSettings(false); });
   for (const el of document.querySelectorAll('#settings, #settingsbtn')) for (const ev of ['mousedown', 'pointerdown']) el.addEventListener(ev, (e) => e.stopPropagation());
-  applySettings(!!gfx.note); // (a fresh guess is kept for next time)
+  applySettings(!settings.qualityPicked); // (that it was guessed is kept, for next time)
 }
 function dynamicResolution(frameMs) {
   if (!started || document.hidden) return;

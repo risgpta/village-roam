@@ -1,7 +1,7 @@
 // Picture quality chosen for the computer, on a first visit: a first guess from the graphics chip (its name, as
 // the browser reports it), the processor's cores, the memory and how many pixels the screen asks for — then,
-// in the first stretch of the walk, a look at how fast the frames really come, stepping down if they're
-// consistently slow (or up once, if there is plenty to spare). A choice made in Settings is never overridden.
+// in the first stretch of the walk, a look at how fast the frames really come, stepping down one level if they're
+// very slow (or up once, if there is plenty to spare). A choice made in Settings is never overridden.
 export const ORDER = ['low', 'medium', 'high'];
 export const LABEL = { low: 'Low', medium: 'Medium', high: 'High' };
 
@@ -59,15 +59,18 @@ export function pickPreset({ gpu = '', cores = navigator.hardwareConcurrency || 
   return { preset, tier };
 }
 
-// The look at the real frame rate, in the first ~25 s of the walk. Frames are measured in windows of a few
-// seconds (the first couple after starting are left out: shaders and uploads settling); a window whose median
-// frame is consistently slow steps the picture down one level, and the next window looks again. It can step
-// up once, only from a guessed level and only with plenty to spare — and if that proves too much it goes back
-// down and stays there. After the time is up (or the player picks a level) it stops for good.
+// The look at the real frame rate, early in the walk. Frames are measured in windows of a few seconds, once the
+// world has settled (shaders, uploads and the first streaming make the first moments slow on any computer). The
+// picture is what the game is about, so it's only ever lowered for a computer that is really struggling — two
+// windows running with a median under ~24 fps (a steady 30 is fine) — and by one level at most from the first
+// guess: a good computer never ends up on Low. A guessed level can also go up once, with plenty to spare, and back
+// down if that proves too much. Nothing measured here is kept: the next visit starts from the guess again, so a busy
+// moment can't spoil the picture for good.
+const SETTLE = 9, WINDOW = 5000, SLOW = 42, UNTIL = 40;
 export class AutoTune {
   constructor({ get, set, enabled }) {
     this.get = get; this.set = set; this.on = enabled;
-    this.t = 0; this.win = []; this.cpu = []; this.wasUp = false; this.downs = 0;
+    this.t = 0; this.win = []; this.cpu = []; this.wasUp = false; this.downs = 0; this.slow = 0;
   }
   stop() { this.on = false; }
   // dt: seconds since the last frame (real, unclamped); cpuMs: the frame's own work; atMaxRes: not scaled down
@@ -75,23 +78,22 @@ export class AutoTune {
     if (!this.on) return;
     if (dtReal > 0.5) { this.win.length = 0; this.cpu.length = 0; return; } // (a hitch or a pause: start the window again)
     this.t += dtReal;
-    if (this.t < 2.5) return;
+    if (this.t < SETTLE) return;
     this.win.push(dtReal * 1000); this.cpu.push(cpuMs); this.atMax = (this.atMax ?? true) && atMaxRes;
     const span = this.win.reduce((a, b) => a + b, 0);
-    if (span < 5000) return;
+    if (span < WINDOW) return;
     const s = [...this.win].sort((a, b) => a - b), med = s[s.length >> 1], p90 = s[Math.floor(s.length * 0.9)];
     const cpu = [...this.cpu].sort((a, b) => a - b)[this.cpu.length >> 1];
     this.win.length = 0; this.cpu.length = 0; const atMax = this.atMax; this.atMax = true;
     const cur = this.get();
     this.last = { med: +med.toFixed(1), p90: +p90.toFixed(1), cpu: +cpu.toFixed(1), preset: cur };
-    if (med > 26 && cur !== 'low') { // under ~38 fps for the whole window
-      this.downs++;
+    this.slow = med > SLOW ? this.slow + 1 : 0;
+    if (this.slow >= 2 && cur !== 'low') {
       this.set(step(cur, -1), 'down');
-      if (this.wasUp) this.on = false; // (the step up was too much: back down, and no more changes)
-    } else if (!this.wasUp && !this.downs && cur !== 'high' && atMax && p90 < 17.8 && cpu < 6) {
+      this.downs++; this.on = false; // (one level, and no more changes)
+    } else if (!this.slow && !this.wasUp && cur !== 'high' && atMax && p90 < 17.8 && cpu < 6) {
       this.wasUp = true; // (at the screen's full rate with the frame's own work small: one level up, then watch)
       this.set(step(cur, 1), 'up');
-    } else if (this.t > 22) this.on = false;
-    if (this.t > 34) this.on = false;
+    } else if (this.t > UNTIL) this.on = false;
   }
 }
