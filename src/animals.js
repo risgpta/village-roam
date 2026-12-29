@@ -619,7 +619,7 @@ export class Peacock {
     else if (this.state === 'rest') this.state = 'peck';
     this.timer -= dt;
     if (this.state === 'peck' && this.timer < 0) {
-      if (this.R() < 0.3) { this.state = 'show'; this.timer = 7 + this.R() * 5; this.onCall?.(bd); }
+      if (this.R() < 0.3) { this.state = 'show'; this.timer = 7 + this.R() * 5; this.onCall?.(bd, this); }
       else { this.state = 'walk'; const a = this.R() * 6.28, d = this.R() * this.home.r; this.target = { x: this.home.x + Math.cos(a) * d, z: this.home.z + Math.sin(a) * d }; this.timer = 10; }
     } else if (this.state === 'walk') {
       want = 0.5;

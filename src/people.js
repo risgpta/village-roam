@@ -2048,7 +2048,7 @@ function buildTravellers(scene, hooks) {
           t.personBlock = { x: pa.x, z: pa.z }; // (someone who won't move — waiting at a stop, a friend — is driven round, see below)
           // held up by someone standing in the road: after a moment, a toot of the horn and they step aside
           t.honkT = (t.honkT ?? 0) + dt;
-          if (t.honkT > 1.2) { t.honkT = -2.5; hooks.clearWay?.(t, ahead); if (t.kind !== 'cart') (t.motor || big ? hooks.onHorn : hooks.onBell)?.(Math.hypot(boy.x - ahead.x, boy.z - ahead.z), big ? t.kind : t.bike?.kind); }
+          if (t.honkT > 1.2) { t.honkT = -2.5; hooks.clearWay?.(t, ahead); hooks.onHorn?.(Math.hypot(boy.x - ahead.x, boy.z - ahead.z), t); }
         } else if ((t.honkT ?? 0) > 0) t.honkT = 0;
         // everyone waits at the level crossing while a train goes through
         if (hooks.trainNear?.(ahead.x, ahead.z)) blocked = true;
@@ -2089,7 +2089,7 @@ function buildTravellers(scene, hooks) {
           if (blocked && blocker) {
             t.blocker = list.find((o) => o.p === blocker) ?? null;
             t.stuckT = (t.stuckT ?? 0) + dt;
-            if (blocker.boy && t.stuckT > 1 && !(t.tootT > 0)) { t.tootT = 6; if (t.kind !== 'cart') (t.motor || big ? hooks.onHorn : hooks.onBell)?.(Math.hypot(boy.x - t.p.x, boy.z - t.p.z), big ? t.kind : t.bike?.kind); }
+            if (blocker.boy && t.stuckT > 1 && !(t.tootT > 0)) { t.tootT = 6; hooks.onHorn?.(Math.hypot(boy.x - t.p.x, boy.z - t.p.z), t); }
             if (t.stuckT > 2.2) {
               const lx = Math.cos(t.heading), lz = -Math.sin(t.heading); // the direction t.lat moves in
               const b = (blocker.x - t.p.x) * lx + (blocker.z - t.p.z) * lz;
@@ -2156,7 +2156,7 @@ function buildTravellers(scene, hooks) {
           t.person.update(dt, 0, 'drive');
           for (const q of t.riders) q.update(dt, 0, 'sit');
           t.bellCool -= dt;
-          if (blocked && t.bellCool <= 0) { t.bellCool = 3.5; hooks.onHorn?.(Math.hypot(boy.x - tmp.x, boy.z - tmp.z), t.kind); }
+          if (blocked && t.bellCool <= 0) { t.bellCool = 3.5; hooks.onHorn?.(Math.hypot(boy.x - tmp.x, boy.z - tmp.z), t); }
           continue;
         }
         if (t.kind === 'walker') {
@@ -2171,7 +2171,7 @@ function buildTravellers(scene, hooks) {
           t.person.setGear(weather.rain || weather.sun ? 'umbrella' : weather.night ? 'lantern' : 'none');
           if (t.person.gear.mode !== 'none') { t.person.gear.pose(1); t.person.gear.update(dt); }
           t.bellCool -= dt;
-          if (blocked && t.bellCool <= 0) { t.bellCool = 4; (t.motor ? hooks.onHorn : hooks.onBell)?.(Math.hypot(boy.x - tmp.x, boy.z - tmp.z), t.bike.kind); }
+          if (blocked && t.bellCool <= 0) { t.bellCool = 4; hooks.onHorn?.(Math.hypot(boy.x - tmp.x, boy.z - tmp.z), t); }
           if (t.motor) hooks.onEngine?.(t, Math.hypot(boy.x - tmp.x, boy.z - tmp.z));
         } else {
           t.veh.update(dt, t.speed);

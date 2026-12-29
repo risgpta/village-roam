@@ -114,7 +114,7 @@ export function buildTrackside(scene, railway, hooks = {}) {
           a.spook = 4 + Math.random() * 2;
           const ax = a.p.x - tn.x, az = a.p.z - tn.z, ad = Math.hypot(ax, az) || 1;
           a.away = { x: a.p.x + (ax / ad) * 18, z: a.p.z + (az / ad) * 18 };
-          if (a.species === 'cow' && mooCool < 0 && d < 90) { hooks.moo?.(Math.max(0.2, 1 - d / 90)); mooCool = 6; }
+          if (a.species === 'cow' && mooCool < 0 && d < 90) { hooks.moo?.(Math.max(0.2, 1 - d / 90), a); mooCool = 6; }
         }
         if (a.spook > 0) {
           a.spook -= dt;

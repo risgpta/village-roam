@@ -217,8 +217,8 @@ export class GroundBirds {
               // the whole flock goes together
               this.flockSpot = to.clone();
               for (const o of this.sparrows) if (o.state === 'ground') this.fly(o, to.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2.5, 0, (Math.random() - 0.5) * 2.5)));
-              if (d < 20) this.onChirp?.(1 - d / 25);
-            } else { this.fly(b, to); if (d < 30 && Math.random() < 0.6) this.onCaw?.(1 - d / 40); }
+              if (d < 20) this.onChirp?.(1 - d / 25, b);
+            } else { this.fly(b, to); if (d < 30 && Math.random() < 0.6) this.onCaw?.(1 - d / 40, b); }
           }
         }
         // hop, peck, look about
@@ -256,14 +256,14 @@ export class GroundBirds {
     // the chatter
     this.cawT -= dt; this.chirpT -= dt;
     if (this.cawT < 0) {
-      this.cawT = 5 + Math.random() * 9;
-      let best = Infinity; for (const c of this.crows) if (c.g.visible) best = Math.min(best, Math.hypot(c.p.x - player.x, c.p.z - player.z));
-      if (best < 45) this.onCaw?.(1 - best / 50);
+      this.cawT = 9 + Math.random() * 16;
+      let best = Infinity, who = null; for (const c of this.crows) if (c.g.visible) { const d = Math.hypot(c.p.x - player.x, c.p.z - player.z); if (d < best) { best = d; who = c; } }
+      if (best < 45) this.onCaw?.(1 - best / 50, who);
     }
     if (this.chirpT < 0) {
-      this.chirpT = 1.5 + Math.random() * 3.5;
-      let best = Infinity; for (const c of this.sparrows) if (c.g.visible) best = Math.min(best, Math.hypot(c.p.x - player.x, c.p.z - player.z));
-      if (best < 30) this.onChirp?.(1 - best / 34);
+      this.chirpT = 3 + Math.random() * 7;
+      let best = Infinity, who = null; for (const c of this.sparrows) if (c.g.visible) { const d = Math.hypot(c.p.x - player.x, c.p.z - player.z); if (d < best) { best = d; who = c; } }
+      if (best < 30) this.onChirp?.(1 - best / 34, who);
     }
   }
 }

@@ -63,6 +63,9 @@ import { WX, buildSnow, heatPassShader } from './weatherfx.js';
 import { Ambience, THEMES } from './audio.js';
 import { buildCoachInside, FLOOR as COACH_FLOOR, WALL_X as COACH_WALL } from './coachinside.js';
 import './audio2.js';
+import './sound/calls.js';
+import './sound/scape.js';
+import { soundPlace, soundRoad, soundTrains, roadKind, inTunnel } from './sound/place.js';
 import { Ambulance, FireTruck } from './emergency.js'; // lifelike horns, whistle, brakes, helicopter and animal voices
 import { windUniforms } from './wind.js';
 import { createEnvironment, addSurfaceGrain } from './realism.js';
@@ -429,7 +432,7 @@ function applySeason(quiet = false) {
 }
 function applySound() {
   const theme = soundChoice === 'auto' ? ATMO.sound : soundChoice;
-  audio.setTheme(theme);
+  audio.setTheme(theme, soundChoice === 'auto');
 }
 
 // ---------------- post ----------------
@@ -918,9 +921,8 @@ function hornFor(v) {
   else if (v.name === 'erick') audio.erickHorn();
   else if (v.name === 'bus') audio.busHorn(1);
   else if (v.name === 'jeep') audio.jeepHorn(1);
-  else if (v.name === 'cart') audio.cowbell(1);
-  else if (v.name === 'tonga') audio.cowbell(0.7);
-  else if (v.name === 'tractor') audio.jeepHorn(0.9);
+  else if (v.name === 'cart' || v.name === 'tonga') audio.cartHorn();
+  else if (v.name === 'tractor') audio.tractorHorn();
   else if (v.name === 'camel') audio.camel(0.8);
   else if (v.name === 'elephant') audio.trumpet(0);
   if (v.name !== 'boat') makeWay();
@@ -1466,20 +1468,23 @@ function collectBeasts(dt) {
 function beastCry(e, d) {
   const v = clamp(1 - d / 60, 0.1, 1);
   switch (e.kind) {
-    case 'dog': case 'jackal': audio.bark(v); break;
-    case 'cow': audio.moo(v); break;
-    case 'buffalo': audio.buffalo(v, !!e.small); break;
-    case 'goat': audio.bleat(v); break;
-    case 'sheep': audio.baa(v); break;
-    case 'camel': audio.camel(v); break;
-    case 'hen': audio.cluck(v); break;
-    case 'peacock': audio.peacock(v); break;
-    case 'elephant': audio.trumpet(d); break;
-    case 'rhino': case 'bear': audio.snort(d); break;
-    case 'monkey': audio.chatter(d); break;
-    case 'hyena': audio.cackle(d); break;
-    case 'wolf': audio.growl(d, 'wolf'); break;
-    case 'tiger': case 'lion': case 'lioness': case 'leopard': audio.growl(d, e.kind === 'leopard' ? 'leopard' : 'tiger'); break;
+    case 'dog': case 'jackal': audio.bark(v, e); break;
+    case 'cow': audio.moo(v, e); break;
+    case 'buffalo': audio.buffalo(v, !!e.small, e); break;
+    case 'goat': audio.bleat(v, e); break;
+    case 'sheep': audio.baa(v, e); break;
+    case 'camel': audio.camel(v, e); break;
+    case 'hen': audio.cluck(v, e); break;
+    case 'peacock': audio.peacock(v, e); break;
+    case 'elephant': audio.trumpet(d, e); break;
+    case 'rhino': case 'bear': audio.snort(d, e); break;
+    case 'deer': case 'antelope': audio.play('deer', { v, at: e.pos }); break;
+    case 'horse': audio.neigh(v, e); break;
+    case 'donkey': audio.bray(v, e); break;
+    case 'monkey': audio.chatter(d, e); break;
+    case 'hyena': audio.cackle(d, e); break;
+    case 'wolf': audio.growl(d, 'wolf', e); break;
+    case 'tiger': case 'lion': case 'lioness': case 'leopard': audio.growl(d, e.kind === 'leopard' ? 'leopard' : 'tiger', e); break;
     default: break;
   }
 }
@@ -1819,7 +1824,7 @@ function updatePump(dt) {
   // the stroke: the handle's end goes up, then is pulled down; water comes as it goes down
   const prev = pumpS.phase;
   pumpS.phase += dt * (Math.PI * 2 / 1.15);
-  if (Math.floor((pumpS.phase + Math.PI / 2) / (Math.PI * 2)) > Math.floor((prev + Math.PI / 2) / (Math.PI * 2))) { pumpS.strokes++; audio.tock?.(0.32); }
+  if (Math.floor((pumpS.phase + Math.PI / 2) / (Math.PI * 2)) > Math.floor((prev + Math.PI / 2) / (Math.PI * 2))) { pumpS.strokes++; audio.pump(0.7, PUMP); }
   const th = 0.12 + 0.36 * Math.sin(pumpS.phase);
   if (P.handle) P.handle.rotation.x = th;
   // water: a moment after the down stroke starts, gushing, then easing off
@@ -2125,7 +2130,7 @@ async function build() {
   train = buildRailway(scene);
   train.onChuff = (p, sp = 5, n = 0) => {
     const d = Math.hypot(p.x - player.x, p.z - player.z);
-    audio.chuff(clamp(1 - d / 230, 0, 1) ** 2, sp, n);
+    audio.chuff(clamp(1 - d / 380, 0, 1) ** 2 * (30 / (30 + d)), sp, n, p);
   };
   lap('railway');
   stations = buildStations(scene, train, {
@@ -2138,9 +2143,10 @@ async function build() {
       else if (d < 120) queueToast(`The ${st.train.name} is in at ${st.h.name}`);
     },
   });
+  const engineOf = (tr) => tr.boxes.find((b) => b.loco) ?? tr.boxes[0];
   train.onStation = (type, tr) => {
     const d = Math.min(...tr.boxes.map((b) => Math.hypot(b.x - player.x, b.z - player.z)), 600);
-    if (d < 420) audio.horn(clamp(1 - d / 420, 0.08, 1));
+    if (d < 420) audio.horn(clamp(1 - d / 420, 0.08, 1), tr === drv || tr === pax?.tr ? null : () => engineOf(tr));
     if (type === 'arrive' && d < 60 && !drv && !ride) queueToast('Train standing at the platform — walk up to the engine cab and press E to drive it!');
   };
   goodsYards = buildGoodsYards(scene, train);
@@ -2149,7 +2155,7 @@ async function build() {
   // a whistle as an engine comes out of a tunnel: only that train's, and only if it's within earshot
   train.onEmerge = (tr) => {
     const d = Math.min(...(tr?.boxes ?? []).map((b) => Math.hypot(b.x - player.x, b.z - player.z)), 999);
-    if (d < 380) audio.horn(clamp(1 - d / 380, 0.1, 1));
+    if (d < 380) audio.horn(clamp(1 - d / 380, 0.1, 1), tr === drv || tr === pax?.tr ? null : () => engineOf(tr));
   };
   status('Waking the village…');
   await nextFrame();
@@ -2162,8 +2168,7 @@ async function build() {
   });
   people = buildPeople(scene, village, {
     started: () => started,
-    onBell: (d) => audio.cycleBell(clamp(1 - d / 25, 0, 1) * 0.8),
-    onHorn: (d, kind) => { const v = clamp(1 - d / 70, 0, 1); if (v > 0.05) ({ scooter: () => audio.scooterHorn(v), bus: () => audio.busHorn(v), jeep: () => audio.jeepHorn(v) }[kind] ?? (() => audio.mopedHorn(v)))(); },
+    onHorn: (d, t) => { const v = clamp(1 - d / 80, 0, 1) * 0.8; if (v > 0.04) audio.roadHorn(d, roadKind(t), v, t.p); }, // (each with its own horn; a cyclist rings his bell)
     quiet: () => settings.quality === 'low',
     personAhead: (x, z, r) => hitList.find((h) => Math.abs(h.x - x) < r && Math.abs(h.z - z) < r) ?? null,
     // road traffic honking at someone in its way: they step off to the side of its path
@@ -2193,7 +2198,7 @@ async function build() {
     onStumps: (d) => { audio.tock(clamp(1 - d / 40, 0, 1)); setTimeout(() => audio.tock(clamp(1 - d / 40, 0, 1) * 0.7), 90); },
     onBat: (d) => { audio.tock(clamp(1 - d / 60, 0, 1)); if (d < 35 && Math.random() < 0.5) { const line = pick(['Four!', 'Well played!', 'Run!']); setTimeout(() => audio.say(line, { pitch: 1.9, rate: 1.2, volume: 1 - d / 40 }), 250); } },
   });
-  workers = buildWorkers(scene, { onThwack: (d) => audio.tock(clamp(1 - d / 60, 0, 1) * 0.5) });
+  workers = buildWorkers(scene, { onThwack: (d, p) => audio.play('slap', { v: clamp(1 - d / 60, 0, 1) * 0.7, at: p?.root.position }) });
   fire = buildFire(scene, village, { onStrike: () => audio.matchStrike(), onSound: (roar, crackle) => audio.setFire(roar, crackle) });
   postcards = buildPostcards(scene, {
     onCollect: (s, got, n) => {
@@ -2228,7 +2233,7 @@ async function build() {
   lap('wildlife');
   fish = buildFish(scene, (d) => audio.splash(clamp(1 - d / 45, 0, 1) * 0.8));
   animals = buildAnimals(scene);
-  for (const pc of animals.peacocks) pc.onCall = (d) => audio.peacock(clamp(1 - d / 120, 0, 1));
+  for (const pc of animals.peacocks) pc.onCall = (d) => audio.peacock(clamp(1 - d / 120, 0, 1), pc);
   lap('fish/animals');
   lanterns = new LanternLights(scene, 4);
   lanterns.add({ gear: boy.gear, weight: 1.1 });
@@ -2236,23 +2241,23 @@ async function build() {
   lanterns.add({ point: village.teaLight, weight: 0.9 });
   flocks = new Flocks(scene);
   birds = new GroundBirds(scene, (x, z) => groundHeight(x, z), (x, z) => wet(x, z));
-  birds.onCaw = (v) => audio.caw(v);
-  birds.onChirp = (v) => audio.sparrow(v);
+  birds.onCaw = (v, b) => audio.caw(v, b);
+  birds.onChirp = (v, b) => audio.sparrow(v, b);
   lap('lanterns/birds');
   herds = buildHerds(scene, layout.pasture, {
     say: (text, _, d, pitch) => { if (d < 45) audio.say(text, { pitch, rate: 1.05, volume: clamp(1 - d / 50, 0.2, 1) }); },
-    moo: (v) => audio.moo(v), cowbell: (v) => audio.cowbell(v), bleat: (v) => (Math.random() < 0.5 ? audio.baa(v) : audio.bleat(v)),
+    moo: (v, a) => audio.moo(v, a), cowbell: (v, a) => audio.cowbell(v, a), bleat: (v, a, kind) => (kind === 'sheep' ? audio.baa(v, a) : Math.random() < 0.4 ? audio.goatbell(v, a) : audio.bleat(v, a)),
   });
   buffs = buildBuffaloes(scene, {
-    grunt: (v, calf) => audio.buffalo(v, calf),
+    grunt: (v, calf, a) => audio.buffalo(v, calf, a),
     ripple: (x, y, z, d) => { const a = Math.random() * 6.28; swim.splash.emit(x, y + 0.03, z, Math.cos(a) * 0.4, 0.5 + Math.random() * 0.4, Math.sin(a) * 0.4, 0.7, 0.05, 0.3, 0.6); if (d < 40 && Math.random() < 0.04) audio.splash(0.25 * (1 - d / 40)); },
   });
   lap('herds/buffaloes');
   {
     const hk = {
       say: (text, _, d, pitch) => { if (d < 45) audio.say(text, { pitch, rate: 1.05, volume: clamp(1 - d / 50, 0.2, 1) }); },
-      moo: (v) => audio.moo(v), cowbell: (v) => audio.cowbell(v), bleat: (v) => (Math.random() < 0.5 ? audio.baa(v) : audio.bleat(v)),
-      camel: (v) => audio.camel(v), bark: (v) => audio.bark(v),
+      moo: (v, a) => audio.moo(v, a), cowbell: (v, a) => audio.cowbell(v, a), bleat: (v, a, kind) => (kind === 'sheep' ? audio.baa(v, a) : Math.random() < 0.4 ? audio.goatbell(v, a) : audio.bleat(v, a)),
+      camel: (v, a) => audio.camel(v, a), bark: (v, a) => audio.bark(v, a),
     };
     hillLife = buildHillLife(scene, hk);
     desert = buildDesert(scene, hk);
@@ -2265,9 +2270,9 @@ async function build() {
   shops = buildShops(scene);
   lap('shops');
   shrineLife = buildShrineLife(scene);
-  trackside = buildTrackside(scene, train, { moo: (v) => audio.moo(v) });
+  trackside = buildTrackside(scene, train, { moo: (v, a) => audio.moo(v, a) });
   buildTrackPonds(scene); // (ponds along the line, some of them crossed on a bridge)
-  trackScene = buildTrackScenery(scene, train, { peacock: (d) => audio.peacock(clamp(1 - d / 140, 0, 1)), bark: (d) => audio.bark(clamp(1.1 - d / 45, 0, 1)) });
+  trackScene = buildTrackScenery(scene, train, { peacock: (d, a) => audio.peacock(clamp(1 - d / 140, 0, 1), a), bark: (d, a) => audio.bark(clamp(1.1 - d / 45, 0, 1), a) });
   lap('shrine/trackside');
   motes = buildMotes();
   scene.add(motes);
@@ -2531,6 +2536,7 @@ function toast(text) {
 }
 
 // ---------------- loop ----------------
+let SOUND_TIN = null; // (the tin roofs rain drums on)
 let last = 0, time = 0, regionTimer = 0, currentRegion = '';
 // hidden tab / lost graphics: the world paused; on coming back the next frame starts from now (no jump)
 const guard = installGuard({
@@ -3848,16 +3854,16 @@ function villageVoices(dt) {
 // ---------------- the wild: warnings, and a shove back when an animal gets too close ----------------
 const WARN = { leopard: 'A leopard! It springs at you — back away', elephant: 'The elephant charges — give the herd space!', crocodile: 'Careful! A crocodile — stay away from the bank', tiger: 'The tiger roars — back away slowly!', wolf: 'The wolves snap at you — keep your distance', lion: 'The lion roars and lunges — back away from the pride!', hyena: 'The hyenas snap at you — keep your distance', rhino: 'The rhino charges! Get out of its way', buffalo: 'The wild buffalo charges — leave the herd alone', snake: 'A cobra rears and strikes — step back!', monkey: 'A monkey snatches at you and scampers off' };
 const wildEvents = {
-  hiss: (d) => audio.hiss(d),
-  growl: (d, k) => audio.growl(d, k),
-  roar: (d) => { audio.roar(d); if (d < 40) scare.shake = Math.max(scare.shake, 0.5); },
-  howl: (d) => audio.howl(d),
-  hoot: (d) => audio.hoot?.(d),
-  screech: (d) => audio.screech?.(d),
-  cackle: (d) => audio.cackle(d),
-  chatter: (d) => audio.chatter(d),
-  snort: (d) => audio.snort(d),
-  trumpet: (d) => { audio.trumpet(d); if (d < 30) scare.shake = Math.max(scare.shake, 0.4); },
+  hiss: (d, a) => audio.hiss(d, a),
+  growl: (d, k, a) => audio.growl(d, k, a),
+  roar: (d, a) => { audio.roar(d, a); if (d < 40) scare.shake = Math.max(scare.shake, 0.5); },
+  howl: (d, a) => audio.howl(d, a),
+  hoot: (d, a) => audio.hoot(d, a),
+  screech: (d, a) => audio.screech(d, a),
+  cackle: (d, a) => audio.cackle(d, a),
+  chatter: (d, a) => audio.chatter(d, a),
+  snort: (d, a) => audio.snort(d, a),
+  trumpet: (d, a) => { audio.trumpet(d, a); if (d < 30) scare.shake = Math.max(scare.shake, 0.4); },
   snap: (x, z, kind) => {
     if ((ride && ride.fly) || drv || pax) return;
     if (scare.cool > 0) return;
@@ -3931,7 +3937,7 @@ function updateStorm(dt) {
       if (Math.random() < 0.75) storm.bolts.push({ mesh: makeBolt(new THREE.Vector3(bx + (Math.random() - 0.5) * 80, 340, bz + (Math.random() - 0.5) * 80), ground), life: 0.25 + Math.random() * 0.25 });
       storm.flash = 1;
       storm.flicker = 2 + Math.floor(Math.random() * 3);
-      audio.thunder(d);
+      audio.thunder(d, ground);
     }
   }
   // flash: a few flickers fading out
@@ -4150,11 +4156,12 @@ function frame(now) {
   mark('animals');
   train.update(time);
   trainBrakes(dt);
+  if (started) { const mine = drv ?? pax?.tr ?? null; audio.listen(camera.position.x, camera.position.y, camera.position.z, yaw); audio.trains(soundTrains(train.trains, player, mine), mine); }
   mark('train');
   for (const X of train.crossings) {
     if (!X.closed) continue;
     X.bellT = (X.bellT ?? 0) - dt;
-    if (X.bellT <= 0) { X.bellT = 0.45; const d = Math.hypot(player.x - X.cx, player.z - X.cz); if (d < 90) audio.tink(clamp(1 - d / 90, 0.1, 1) * 0.8); }
+    if (X.bellT <= 0) { X.bellT = 0.45; const d = Math.hypot(player.x - X.cx, player.z - X.cz); if (d < 160) audio.gong(clamp(1 - d / 160, 0, 1) ** 2 * 0.8, { x: X.cx, z: X.cz }); }
   }
   stations?.update(dt, player, !!ATMO.night);
   goodsYards?.update(dt, player);
@@ -4261,7 +4268,7 @@ function frame(now) {
     if (started && d.barkCool <= 0 && (dd < close || greet)) {
       if (greet) d.greeted = true;
       d.bark();
-      audio.bark(clamp(1.1 - dd / 8, 0.4, 1));
+      audio.bark(clamp(1.1 - dd / 8, 0.4, 1) * 0.8, d);
     }
   }
 
@@ -4276,25 +4283,25 @@ function frame(now) {
     }
     const meta = `${clockText(clock.hour)} · ${ATMO.weather === 'clear' ? ATMO.name : ATMO.weatherName} · ${SEASONS[season].name.split(' — ')[0]}${ride ? ' · ' + Math.round(player.speed * 3.6) + ' km/h' : ''}`;
     if ($('pl-meta').textContent !== meta) $('pl-meta').textContent = meta;
-    audio.update(windUniforms.uWind.value, Math.min(riverDist(player.x, player.z), streamDist(player.x, player.z) * 1.3, rapidDist(player.x, player.z) * 0.6), {
-      temple: Math.hypot(player.x - layout.temple.x, player.z - layout.temple.z),
-      cow: nearest(layout.cows, player.x, player.z),
-    }, (() => { const n = train.nearest(player.x, player.z); return { active: train.active, distance: n.d, speed: n.v, dwell: n.dwell }; })());
-    { let dT = ride?.tractor ? 999 : farm.tractorDistance(player.x, player.z);
-      for (const t of people.travellers.list) if (t.tractor && !t.taken && t.holder.visible) dT = Math.min(dT, Math.hypot(t.p.x - player.x, t.p.z - player.z));
-      audio.setTractor(dT); }
-    // up in the plane or the helicopter, the sounds of the ground (the mela, the river, the village) fade away
-    { const F = ride?.fly ? flight : null, agl = F && !F.ground ? F.pos.y - groundHeight(F.pos.x, F.pos.z) : 0; audio.setAloft?.(Math.round(clamp((agl - 6) / 30, 0, 1) * 20) / 20); }
-    audio.setJungle?.(jungleMask(player.x, player.z), !!ATMO.night); // (insects, birds and monkeys in the jungle)
-    audio.setFalls(waterfall ? Math.hypot(player.x - waterfall.impact.x, player.y - waterfall.impact.y, player.z - waterfall.impact.z) : 999);
+    // what there is to hear from here (sound/place.js looks round; sound/scape.js makes the most of it)
     {
-      // village life around you: how close the nearest village is, and the goats
-      let dv = Infinity;
-      for (const v of [{ x: 0, z: 10 }, layout.nv, layout.rv, layout.bv, layout.tv, layout.mh, layout.ne, layout.pg, layout.eh ?? { x: 131, z: 80 }]) if (v) dv = Math.min(dv, Math.hypot(player.x - v.x, player.z - v.z));
-      audio.setVillageLife(dv, ATMO, season, animals.goats ? nearest(animals.goats.filter((g) => g.species === 'goat').map((g) => g.p), player.x, player.z) : 999);
-    }
-    {
-      const dMela = mela?.distTo(player.x, player.z) ?? 999;
+      const water = (x, z) => Math.min(riverDist(x, z), streamDist(x, z) * 1.3, rapidDist(x, z) * 0.6), river = water(player.x, player.z), inHome = !ride && homes?.inside(player);
+      const F = ride?.fly ? flight : null, agl = F && !F.ground ? F.pos.y - groundHeight(F.pos.x, F.pos.z) : 0;
+      audio.setAloft(Math.round(clamp((agl - 6) / 30, 0, 1) * 20) / 20); // up in the plane or the helicopter, the sounds of the ground fade away
+      const cab = (ride && inside && !['auto', 'erick', 'cart', 'tonga', 'tractor'].includes(ride.name)) || (pax && pax.view === 0) || (drv && drvView === 1);
+      let dv = Infinity, village = null;
+      for (const v of [{ x: 0, z: 10 }, layout.nv, layout.rv, layout.bv, layout.tv, layout.mh, layout.ne, layout.pg, layout.eh ?? { x: 131, z: 80 }]) if (v) { const d = Math.hypot(player.x - v.x, player.z - v.z); if (d < dv) { dv = d; village = v; } }
+      const place = soundPlace(player, water, river, { hour: clock.hour, night: !!ATMO.night, rain: ATMO.rain, storm: storm.on, season, jungle: jungleMask(player.x, player.z), dv, village, tin: SOUND_TIN ??= [TEA, ...(stations?.stations ?? []).map((s) => s.h.yard)],
+        space: inTunnel(player) ? 'tunnel' : inHome ? 'home' : cab ? 'cab' : 'open', roof: inHome ? 'thatch' : null, wade: !ride && !swim.on && river < RIVER_HALF && player.y < WATER_Y + WATER.off + 0.05 });
+      audio.update(windUniforms.uWind.value, Math.max(0, river - (riverDist(player.x, player.z) === river ? RIVER_HALF - 4 : 0)), { temple: Math.hypot(player.x - layout.temple.x, player.z - layout.temple.z), cow: nearest(layout.cows, player.x, player.z) }, place);
+      let dT = ride?.tractor ? 999 : farm.tractorDistance(player.x, player.z), tAt = farm.tractor.pos && { x: farm.tractor.pos.x, z: farm.tractor.pos.y };
+      for (const t of people.travellers.list) if (t.tractor && !t.taken && t.holder.visible) { const d = Math.hypot(t.p.x - player.x, t.p.z - player.z); if (d < dT) { dT = d; tAt = t.p; } }
+      audio.setTractor(dT, tAt);
+      audio.traffic(soundRoad(people.travellers.list, player));
+      audio.setStall(TEA, place.teaD, !ATMO.night);
+      audio.setFalls(waterfall ? Math.hypot(player.x - waterfall.impact.x, player.y - waterfall.impact.y, player.z - waterfall.impact.z) : 999, waterfall?.impact);
+      let g = null, dg = 999; for (const o of animals.goats ?? []) if (o.species === 'goat') { const d = Math.hypot(o.p.x - player.x, o.p.z - player.z); if (d < dg) { dg = d; g = o; } }
+      audio.setVillageLife(dv, ATMO, season, dg, g);
     }
   }
 
