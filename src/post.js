@@ -199,12 +199,12 @@ const lastMat = (motion) => mat('Picture', {
   uGlow: { value: 0 }, uShafts: { value: new THREE.Color(0) }, uShaftSize: { value: new THREE.Vector2(1, 1) }, uTaps: { value: 0 },
   uTime: { value: 0 }, uHeat: { value: 0 }, uHorizon: { value: 0.5 }, toneMappingExposure: { value: 1 },
   uWhite: { value: new THREE.Vector3(1, 1, 1) }, uShade: { value: new THREE.Vector3() }, uLight: { value: new THREE.Vector3() },
-  uContrast: { value: 1 }, uSat: { value: 1 }, uVignette: { value: 0.1 },
+  uContrast: { value: 1 }, uSat: { value: 1 }, uVignette: { value: 0.1 }, uToe: { value: 0 },
 }, /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tScene, tGlow, tShafts, tShade, tVel, tTile;
   uniform vec2 uFull, uTan, uShaftSize; uniform vec3 uShafts, uWhite, uShade, uLight; uniform int uTaps;
-  uniform float uGlow, uTime, uHeat, uHorizon, uContrast, uSat, uVignette;
+  uniform float uGlow, uTime, uHeat, uHorizon, uContrast, uSat, uVignette, uToe;
   uniform float toneMappingExposure;
   ${SCRUB}${NOISE}${DEPTH}${MOTION}
   // (three's own film curve: the picture's brightness and colours are as they were before the grade)
@@ -280,7 +280,7 @@ const lastMat = (motion) => mat('Picture', {
     float l = dot(c, vec3(0.2627, 0.678, 0.0593));
     // blue-grey in the shade, warmth in the light; the shade is lifted a touch, so nothing ever goes black
     float sh = (1.0 - l) * (1.0 - l), hi = l * l * (1.0 - l) * 4.0;
-    c += c * 0.85 * exp(-c * 9.0) + uShade * sh + uLight * hi;
+    c += c * uToe * exp(-c * 9.0) + uShade * sh + uLight * hi;
     // a little contrast round a low middle (so the picture isn't darkened), easing off into both ends
     vec3 k = clamp(c, 0.0, 1.0);
     vec3 lo = 0.38 * pow(k / 0.38, vec3(uContrast)), up = 1.0 - 0.62 * pow((1.0 - k) / 0.62, vec3(uContrast));
@@ -320,22 +320,22 @@ const lastMat = (motion) => mat('Picture', {
   }`);
 
 // how the grade leans, for each kind of light: the white balance, what's added to the shade and to the light, contrast,
-// colour, and how much the corners fall off
-const G = (white, shade, light, contrast, sat, vignette) => ({ white, shade, light, contrast, sat, vignette });
+// colour, how much the corners fall off, and how far the deepest shade is opened up
+const G = (white, shade, light, contrast, sat, vignette, toe) => ({ white, shade, light, contrast, sat, vignette, toe });
 const GRADES = {
-  day: G([1.02, 1.0, 0.975], [0.004, 0.012, 0.024], [0.012, 0.004, -0.008], 1.09, 1.1, 0.14),
-  low: G([1.035, 1.0, 0.945], [0.006, 0.013, 0.03], [0.024, 0.008, -0.014], 1.08, 1.1, 0.18),
-  night: G([1.0, 1.0, 1.0], [0.006, 0.012, 0.026], [0.012, 0.005, -0.006], 1.03, 1.05, 0.14),
-  wet: G([1.0, 1.0, 1.0], [0.004, 0.012, 0.02], [0.004, 0.004, 0.002], 1.07, 1.08, 0.16),
-  fog: G([1.012, 1.0, 0.985], [0.003, 0.008, 0.014], [0.006, 0.003, -0.002], 1.05, 1.06, 0.1),
-  heat: G([1.02, 1.0, 0.98], [0.005, 0.01, 0.018], [0.012, 0.005, -0.008], 1.08, 1.07, 0.12),
-  snow: G([1.07, 1.07, 1.07], [0.004, 0.008, 0.014], [0.0, 0.0, 0.0], 1.06, 1.05, 0.08),
+  day: G([1.02, 1.0, 0.975], [0.004, 0.012, 0.024], [0.012, 0.004, -0.008], 1.09, 1.1, 0.14, 0.85),
+  low: G([1.035, 1.0, 0.945], [0.006, 0.013, 0.03], [0.024, 0.008, -0.014], 1.08, 1.1, 0.18, 0.85),
+  night: G([1.0, 1.0, 1.0], [0.003, 0.007, 0.017], [0.012, 0.005, -0.006], 1.03, 1.05, 0.14, 0.3),
+  wet: G([1.0, 1.0, 1.0], [0.004, 0.012, 0.02], [0.004, 0.004, 0.002], 1.07, 1.08, 0.16, 0.7),
+  fog: G([1.012, 1.0, 0.985], [0.003, 0.008, 0.014], [0.006, 0.003, -0.002], 1.05, 1.06, 0.1, 0.5),
+  heat: G([1.02, 1.0, 0.98], [0.005, 0.01, 0.018], [0.012, 0.005, -0.008], 1.1, 1.12, 0.12, 0.5),
+  snow: G([1.07, 1.07, 1.07], [0.004, 0.008, 0.014], [0.0, 0.0, 0.0], 1.06, 1.05, 0.08, 0.4),
 };
-const newGrade = () => ({ white: [0, 0, 0], shade: [0, 0, 0], light: [0, 0, 0], contrast: 0, sat: 0, vignette: 0 });
+const newGrade = () => ({ white: [0, 0, 0], shade: [0, 0, 0], light: [0, 0, 0], contrast: 0, sat: 0, vignette: 0, toe: 0 });
 function toward(o, g, t) {
   if (t <= 0) return;
   for (const k of ['white', 'shade', 'light']) for (let i = 0; i < 3; i++) o[k][i] = mixn(o[k][i], g[k][i], t);
-  for (const k of ['contrast', 'sat', 'vignette']) o[k] = mixn(o[k], g[k], t);
+  for (const k of ['contrast', 'sat', 'vignette', 'toe']) o[k] = mixn(o[k], g[k], t);
 }
 
 const _m = new THREE.Matrix4(), _v = new THREE.Vector3(), _b = new THREE.Box3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
@@ -415,7 +415,7 @@ export class Post {
     toward(g, GRADES.night, night * (p.night ? 1 : 0.8));
     const u = this.mLast.uniforms;
     u.uWhite.value.fromArray(g.white); u.uShade.value.fromArray(g.shade); u.uLight.value.fromArray(g.light);
-    u.uContrast.value = g.contrast; u.uSat.value = g.sat; u.uVignette.value = g.vignette;
+    u.uContrast.value = g.contrast; u.uSat.value = g.sat; u.uVignette.value = g.vignette; u.uToe.value = g.toe;
     // the shafts: a low sun and haze make them; high noon only hints at them; rain, storm and thick cloud put them out
     const haze = smooth(0.004, 0.0135, p.fogD);
     let s = p.night ? (p.dark ? 0 : 0.4) : (0.2 + 0.8 * (1 - smooth(14, 42, p.sunElev))) * smooth(-0.5, 3, p.sunElev);
