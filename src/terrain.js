@@ -120,7 +120,9 @@ const MOUNTAIN_GLSL = /* glsl */ `
     vec3 tp = vec3(vWXZ.x, vWY, vWXZ.y);
     #define TRI(s) (textureGrad(uDetail, tp.zy * s, dPx.zy * s, dPy.zy * s).r * tw.x + textureGrad(uDetail, tp.xz * s, dPx.xz * s, dPy.xz * s).r * tw.y + textureGrad(uDetail, tp.xy * s, dPx.xy * s, dPy.xy * s).r * tw.z)
     vec3 dPx = dFdx(tp), dPy = dFdy(tp);
-    float t1 = TRI(0.31), t2 = TRI(0.083), t3 = TRI(0.021);
+    // (the finest grain only where the picture is fine enough to show it)
+    float foot = max(length(dPx), length(dPy)), t1 = 0.5, t2 = TRI(0.083), t3 = TRI(0.021);
+    if (foot < 0.35) t1 = mix(TRI(0.31), 0.5, smoothstep(0.2, 0.35, foot));
     // (the texture's own spread is about 0.35 to 0.65: stretched to 0–1)
     float a1 = clamp((t1 - 0.36) * 3.6, 0.0, 1.0), a2 = clamp((t2 - 0.38) * 4.2, 0.0, 1.0), a3 = clamp((t3 - 0.4) * 5.0, 0.0, 1.0);
     float up = normalize(vWN).y;
@@ -133,7 +135,7 @@ const MOUNTAIN_GLSL = /* glsl */ `
     rock *= (0.62 + a1 * 0.62) * (1.0 - crack * 0.42);
     // lichen on what catches the light, dark runs down the steepest
     rock = mix(rock, vec3(0.30, 0.31, 0.19), smoothstep(0.62, 0.95, a2 * 0.7 + a1 * 0.4) * smoothstep(0.45, 0.8, up) * 0.55);
-    float run = textureGrad(uDetail, vec2((tp.x + tp.z) * 0.13, tp.y * 0.012), vec2((dPx.x + dPx.z) * 0.13, dPx.y * 0.012), vec2((dPy.x + dPy.z) * 0.13, dPy.y * 0.012)).r;
+    float run = 0.0; if (up < 0.76) run = textureGrad(uDetail, vec2((tp.x + tp.z) * 0.13, tp.y * 0.012), vec2((dPx.x + dPx.z) * 0.13, dPx.y * 0.012), vec2((dPy.x + dPy.z) * 0.13, dPy.y * 0.012)).r;
     rock *= 1.0 - smoothstep(0.52, 0.62, run) * smoothstep(0.75, 0.4, up) * 0.35;
     #ifdef USE_WAY
       bare *= 1.0 - max(vWay.x, vWay.y);
@@ -155,7 +157,6 @@ const MOUNTAIN_GLSL = /* glsl */ `
       bare = max(bare, vWay.y * 0.6);
     #endif
     // (the relief fades where it would be finer than the picture can show: far off, or seen at a slant)
-    float foot = max(length(dPx), length(dPy));
     rockH = (t1 * 0.5 * (bare + 0.24 * (1.0 - bare)) * (1.0 - smoothstep(0.012, 0.045, foot)) + (t2 * 1.6 - crack * 0.02) * bare * (1.0 - smoothstep(0.05, 0.16, foot)));
   }`;
 
@@ -333,7 +334,7 @@ export function buildTerrain(heights, colors, rings = {}) {
     const fine = make(holed ?? fineIdx), coarse = make(coarseIdx);
     for (const at of Object.values(attrs)) at.onUpload(function () { const old = this.array; this.array = new Float32Array(0); releaseArray(old); });
     coarse.visible = false;
-    tiles.push({ fine, coarse, c: fine.geometry.boundingSphere.center, r: fine.geometry.boundingSphere.radius, far: holed ? 1500 : 420, ways: null });
+    tiles.push({ fine, coarse, c: fine.geometry.boundingSphere.center, r: fine.geometry.boundingSphere.radius, far: holed ? 900 : 420, ways: null });
   }
   for (const m of waysGround(fineSq, W, detailMaterial({ map, way: true }), H)) { group.add(m); (tiles[Math.floor(m.userData.sq[1] / TN) * TILES + Math.floor(m.userData.sq[0] / TN)].ways ??= []).push(m); }
   for (const a of [fineIdx, coarseIdx]) a.onUpload(function () { const old = this.array; this.array = new Uint16Array(0); releaseArray(old); });

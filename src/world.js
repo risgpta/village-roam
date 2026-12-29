@@ -1850,7 +1850,7 @@ function dressMountain(was, addLane) {
   const gone = new Set();
   for (const k of ['trees', 'palms', 'bushes', 'crags', 'rocks']) { const l = layout[k]; let n = 0; for (const o of l) { if (mine(o)) gone.add(o.x + ',' + o.z); else l[n++] = o; } l.length = n; }
   { let n = 0; for (const c of colliders) if (!(c.kind === 'c' && gone.has(c.x + ',' + c.z))) colliders[n++] = c; colliders.length = n; }
-  const R = rng(8848), g = (x, z) => baseHeight(x, z), spot = {};
+  const R = rng(8848), g = (x, z) => (mountainW(x, z) > 0.999 && (x - PEAK.x) ** 2 + (z - PEAK.z) ** 2 > 300 ? mountainAt(x, z) : baseHeight(x, z)), spot = {}; // (the one is the other there, only quicker)
   // the lie of the land at a place: how steep, how high above the open country, how sheltered (below its surroundings)
   const lie = (x, z) => {
     const h = g(x, z), e = 4, gx = (g(x + e, z) - g(x - e, z)) / (2 * e), gz = (g(x, z + e) - g(x, z - e)) / (2 * e), f = 17;

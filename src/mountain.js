@@ -104,9 +104,9 @@ export function mountainRocks() {
     const w = o.s * (0.95 + o.t * 0.5), h = o.s * (0.62 + o.t * 0.4), d = o.s * 0.8;
     return { x: o.x, z: o.z, y: heightAt(o.x, o.z) - o.s * (0.12 + 0.2 * Math.min(1.2, o.steep)), rot: o.face, tilt: Math.min(0.75, o.steep * 0.6), roll: (o.t - 0.5) * 0.5, sv: new THREE.Vector3(w, h, d), v: o.v };
   });
-  out.push([rockMaterial({ moss: 0.55, scale: 0.55, relief: 2.4 }), [0, 1, 2, 3].map((v) => ({ near: outcrop(31 + v * 11, 7), far: outcrop(31 + v * 11, 3), items: of(items, v), sink: 0 })), {}]);
+  out.push([rockMaterial({ moss: 0.55, scale: 0.55, relief: 2.4 }), [0, 1, 2, 3].map((v) => ({ near: outcrop(31 + v * 11, 5), far: outcrop(31 + v * 11, 2), items: of(items, v), sink: 0 })), {}]);
   const scree = layout.scree.map((o) => ({ ...o, y: heightAt(o.x, o.z) - o.s * 0.12, tilt: (o.v - 1) * 0.5, sv: new THREE.Vector3(o.s * (1 + o.v * 0.25), o.s * 0.75, o.s) }));
-  out.push([rockMaterial({ moss: 0.25, scale: 1.4 }), [0, 1, 2].map((v) => ({ near: outcrop(71 + v * 5, 1), far: outcrop(71 + v * 5, 0), items: of(scree, v), sink: 0 })), { maxD: 320 }]);
+  out.push([rockMaterial({ moss: 0.25, scale: 1.4 }), [0, 1, 2].map((v) => ({ near: outcrop(71 + v * 5, 1), far: outcrop(71 + v * 5, 0), items: of(scree, v), sink: 0 })), { maxD: 200, cast: false }]);
   return out;
 }
 
@@ -124,12 +124,14 @@ class Heap {
       const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
       for (const k of [a, b, c]) { N[k] += x; N[k + 1] += y; N[k + 2] += z; }
     }
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < n * 3; i += 3) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 2]); z1 = Math.max(z1, P[i + 2]); }
+    const lamps = STAIRS.lamps.filter((l) => l.x > x0 - 7 && l.x < x1 + 7 && l.z > z0 - 7 && l.z < z1 + 7);
     const Nb = new Int8Array(n * 4), Cb = new Uint8Array(n * 4), G = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
       const l = 127 / (Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1);
       for (let k = 0; k < 3; k++) { Nb[i * 4 + k] = N[i * 3 + k] * l; Cb[i * 4 + k] = Math.max(0, Math.min(255, this.C[i * 3 + k] * 255)); }
       Cb[i * 4 + 3] = 255;
-      G[i] = glowAt(P[i * 3], P[i * 3 + 2]) * 255;
+      G[i] = glowAt(P[i * 3], P[i * 3 + 2], lamps) * 255;
     }
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nb, 4, true));
     g.setAttribute('color', new THREE.BufferAttribute(Cb, 4, true)); g.setAttribute('aGlow', new THREE.BufferAttribute(G, 1, true));
@@ -143,9 +145,9 @@ class Heap {
   }
 }
 // how much light falls at a place from the lamps by the stairway
-export function glowAt(x, z) {
+export function glowAt(x, z, lamps = STAIRS.lamps) {
   let g = 0;
-  for (const l of STAIRS.lamps) { const dx = x - l.x, dz = z - l.z, d2 = dx * dx + dz * dz; if (d2 < 49) g += Math.pow(1 - Math.sqrt(d2) / 7, 2); }
+  for (const l of lamps) { const dx = x - l.x, dz = z - l.z, d2 = dx * dx + dz * dz; if (d2 < 49) g += Math.pow(1 - Math.sqrt(d2) / 7, 2); }
   return Math.min(0.8, g);
 }
 // a rough block, corners knocked off: w along the way (tx, tz), h high, d across; its middle at (x, y, z)
@@ -206,24 +208,21 @@ export function buildStairway({ M, mesh, box, cyl, lathe, signMat, boardCanvas }
     V.push(v1 - e, v1); if (l > 0.5) for (let i = 1; i < Math.round(l / 0.3); i++) D.push(s0 + (l * i) / Math.round(l / 0.3)); D.push(s1 - e, s1);
     const nv = V.length, nd = D.length, tr = (R() - 0.5) * 0.012, tf = (R() - 0.5) * 0.008, ph = R() * 50, chip = R() < 0.25 ? (R() < 0.5 ? 0 : nv - 1) : -1;
     const warm = (R() - 0.5) * 0.05, cr = tint * (0.405 + warm), cg = tint * 0.368, cb = tint * (0.305 - warm);
-    const ring = [];
-    for (let j = 0; j < nd; j++) for (let i = 0; i < nv; i++) {
+    for (let j = 0; j < nd; j++) { S.at(D[j], q); const qx = q.x, qz = q.z, tx = q.tx, tz = q.tz; for (let i = 0; i < nv; i++) {
       const ei = i === 0 || i === nv - 1, ej = j === 0 || j === nd - 1;
       let v = V[i], s = D[j];
       // a hand-cut outline: wavering edges, corners rounded or broken off
       if (j === 0) s += 0.012 * noise2(v * 3.1 + ph, ph); if (ei) v += 0.01 * noise2(s * 4 + ph, ph + 7);
       if (ei && ej) { v += (i ? -1 : 1) * 0.022; s += (j ? -1 : 1) * 0.022; if (i === chip && j === 0) { v += (i ? -1 : 1) * 0.05; s += 0.05; } }
       const hollow = -0.011 * Math.exp(-((v / 0.62) ** 2)) * wear, y = y0 + (y1 - y0) * ((s - s0) / l) + hollow + 0.005 * noise2(v * 2.6 + ph, s * 2.6) + tr * ((i / (nv - 1)) * 2 - 1) + tf * ((j / (nd - 1)) * 2 - 1) - (ei || ej ? (ei && ej ? 0.02 : 0.013) : 0);
-      const p = pt(s, v, {}), polish = 1 + 0.1 * wear * Math.exp(-((v / 0.7) ** 2)), k = (ei || ej ? 0.8 : 1) * polish * (0.96 + R() * 0.08);
-      const id = H.v(p.x, y, p.z, cr * k, cg * k, cb * k);
-      if (ei || ej) ring.push([i, j, id, p.x, y, p.z]);
-    }
+      const e1 = s - D[j], px = qx + tx * e1 - tz * v, pz = qz + tz * e1 + tx * v, polish = 1 + 0.1 * wear * Math.exp(-((v / 0.7) ** 2)), k = (ei || ej ? 0.8 : 1) * polish * (0.96 + R() * 0.08);
+      H.v(px, y, pz, cr * k, cg * k, cb * k);
+    } }
     for (let j = 0; j < nd - 1; j++) for (let i = 0; i < nv - 1; i++) { const a = base + j * nv + i; H.quad(a, a + 1, a + nv + 1, a + nv); }
     // the front and the two ends, straight down, dark at the foot
-    const at = (i, j) => ring.find((r) => r[0] === i && r[1] === j);
-    const loop = []; for (let j = nd - 1; j >= 0; j--) loop.push(at(0, j)); for (let i = 1; i < nv; i++) loop.push(at(i, 0)); for (let j = 1; j < nd; j++) loop.push(at(nv - 1, j));
+    const loop = []; for (let j = nd - 1; j >= 0; j--) loop.push(base + j * nv); for (let i = 1; i < nv; i++) loop.push(base + i); for (let j = 1; j < nd; j++) loop.push(base + j * nv + nv - 1);
     let prev = -1, pid = 0;
-    for (const r of loop) { const id = H.v(r[3], r[4] - deep, r[5], cr * 0.42, cg * 0.42, cb * 0.42); if (prev >= 0) H.quad(pid, prev, id, r[2]); prev = id; pid = r[2]; }
+    for (const r of loop) { const id = H.v(H.P[r * 3], H.P[r * 3 + 1] - deep, H.P[r * 3 + 2], cr * 0.42, cg * 0.42, cb * 0.42); if (prev >= 0) H.quad(pid, prev, id, r); prev = id; pid = r; }
   };
   const row = (H, it, s0, s1, y0, y1, deep, n, mossy) => {
     const hw = it.hw, cuts = [-hw];
@@ -378,8 +377,8 @@ export function buildStairway({ M, mesh, box, cyl, lathe, signMat, boardCanvas }
   }
 
   // --- all of it, gathered up ---
-  const coreMesh = core.mesh(stoneM); coreMesh.userData.core = true; out.add(coreMesh);
-  for (const h of detail) { const m = h.mesh(stoneM); out.add(m); cullBeyond(m, 190); }
+  const coreMesh = core.mesh(stoneM); coreMesh.castShadow = false; // (what stands on it casts the shadows) out.add(coreMesh);
+  for (const h of detail) { const m = h.mesh(stoneM); out.add(m); cullBeyond(m, 130); }
   const flat = (list) => list.map((g) => (g.index ? g.toNonIndexed() : g));
   const plain = (list, mat) => { for (const g of flat(list)) { const m = mesh(g, mat); out.add(m); } };
   plain(posts, M.woodDark); plain(gold, M.gold); plain(pots, M.terracotta); void wood;
