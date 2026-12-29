@@ -10,6 +10,7 @@ import {
 import { detailCanvas, toTexture } from './textures.js';
 import { microBumpGLSL } from './realism.js';
 import { WX, snowGLSL } from './weatherfx.js';
+import { CONTACT, contactGLSL } from './contactglsl.js';
 import { releaseArray } from './perf.js';
 import { lampLevel } from './lights.js';
 import { glowAt } from './mountain.js';
@@ -166,18 +167,18 @@ function detailMaterial(params) {
   const mat = new THREE.MeshLambertMaterial(params);
   mat.onBeforeCompile = (s) => {
     s.uniforms.uDetail = { value: detail };
-    s.uniforms.uSnow = WX.uSnow; s.uniforms.uLamp = lampLevel;
+    s.uniforms.uSnow = WX.uSnow; s.uniforms.uLamp = lampLevel; Object.assign(s.uniforms, CONTACT);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;\nvarying float vUp;\nvarying float vWY;\nvarying vec3 vWN;' + (way ? '\nattribute vec4 aWay;\nvarying vec4 vWay;' : ''))
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvWN = mat3(modelMatrix) * objectNormal;\nvUp = normalize(vWN).y;' + (way ? '\nvWay = aWay;' : ''))
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvec3 wPos0 = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWXZ = wPos0.xz; vWY = wPos0.y;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDetail;\n${way ? '#define USE_WAY\nuniform float uLamp;\nvarying vec4 vWay;\n' : ''}varying vec2 vWXZ;\nvarying float vUp;\nvarying float vWY;\nvarying vec3 vWN;\n${snowGLSL}\n${microBumpGLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDetail;\n${way ? '#define USE_WAY\nuniform float uLamp;\nvarying vec4 vWay;\n' : ''}varying vec2 vWXZ;\nvarying float vUp;\nvarying float vWY;\nvarying vec3 vWN;\n${snowGLSL}\n${contactGLSL}\n${microBumpGLSL}`)
       // the ground has real relief up close: clods, grit and pebbles catch the low sun
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
          float gNear = 1.0 - smoothstep(20.0, 60.0, length(vViewPosition));
          float gH = texture2D(uDetail, vWXZ * 0.28).r * 0.6 + texture2D(uDetail, vWXZ * 0.61).r * 0.4;
-         normal = microBump(normal, -vViewPosition, gH * 0.02 * gNear * (1.0 - mtnW) + rockH * 0.055);`)
+         normal = microBump(normal, -vViewPosition, gH * 0.02 * gNear * (1.0 - mtnW) + rockH * 0.055 - touch * 0.035 * gNear);`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -186,11 +187,14 @@ function detailMaterial(params) {
          diffuseColor.rgb *= (0.55 + dt1 * 0.9) * (0.75 + dt2 * 0.5);
          ${MOUNTAIN_GLSL}
          // snow lying on everything that faces up (thin on the steep banks, none on cliffs)
-         diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_COL * (0.92 + dt1 * 0.12), snowCover(vUp, dt2));`
+         diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_COL * (0.92 + dt1 * 0.12), snowCover(vUp, dt2));
+         // (and darker where things stand on it, and in the ruts and tyre tracks: see contact.js)
+         float touch = contactAt(vWXZ);
+         diffuseColor.rgb = contactTint(diffuseColor.rgb, touch, uSnow);`
       );
     if (way) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.60, 0.27) * (vWay.w * uLamp * 1.15);');
   };
-  mat.customProgramCacheKey = () => 'terrain-detail4-' + (params.map ? 'map' : 'vc') + (way ? '-way' : '');
+  mat.customProgramCacheKey = () => 'terrain-detail5-' + (params.map ? 'map' : 'vc') + (way ? '-way' : '');
   return mat;
 }
 

@@ -5,6 +5,7 @@ import { windGLSL, windUniforms } from './wind.js';
 import { backlightGLSL } from './realism.js';
 import { DATA_HALF } from './world.js';
 import { WX } from './weatherfx.js';
+import { CONTACT, contactGLSL } from './contactglsl.js';
 
 const TILE = 80;
 const COUNT = 300000;
@@ -73,7 +74,7 @@ export function buildGrass(dataTex) {
 
   const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms);
+    Object.assign(s.uniforms, uniforms, CONTACT);
     s.uniforms.uSnow = WX.uSnow; s.uniforms.uHeat = WX.uHeat;
     s.uniforms.uTime = windUniforms.uTime;
     s.uniforms.uWind = windUniforms.uWind;
@@ -86,6 +87,7 @@ export function buildGrass(dataTex) {
         uniform vec2 uCenter; uniform float uTile; uniform sampler2D uData; uniform float uDataHalf;
         uniform vec3 uBase, uTip, uDry, uMustard, uCrop, uStubble;
         uniform float uCropOn, uFlowers, uSnow, uHeat;
+        ${contactGLSL}
         uniform vec4 uPressA[${PRESS}]; uniform vec2 uPressB[${PRESS}];
         varying vec3 vGrassCol;`
       )
@@ -143,10 +145,12 @@ export function buildGrass(dataTex) {
         vGrassCol *= 0.92 + length(wv) * t * 0.35;
         vGrassCol = mix(vGrassCol, uDry * vec3(1.0, 0.92, 0.7), uHeat * 0.45 * smoothstep(0.2, 1.0, t) * (1.0 - isMustard)); // (parched in the heat)
         vGrassCol = mix(vGrassCol, vec3(0.86, 0.89, 0.93), uSnow * (0.35 + 0.6 * smoothstep(0.1, 0.8, t)));
+        // darker round the foot of a tree, a wall, a parked car (less so at the tips, up in the light)
+        vGrassCol = contactTint(vGrassCol, contactAt(gp) * (1.0 - t * 0.35), uSnow);
         `
       );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGrassCol;')
+      .replace('#include <common>', '#include <common>\n#define SUN_FEW\nvarying vec3 vGrassCol;')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = vGrassCol;')
       .replace(
         '#include <normal_fragment_begin>',
@@ -154,7 +158,7 @@ export function buildGrass(dataTex) {
       )
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + backlightGLSL(0.4));
   };
-  mat.customProgramCacheKey = () => 'grass4';
+  mat.customProgramCacheKey = () => 'grass5';
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;

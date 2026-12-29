@@ -13,7 +13,7 @@ const FIREFLY = { color: '#d8ff6a', i: 0, density: 0, height: 3.2, speed: 0.12, 
 const LOOKS = {
   morning: { name: 'Early morning', turb: 3, ray: 1.8, mie: 0.0016, mieG: 0.8, sun: '#ffdcb0', sunI: 3.0, sky: '#d6e2ea', ground: '#6f6650', hemiI: 1.6, fog: '#d3d9d4', fogD: 0.0062, exp: 0.62, wind: 0.45, clouds: 0.22, cLit: '#ffe8d0', cShade: '#a9aab5', sound: 'dawn', motes: { ...M_DEFAULT, i: 0.8 } },
   noon: { name: 'Bright noon', turb: 3, ray: 1.1, mie: 0.004, mieG: 0.8, sun: '#fff3e2', sunI: 3.4, sky: '#bcd6ef', ground: '#7a6a48', hemiI: 1.3, fog: '#c8d8e4', fogD: 0.0024, exp: 0.52, wind: 0.7, clouds: 0.38, cLit: '#ffffff', cShade: '#aab4c0', sound: 'calm', motes: { ...M_DEFAULT, i: 0.6 } },
-  golden: { name: 'Golden afternoon', turb: 4.5, ray: 1.6, mie: 0.005, mieG: 0.83, sun: '#ffd09a', sunI: 4.2, sky: '#d2e3f2', ground: '#8a7048', hemiI: 1.6, fog: '#e2d2b4', fogD: 0.0026, exp: 0.66, wind: 0.8, clouds: 0.3, cLit: '#fff3e0', cShade: '#b9b2b2', sound: 'calm', motes: M_DEFAULT },
+  golden: { name: 'Golden afternoon', turb: 4.5, ray: 1.6, mie: 0.005, mieG: 0.83, sun: '#ffd09a', sunI: 4.6, sky: '#d2e3f2', ground: '#8a7048', hemiI: 1.6, fog: '#e2d2b4', fogD: 0.0026, exp: 0.66, wind: 0.8, clouds: 0.3, cLit: '#fff3e0', cShade: '#b9b2b2', sound: 'calm', motes: M_DEFAULT },
   dusk: { name: 'Dusk', turb: 3, ray: 3, mie: 0.0016, mieG: 0.8, sun: '#ff9a5a', sunI: 2.4, sky: '#9fadcc', ground: '#4d4038', hemiI: 1.15, fog: '#b9a093', fogD: 0.005, exp: 0.75, wind: 0.5, clouds: 0.3, cLit: '#ffb98a', cShade: '#6b5a6a', sound: 'insects', motes: { ...M_DEFAULT, i: 1.2 } },
   night: { name: 'Full-moon night', turb: 7, ray: 3, mie: 0.007, mieG: 0.87, sun: '#b4c6e8', sunI: 1.4, sky: '#4a6194', ground: '#1e2026', hemiI: 1.1, fog: '#142038', fogD: 0.004, exp: 1.3, wind: 0.35, clouds: 0.14, cLit: '#56637d', cShade: '#141a28', sound: 'insects', motes: FIREFLY },
   newmoon: { name: 'Moonless night', turb: 7, ray: 3, mie: 0.007, mieG: 0.87, sun: '#6070a0', sunI: 0.16, sky: '#1a2236', ground: '#08090c', hemiI: 0.5, fog: '#04060b', fogD: 0.0045, exp: 1.15, wind: 0.25, clouds: 0.04, cLit: '#1a2030', cShade: '#04060a', sound: 'insects', motes: FIREFLY },
@@ -66,6 +66,14 @@ TW.dawn.forEach((o) => { o.name = 'First light'; o.sound = 'dawn'; });
 
 export const DAWN = 5.5, NIGHTFALL = 19.1; // between these the sun is the light; outside them, the moon
 const sunElev = (h) => 60 * Math.sin((Math.PI * (h - 5.8)) / 13); // degrees; below the horizon at night
+// How high the light comes from. It keeps to where the sun is through the day; toward evening it is a touch lower, so the
+// trees and carts throw long shadows across the road, and at the very ends of the day it stays high enough to reach
+// the ground at all (a sun on the horizon only grazes it: no shadow would show).
+const LIGHT_EL = [[0, 8.5], [3.6, 9.3], [7.2, 10.6], [12, 13], [20.6, 18.2], [32, 32]];
+const lightElev = (el) => {
+  if (el >= 32) return el;
+  for (let i = 1; i < LIGHT_EL.length; i++) { const [a, p] = LIGHT_EL[i - 1], [b, q] = LIGHT_EL[i]; if (el <= b) return p + ((q - p) * (Math.max(el, a) - a)) / (b - a); }
+};
 const sunAz = (h) => 96 + ((262 - 96) * (h - 5.8)) / 13; // rises a little south of east, sets a little south of west
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -93,7 +101,7 @@ export function sampleAtmo(hour, dark, weather, w) {
   out.sunElev = el;
   out.sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - el), THREE.MathUtils.degToRad(sunAz(hour)));
   if (out.night) out.lightDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - (dark ? 40 : 34)), THREE.MathUtils.degToRad(140));
-  else out.lightDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - Math.max(el, 2.5)), THREE.MathUtils.degToRad(sunAz(hour)));
+  else out.lightDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - lightElev(el)), THREE.MathUtils.degToRad(sunAz(hour)));
   // a low sun is redder and weaker than the painted keys alone make it
   // the weather over it: light and colour change by the same proportion they would at noon; haze, wind, cloud and rain go to the weather's own
   const X = W[weather];
