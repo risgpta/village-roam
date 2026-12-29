@@ -5,7 +5,7 @@ import { streetLight, setStreetLights } from './lights.js';
 import { mergeGeometries } from './merge.js';
 import { rng } from './noise.js';
 import { applyClothWave } from './wind.js';
-import { warpR, layout, heightAt, groundHeight, resolveCollisions, colliders, surfaces, WATER_Y, RIVER_HALF, MARKET, CRICKET, RV, RBRIDGE, BRIDGES, archTop, BV, TV, MH, NE, NV, EH, CROSSING, HILLTOP, roadX, PG, NP, MP, PEAK, STAIRS } from './world.js';
+import { warpR, layout, heightAt, groundHeight, resolveCollisions, colliders, surfaces, WATER_Y, RIVER_HALF, MARKET, CRICKET, RV, RBRIDGE, BRIDGES, EAST_BENDS, archTop, BV, TV, MH, NE, NV, EH, CROSSING, HILLTOP, roadX, PG, NP, MP, PEAK, STAIRS } from './world.js';
 import { makeCow } from './animals.js';
 import { makeLantern } from './gear.js';
 import { lathe, limbZ, boulder } from './shapes.js';
@@ -306,8 +306,9 @@ function footbridge() {
     plank.rotation.y = (Math.random() - 0.5) * 0.03;
   }
   for (const sz of [-1, 1]) mesh(box(L, 0.16, 0.12), M.woodDark, 0, f.top - 0.14, sz * 0.95, g);
-  for (let i = 0; i <= 10; i++) {
-    const lx = -L / 2 + (i * L) / 10;
+  const np = Math.round(L / 14.4) * 2; // (a post every 7 m or so, every other one on a pile in the river)
+  for (let i = 0; i <= np; i++) {
+    const lx = -L / 2 + (i * L) / np;
     for (const sz of [-1, 1]) mesh(cyl(0.05, 0.06, 1.15, 6), M.wood, lx, f.top + 0.5, sz * 1.08, g);
     if (i % 2 === 0 && Math.abs(lx) < RIVER_HALF + 2) for (const sz of [-1, 1]) mesh(cyl(0.12, 0.14, 3.2, 8), M.woodDark, lx, f.top - 1.7, sz * 0.9, g);
   }
@@ -891,7 +892,7 @@ function roadBridge(B = RBRIDGE) {
   g.position.set(B.x, 0, B.z);
   g.rotation.y = B.rot;
   const conc = std('#bdb7ab'), dark = std('#8d877c'), asphalt = std('#5a5652', { roughness: 0.95 }), yellow = std('#e8c23a');
-  const N = 44, L = B.L;
+  const L = B.L, N = Math.round(L / 1.95 / 4) * 4;
   for (let i = 0; i < N; i++) {
     const x0 = -L / 2 + (i * L) / N, x1 = x0 + L / N, xm = (x0 + x1) / 2;
     const y0 = archTop(B, x0), y1 = archTop(B, x1), ym = (y0 + y1) / 2;
@@ -906,7 +907,9 @@ function roadBridge(B = RBRIDGE) {
     }
   }
   // piers: round columns on footings in the river, with a cap beam under the deck
-  for (const x of [-RIVER_HALF * 0.66, -RIVER_HALF * 0.33, 0, RIVER_HALF * 0.33, RIVER_HALF * 0.66, -RIVER_HALF - 6, RIVER_HALF + 6]) {
+  const xs = [-RIVER_HALF - 6, RIVER_HALF + 6];
+  for (let x = 0; x < RIVER_HALF - 4; x += 10) xs.push(...(x ? [-x, x] : [0]));
+  for (const x of xs) {
     const top = archTop(B, x) - 0.6, bottom = WATER_Y - 2.4;
     for (const sz of [-1.4, 1.4]) mesh(cyl(0.42, 0.5, top - bottom, 14), dark, x, (top + bottom) / 2, sz, g);
     mesh(box(1.1, 0.5, 5.4), dark, x, top - 0.05, 0, g);
@@ -1289,10 +1292,10 @@ function roadSigns() {
   const p = (arr) => arr.map(([x, z]) => P2(x, z));
   // each village's road, from the main-road junction onward
   const toNV = p([[roadX(178) - 2, 178], [NV.x + 12, NV.z]]);
-  const toRV = p([[roadX(150) + 2, 150], [40, 152], [B1.w.x, B1.w.z], [B1.e.x, B1.e.z], [150, 158], [210, 145], [313, 179], [RV.x - 16, RV.z]]);
-  const toEH = p([[roadX(150) + 2, 150], [40, 152], [B1.w.x, B1.w.z], [B1.e.x, B1.e.z], [150, 156], [142, 120], [EH.x + 4, EH.z + 8]]);
-  const toTV = p([[roadX(250) + 2, 250], [35, 328], [B3.w.x, B3.w.z], [B3.e.x, B3.e.z], [151, 390], [221, 456], [TV.x - 16, TV.z]]);
-  const toBV = p([[roadX(-150) + 2, -150], [20, -175], [B2.w.x, B2.w.z], [B2.e.x, B2.e.z], [130, -228], [221, -286], [BV.x - 16, BV.z]]);
+  const toRV = p([[roadX(150) + 2, 150], [40, 152], [B1.w.x, B1.w.z], [B1.e.x, B1.e.z], EAST_BENDS.b1, [210, 145], [313, 179], [RV.x - 16, RV.z]]);
+  const toEH = p([[roadX(150) + 2, 150], [40, 152], [B1.w.x, B1.w.z], [B1.e.x, B1.e.z], EAST_BENDS.b1, EAST_BENDS.farbank, [EH.x + 4, EH.z + 8]]);
+  const toTV = p([[roadX(250) + 2, 250], [35, 328], [B3.w.x, B3.w.z], [B3.e.x, B3.e.z], EAST_BENDS.b3, [221, 456], [TV.x - 16, TV.z]]);
+  const toBV = p([[roadX(-150) + 2, -150], [20, -175], [B2.w.x, B2.w.z], [B2.e.x, B2.e.z], EAST_BENDS.b2, [221, -286], [BV.x - 16, BV.z]]);
   const toNE = [...toBV, ...p([[BV.x + 4, BV.z - 14], [346, -443], [350, -618], [NE.x, NE.z + 16]])];
   const westRing = p([[roadX(-62) - 2, -62], [-60, -64], [-130, -80], [-222, -79], [-238, 10]]);
   const toMH = [...westRing, ...p([[-356, 0], [-511, -40], [-629, -79], [MH.x + 16, MH.z]])];
@@ -1312,7 +1315,7 @@ function roadSigns() {
   add(roadX(146) + 3.2, 146, [E('RV', toRV), E('EH', toEH), E('NV', [...main(150, 178), ...toNV]), E('TV', [...main(150, 250), ...toTV]), E('G', main(150, 10))]);
   add(roadX(182) - 3.2, 182, [E('NV', toNV), E('MH', [...toNV, ...p([[NV.x - 14, NV.z - 2], [-206, 160], [-232, 95], [-238, 10], [-356, 0], [-511, -40], [-629, -79], [MH.x + 16, MH.z]])]), E('TV', [...main(178, 250), ...toTV]), E('G', main(178, 10))]);
   add(roadX(246) + 3.2, 246, [E('TV', toTV), E('G', main(250, 10))]);
-  add(B1.e.x + 6, B1.e.z + 4, [E('RV', p([[150, 158], [210, 145], [313, 179], [RV.x - 16, RV.z]])), E('EH', p([[150, 156], [142, 120], [EH.x + 4, EH.z + 8]])), E('G', [...[...toRV].reverse().slice(4), ...main(150, 10)])]);
+  add(B1.e.x + 6, B1.e.z + 4, [E('RV', p([EAST_BENDS.b1, [210, 145], [313, 179], [RV.x - 16, RV.z]])), E('EH', p([EAST_BENDS.b1, EAST_BENDS.farbank, [EH.x + 4, EH.z + 8]])), E('G', [...[...toRV].reverse().slice(4), ...main(150, 10)])]);
   add(RV.x - 20, RV.z + 3, [E('BV', p([[RV.x - 6, RV.z - 16], [326, -181], [BV.x + 14, BV.z + 6]])), E('TV', p([[RV.x - 6, RV.z + 16], [345, 345], [TV.x + 28, TV.z + 8], [TV.x + 12, TV.z]])), E('G', [...toRV].reverse())]);
   add(BV.x + 7, BV.z - 17, [E('NE', p([[346, -443], [350, -618], [NE.x, NE.z + 16]])), E('RV', p([[BV.x + 14, BV.z + 6], [326, -181], [RV.x - 6, RV.z - 16]])), E('G', [...toBV].reverse())]);
   add(TV.x - 20, TV.z + 3, [E('RV', p([[TV.x + 12, TV.z], [TV.x + 28, TV.z + 8], [345, 345], [RV.x - 6, RV.z + 16]])), E('G', [...toTV].reverse())]);
@@ -1336,7 +1339,7 @@ function roadSigns() {
   welcome(TV.x - 28, TV.z + 4, P2(TV.x - 40, TV.z), 'TV');
   welcome(MH.x + 27, MH.z + 4, P2(MH.x + 40, MH.z), 'MH');
   welcome(NE.x + 4, NE.z + 26, P2(NE.x, NE.z + 40), 'NE');
-  welcome(EH.x + 9, EH.z + 16, P2(142, 120), 'EH');
+  welcome(EH.x + 9, EH.z + 16, P2(...EAST_BENDS.farbank), 'EH');
   welcome(roadX(-104) + 4, -104, P2(roadX(-120), -120), 'G');
   welcome(NP.x - 27, NP.z + 4, P2(NP.x - 40, NP.z), 'NP');
   welcome(MP.x + 27, MP.z - 4, P2(MP.x + 40, MP.z), 'MP');

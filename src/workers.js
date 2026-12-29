@@ -4,7 +4,7 @@
 // water's edge, with lines of washing drying in the sun beside them. Everyone here works by day; after dark
 // the fields and the ghats are empty and only the sentry stays at each thana.
 import * as THREE from 'three';
-import { layout, heightAt, groundHeight, fieldType, isFree, colliders, riverX, RIVER_HALF, GHAT, CANAL, NEW_VILLAGES, SQUARE, NV, EH, RV, BV, TV, MH, NE, PG, NP, MP, WATER_Y } from './world.js';
+import { layout, heightAt, groundHeight, fieldType, isFree, colliders, riverX, riverDist, tribDist, TRIB, canalDist, RIVER_HALF, GHAT, CANAL, NEW_VILLAGES, SQUARE, NV, EH, RV, BV, TV, MH, NE, PG, NP, MP, WATER_Y } from './world.js';
 import { Person } from './people.js';
 import { consolidate } from './animals.js';
 
@@ -98,7 +98,7 @@ export function buildWorkers(scene, hooks = {}) {
   }
   // ---- farmers in the fields round every village ----
   const villages = [SQUARE, NV, EH, RV, BV, TV, MH, NE, PG, NP, MP, layout.sonpur, ...NEW_VILLAGES].filter(Boolean);
-  const farmers = [];
+  const farmers = [], dry = (x, z) => riverDist(x, z) > RIVER_HALF + 2 && tribDist(x, z) > TRIB.half + 2 && canalDist(x, z) > CANAL.half + 2;
   villages.forEach((V, vi) => {
     const n = 7 + (vi % 3) + (V.big ? 5 : 0); // (plenty of hands in the fields: the country is never empty)
     for (let i = 0; i < n; i++) {
@@ -106,11 +106,11 @@ export function buildWorkers(scene, hooks = {}) {
       let p = null;
       for (let k = 0; k < 80 && !p; k++) {
         const a = rnd() * Math.PI * 2, d = 45 + rnd() * (V.big ? 200 : 160), x = V.x + Math.cos(a) * d, z = V.z + Math.sin(a) * d;
-        if (fieldType(x, z) && fieldType(x, z) !== 7 && isFree(x, z, 1.2)) p = { x, z, field: true };
+        if (fieldType(x, z) && fieldType(x, z) !== 7 && dry(x, z) && isFree(x, z, 1.2)) p = { x, z, field: true };
       }
       for (let k = 0; k < 60 && !p; k++) {
         const a = rnd() * Math.PI * 2, d = 50 + rnd() * 30, x = V.x + Math.cos(a) * d, z = V.z + Math.sin(a) * d;
-        if (isFree(x, z, 1.5)) p = { x, z, field: false };
+        if (dry(x, z) && isFree(x, z, 1.5)) p = { x, z, field: false };
       }
       if (!p) continue;
       const fem = (i + vi) % 3 === 1;
@@ -124,7 +124,8 @@ export function buildWorkers(scene, hooks = {}) {
       if (job === 'water') f.prop('can', true);
       if (job === 'cut') f.poseHook = (P, t) => { const c = Math.sin(t * 3.2); P.torsoX = 0.95; P.hip0 = P.hip1 = -0.35; P.knee0 = P.knee1 = 0.5; P.bodyY = -0.08; P.sh1 = -1.2 + c * 0.35; P.shz1 = c * 0.4; P.el1 = -0.3; P.sh0 = -1.0; P.el0 = -0.9; P.headX = -0.35; P.headY = 0; };
       scene.add(f.root);
-      const rot = rnd() * Math.PI * 2;
+      let rot = rnd() * Math.PI * 2;
+      for (let k = 0; k < 8 && !dry(p.x + Math.cos(rot) * 25, p.z + Math.sin(rot) * 25); k++) rot += 0.8; // (not through the river)
       // the hay-carrier goes to and fro between two spots 25 m apart
       const b = { x: p.x + Math.cos(rot) * 25, z: p.z + Math.sin(rot) * 25 };
       farmers.push({ p: f, job, home: p, a: p, b, x: p.x, z: p.z, face: rot, leg: 0, t: rnd() * 20 });

@@ -26,7 +26,7 @@ export function buildBuffaloes(scene, hooks = {}) {
     const q = makeBuffalo(R, scale);
     const z = z0 - i * 4.6 - R() * 2;
     const bank = { x: riverX(z) - RIVER_HALF - 3.5 - R() * 5, z: z + (R() - 0.5) * 3 };
-    const water = { x: riverX(z) - RIVER_HALF * (0.05 + R() * 0.5), z };
+    const water = { x: riverX(z) - RIVER_HALF + 13 + R() * 15, z };
     const b = { q, scale, bathes, bank, water, p: { ...(bathes ? water : bank) }, facing: R() * 6.28, t: R() * 20, phase: R() * 6, walk: 0, roll: 5 + R() * 20, snort: 4 + R() * 30, dip: 0 };
     scene.add(q.root);
     list.push(b);

@@ -8,7 +8,7 @@ export const DATA_HALF = 4100; // grass data texture half-size (m)
 export const WATER_Y = -0.4;
 // the season can lower the river (summer): physics and swimmers use WATER_Y + WATER.off
 export const WATER = { off: 0 };
-export const RIVER_HALF = 30; // (a broad river: 60 m bank to bank)
+export const RIVER_HALF = 45; // (a broad river: 90 m bank to bank)
 export const SQUARE = { x: -2, z: 2, r: 12 };
 // Ponds by the railway (found when each line is laid, see makeTrack): some right under the line, which then
 // crosses them on a bridge; some just beside it. { x, z, r, level (the water), depth, bridge }
@@ -35,8 +35,9 @@ function pondCarve(x, z, h) {
 export const PLAY_RADIUS = 4050; // (half as much land again as it was) a wide belt of country outside the ring line, the land rising into the far mountains near the edge
 export const TRACK_Y = 1.3;
 
-// (its course sits 10 m further east than it once did, so the widened river keeps its old west bank by the village)
-export const riverX = (z) => 82 + 22 * Math.sin(z * 0.011) + 8 * Math.sin(z * 0.027 + 1.3);
+// (its course has moved east each time it was widened, 25 m in all, so its west bank is still where it always was by
+// the village; everything on the east bank moved over with it)
+export const riverX = (z) => 97 + 22 * Math.sin(z * 0.011) + 8 * Math.sin(z * 0.027 + 1.3);
 export const riverSlope = (z) => 22 * 0.011 * Math.cos(z * 0.011) + 8 * 0.027 * Math.cos(z * 0.027 + 1.3);
 export const roadX = (z) => -2 + 5 * Math.sin(z * 0.018);
 export const pathZ = (x) => 3 + 4 * Math.sin(x * 0.05 + 0.5);
@@ -54,7 +55,7 @@ const off2 = (x) => 7.5 + 62 * ss01(110, 470, x) + 34 * ss01(205, 520, -x); // (
 export const trackZ2 = (x) => trackZ(x) - off2(x);
 export const trackSlope2 = (x) => (trackZ2(x + 0.5) - trackZ2(x - 0.5));
 
-export const EH = { x: riverX(80) + 58, z: 80 }; // east hamlet across the river
+export const EH = { x: riverX(80) + RIVER_HALF + 28, z: 80 }; // east hamlet across the river
 export const HILLTOP = { x: roadX(-warpR(470)), z: -warpR(470) };
 // Little Marigold: a smaller village up the road to the north-west, with a post office and a little hospital
 export const NV = { x: -172, z: 178 };
@@ -64,7 +65,7 @@ export const SCHOOL = { x: 50, z: 118, rot: -Math.PI / 2 };
 export const GARDEN = { x: -40, z: 84, hw: 9, hd: 7 };
 // fields: [type, x0, x1, z0, z1]   1 mustard, 2 wheat, 3 rice paddy, 4 sugarcane, 5 sunflower, 6 ploughed (tractor)
 export const FIELDS = [
-  [1, -112, -42, -58, 48], [2, 20, 54, -88, -24], [3, 122, 182, -90, -22], [4, -210, -140, -70, 10],
+  [1, -112, -42, -58, 48], [2, 20, 54, -88, -24], [3, 152, 212, -90, -22], [4, -210, -140, -70, 10],
   [5, -125, -62, 66, 124], [6, -78, -16, -215, -150],
   // a harvested field by the road where the walk starts: just stubble left, ready to be burnt off (fire.js)
   [7, -50, -18, 190, 222],
@@ -112,7 +113,9 @@ FORT.kund = { x: FORT.x + 5.3, z: FORT.z - 43.7, half: 10, rim: 13.8, depth: 6 }
 export const OASIS = { x: 1700, z: 3080, r: 17 };
 // two more bridges, and two more villages across the river: Lotus Pond (Bengal) and Palm Grove (Tamil Nadu)
 const mkBridge = (z) => ({ z, x: riverX(z), rot: Math.atan(riverSlope(z)) });
-export const BRIDGES = [RBRIDGE, mkBridge(-215), mkBridge(298), mkBridge(1600)]; // (the last: the far north road, Greenleaf to Sunnymead)
+export const BRIDGES = [RBRIDGE, mkBridge(-215), mkBridge(298), mkBridge(1600), mkBridge(-2866)]; // (the last two: the far north road, Greenleaf to Sunnymead, and the Frontier road in the far south, Harrowfield to Redrock)
+// where the roads bend on the far bank, just off the ends of the bridges (and halfway up Farbank's lane)
+export const EAST_BENDS = { b1: [188, 152], farbank: [172, 120], b2: [160, -228], b3: [181, 390] };
 export const BV = warp(235, -238); // Bengal
 export const TV = warp(205, 345); // Tamil
 BV.pond = { x: BV.x + 2, z: BV.z + 22, r: 9 };
@@ -144,12 +147,12 @@ export const CRICKET = { x: -24, z: 48, rot: 0.3 };
 export const TEA = { z: -20, rot: -Math.PI / 2 };
 TEA.x = roadX(TEA.z) + 5.8;
 // The waterfall: far out in the high hills east of the river, nearly a kilometre south of the village. A stream
-// runs across a high rock shelf, pours off its edge and drops ~42 m into a deep plunge pool, then runs west down its own
-// gorge to the river. The terrain is shaped here (heightAt → fallsHeight); water.js builds the rock and water.
+// runs across a high rock shelf, pours off its edge and drops 68 m into a deep plunge pool, then runs west down its own
+// gorge to the river. The terrain is shaped here (heightAt → fallsHeight); falls.js builds the rock and water.
 // u = distance downstream (toward the river, -x), v = across (+z).
 export const WF = (() => {
   const z = -950, rx = riverX(z);
-  const F = { x: rx + 110, z, H: 68, yPool: 2.4 };
+  const F = { x: rx + RIVER_HALF + 80, z, H: 68, yPool: 2.4 };
   F.lipX = F.x + 4.5;
   F.lipY = F.yPool + F.H;
   F.Lr = F.x - (rx + RIVER_HALF + 1); // the run of the stream from the pool to the river
@@ -157,6 +160,10 @@ export const WF = (() => {
 })();
 export const fallsMeander = (u) => Math.sin(u * 0.06) * 4 * smoothstep(8, 30, u);
 export const fallsFloor = (u, av = 0) => WF.yPool + 0.5 + (WATER_Y + 0.6 - WF.yPool - 0.5) * Math.max(0, Math.min(1, u / WF.Lr)) + Math.max(0, av - 6) * 0.16;
+// how far out in the plunge pool's bowl (0 its middle, 1 its rim)
+const fallsPool = (u, v) => Math.hypot((u - 7.5) / 9.5, v / 10.5) + noise2(u * 0.21 + 3, v * 0.21) * 0.2;
+// the line of the cliff's foot, v metres to the side of the falls: curving forward round the pool, then running on
+export const fallsFace = (v) => { const av = Math.abs(v); return 2.1 + 4.5 * Math.pow(Math.min(av, 36) / 36, 2.2) - 4 * smoothstep(36, 58, av); };
 function fallsHeight(x, z, h) {
   if (x < WF.x - WF.Lr - 5 || x > WF.x + 195 || z < WF.z - 110 || z > WF.z + 110) return h;
   const u = WF.x - x, v = z - WF.z, av = Math.abs(v);
@@ -169,20 +176,20 @@ function fallsHeight(x, z, h) {
   const fl = fallsFloor(u, av) + noise2(x * 0.08, z * 0.08) * 0.35;
   const wF = (1 - smoothstep(30, 62, av)) * smoothstep(-1.0, 1.0, u);
   h = lerp(h, Math.min(h, fl), wF);
-  // the plunge pool
-  const dp = Math.hypot(u - 5, v);
-  if (dp < 9) h = Math.min(h, lerp(WF.yPool - 1.8, h, smoothstep(5, 9, dp)));
+  // the plunge pool, no two sides of it alike
+  const dp = fallsPool(u, v);
+  if (dp < 1) h = Math.min(h, lerp(WF.yPool - 1.9, h, smoothstep(0.5, 1, dp)));
   // the stream bed below, and the channel across the shelf leading to the edge
   // (wide and flat-bottomed, so the terrain grid — a vertex every 2.5 m — really carries it and the water shows)
-  if (u > 9) { const dv = Math.abs(v - fallsMeander(u)); if (dv < 5.6) h -= 1.0 * (1 - smoothstep(2.9, 5.6, dv)) * smoothstep(9, 14, u); }
-  if (u < -3 && u > -78 && av < 3.2) h -= 1.1 * (1 - smoothstep(1.5, 3.2, av)) * smoothstep(-78, -62, u);
+  if (u > 11) { const dv = Math.abs(v - fallsMeander(u)); if (dv < 5.6) h -= 1.0 * (1 - smoothstep(2.9, 5.6, dv)) * smoothstep(11, 16, u); }
+  { const cw = 1 + 1.3 * smoothstep(-26, -8, u); if (u < -3 && u > -78 && av < 3.2 * cw) h -= 1.1 * (1 - smoothstep(1.5 * cw, 3.2 * cw, av)) * smoothstep(-78, -62, u); }
   return h;
 }
 // bare rock: the cliff face either side of the falls and the steep walls of the gorge just below them
 export function fallsRock(x, z) {
   if (x < WF.x - 40 || x > WF.x + 14 || z < WF.z - 95 || z > WF.z + 95) return 0;
   const u = WF.x - x, av = Math.abs(z - WF.z);
-  const face = smoothstep(-10, -5.5, u) * (1 - smoothstep(0.5, 3, u)) * (1 - smoothstep(70, 92, av));
+  const face = smoothstep(-10, -7, u) * (1 - smoothstep(4, 7.5, u)) * (1 - smoothstep(70, 92, av));
   const walls = smoothstep(9, 15, av) * (1 - smoothstep(30, 44, av)) * smoothstep(-6, -2, u) * (1 - smoothstep(14, 32, u));
   return Math.max(face, walls * 0.85) * (0.75 + 0.25 * noise2(x * 0.3, z * 0.3));
 }
@@ -190,7 +197,7 @@ export function fallsRock(x, z) {
 export function waterfallMask(x, z) {
   if (x < WF.x - WF.Lr - 5 || x > WF.x + 85 || z < WF.z - 40 || z > WF.z + 40) return 0;
   const u = WF.x - x, v = z - WF.z, av = Math.abs(v);
-  let m = 1 - smoothstep(8, 12, Math.hypot(u - 5, v)); // pool and spray
+  let m = 1 - smoothstep(0.9, 1.35, fallsPool(u, v)); // pool and spray
   if (u > 6) m = Math.max(m, 1 - smoothstep(3.5, 6.5, Math.abs(v - fallsMeander(u)))); // stream bed and banks
   if (u < -3 && u > -78) m = Math.max(m, 1 - smoothstep(2.5, 4.5, av)); // the channel on the shelf
   return m;
@@ -1053,6 +1060,29 @@ export function trackDist(x, z) {
   return m;
 }
 
+// The two hill bridges: the road climbs away from each end through a cutting, at a slope a car can manage, till it
+// meets the hillside. to: where the road goes next; y: its height at the deck's end.
+export const GRADES = [[3, -1, [-82, 1651], 4.8], [3, 1, [236, 1599], 5.0], [4, -1, [-110, -2861], 5.4], [4, 1, [262, -2851], 4.3]].map(([i, side, to, y]) => {
+  const B = BRIDGES[i], e = rotPt(B, side * (RIVER_HALF + 13), 0), a = rotPt(B, side * (RIVER_HALF + 21), 0), pts = [e, a, { x: to[0], z: to[1] }];
+  return { pts, to, y, x0: Math.min(e.x, to[0]) - 40, x1: Math.max(e.x, to[0]) + 40, z0: Math.min(e.z, a.z, to[1]) - 40, z1: Math.max(e.z, a.z, to[1]) + 40 };
+});
+function gradeCut(x, z, h, fill = false) {
+  for (const g of GRADES) {
+    if (x < g.x0 || x > g.x1 || z < g.z0 || z > g.z1) continue;
+    let s0 = 0, up = -Infinity, near = Infinity;
+    for (let i = 0; i < 2; i++) {
+      const a = g.pts[i], b = g.pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz);
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (l * l))), d0 = Math.hypot(x - a.x - dx * t, z - a.z - dz * t), d = Math.max(0, d0 - 4), s = s0 + l * t;
+      h = Math.min(h, g.y + s * 0.2 + d * 0.85 + d * d * 0.01);
+      // (and where the river's bank falls away beside the bridge, the road is banked up to meet the deck)
+      if (d0 < near) near = d0, up = g.y + s * 0.2 - Math.max(0, s - 25) * 0.5 - d * 0.6;
+      s0 += l;
+    }
+    if (fill) h = Math.max(h, up);
+  }
+  return h;
+}
+
 export function heightAt(x, z, bore = true) {
   let h = baseHeight(x, z);
   // the tightest cutting and the highest embankment the lines ask for here (the rivers' banks, shaped further
@@ -1083,6 +1113,7 @@ export function heightAt(x, z, bore = true) {
   { const sr = shrineRoadAt(x, z); if (sr) h = lerp(h, sr.y, 1 - smoothstep(3.4, 10, sr.d)); }
   { const fr = fortRoadAt(x, z); if (fr) h = lerp(h, fr.y, 1 - smoothstep(3.8, 10.5, fr.d)); }
   h = fallsHeight(x, z, h);
+  h = gradeCut(x, z, h);
   // the main road runs level: no bumps along it, no tilt across it
   if (z > -700 && z < 840) {
     const rx = roadX(z), dxr = Math.abs(x - rx);
@@ -1149,6 +1180,7 @@ export function heightAt(x, z, bore = true) {
   const hill = smoothstep(440, 840, Math.hypot(x, z));
   const w = 1 - smoothstep(RIVER_HALF, RIVER_HALF + 14 + hill * 30, dr);
   h = lerp(h, target, w);
+  h = gradeCut(x, z, h, true); // (the hill bridges' ramps, down through the banks)
   // a line running up to its bridge keeps its cutting and its embankment through the river banks
   if (tCut < Infinity) {
     if (h > hPre && h > tCut) h = Math.max(hPre <= tCut ? tCut : Math.min(hPre, h), tCut);
@@ -1162,13 +1194,18 @@ export function heightAt(x, z, bore = true) {
       if (dv < 5.6) { const bed = fallsFloor(u) - 1.0 + noise2(x * 0.3, z * 0.3) * 0.15; if (h > bed) h = bed + (h - bed) * smoothstep(2.9, 5.6, dv); }
     }
   }
+  // so does the little river: its channel runs right on out through the big one's bank
+  { const n = TRIB.path.near(x, z); if (n && n.s > TRIB.path.L - 110 && n.d < TRIB.half + 12) {
+    const ws = tribLevel(n.s), bed = lerp(ws - 1.0, ws + 0.6, smoothstep(TRIB.half - 1.6, TRIB.half + 1.5, n.d));
+    if (h > bed) h = lerp(bed, h, smoothstep(TRIB.half + 1.5, TRIB.half + 12, n.d));
+  } }
   // Lotus Pond's pond
   { const dp = Math.hypot(x - BV.pond.x, z - BV.pond.z); if (dp < 10.5) h -= 1.4 * (1 - smoothstep(6, 10.5, dp)); }
   // the stepwell's pit in Bluestone's square
   if (Math.abs(x - RV.x) < 4.1 && Math.abs(z - RV.z) < 4.1) h -= 3.6;
   // rice paddies are levelled terraces, with raised bunds between the plots
-  if (x > 120 && x < 184 && z > -92 && z < -20) {
-    const e = Math.min(x - 120, 184 - x, z + 92, -20 - z);
+  if (x > 150 && x < 214 && z > -92 && z < -20) {
+    const e = Math.min(x - 150, 214 - x, z + 92, -20 - z);
     const lvl = PADDY_Y + (isBund(x, z) || e < 2 ? 0.28 : 0);
     h = lerp(h, lvl, smoothstep(0, 2, e));
   }
@@ -1588,7 +1625,7 @@ export const layout = {
   jungleGiants: [], ferns: [], bigLeaf: [], // (the jungle's tall trees and its undergrowth)
   pots: [], charpais: [], tulsis: [], woodpiles: [], banyan: null, temple: null, well: null, cart: null,
   nv: NV, school: SCHOOL, garden: GARDEN, postOffice: null, hospital: null,
-  ghat: GHAT, foot: FOOT, hilltop: HILLTOP, crossing: CROSSING,
+  ghat: GHAT, foot: FOOT, eh: EH, hilltop: HILLTOP, crossing: CROSSING,
 };
 
 TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHeight(WATERHOLE.x, WATERHOLE.z) - 0.9, depth: 1.6, bridge: false, hole: true });
@@ -1621,17 +1658,17 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
   for (const B of BRIDGES) { B.aw = rotPt(B, -(RIVER_HALF + 21), 0); B.ae = rotPt(B, RIVER_HALF + 21, 0); }
   const RB = RBRIDGE;
   road([[roadX(150) + 2, 150], [40, 152], [RB.aw.x, RB.aw.z], [rbW.x, rbW.z]]);
-  road([[rbE.x, rbE.z], [RB.ae.x, RB.ae.z], [150, 158], [210, 145], [313, 179], [RV.x - 16, RV.z]]);
+  road([[rbE.x, rbE.z], [RB.ae.x, RB.ae.z], EAST_BENDS.b1, [210, 145], [313, 179], [RV.x - 16, RV.z]]);
   // south-east: down past the crossing, over the south bridge to Lotus Pond
   for (const B of BRIDGES.slice(1)) { B.w = rotPt(B, -(RIVER_HALF + 8), 0); B.e = rotPt(B, RIVER_HALF + 8, 0); }
   const [, B2, B3] = BRIDGES;
   road([[roadX(-150) + 2, -150], [20, -175], [B2.aw.x, B2.aw.z], [B2.w.x, B2.w.z]]);
-  road([[B2.e.x, B2.e.z], [B2.ae.x, B2.ae.z], [130, -228], [221, -286], [BV.x - 16, BV.z]]);
+  road([[B2.e.x, B2.e.z], [B2.ae.x, B2.ae.z], EAST_BENDS.b2, [221, -286], [BV.x - 16, BV.z]]);
   // north-east: up the main road, over the north bridge to Palm Grove
   road([[roadX(250) + 2, 250], [35, 328], [B3.aw.x, B3.aw.z], [B3.w.x, B3.w.z]]);
-  road([[B3.e.x, B3.e.z], [B3.ae.x, B3.ae.z], [151, 390], [221, 456], [TV.x - 16, TV.z]]);
+  road([[B3.e.x, B3.e.z], [B3.ae.x, B3.ae.z], EAST_BENDS.b3, [221, 456], [TV.x - 16, TV.z]]);
   // Farbank (across the footbridge) gets a proper road up to the eastern road
-  road([[EH.x + 4, EH.z + 8], [142, 120], [150, 156]], 2.2);
+  road([[EH.x + 4, EH.z + 8], EAST_BENDS.farbank, EAST_BENDS.b1], 2.2);
   // north up the main road and the switchback into the hills to Pinehill
   road([[roadX(warpR(540)), warpR(540)], [-21, 845], [PG.x + 14, PG.z]]);
   // west: on from the country road out to the Maharashtrian village
@@ -1711,15 +1748,19 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
     layout.waterfall = WF;
     WF.y = WF.yPool;
     // keep trees out of the pool, off the cliff edge and out of the stream; a trail down from the Lotus Pond road
-    occupy(WF.x - 5, WF.z, 10);
+    occupy(WF.x - 7, WF.z, 12);
     // and nothing grows on the face of the escarpment either side of the falls, or right along its rim
-    for (let v = -96; v <= 96; v += 5) { occupy(WF.x + 1, WF.z + v, 7); occupy(WF.x + 8, WF.z + v, 4); }
+    for (let v = -96; v <= 96; v += 5) { occupy(WF.x - 1, WF.z + v, 8); occupy(WF.x + 8, WF.z + v, 4); }
     for (let u = -75; u <= -5; u += 6) occupy(WF.x - u, WF.z, 4);
     for (let u = 12; u <= WF.Lr; u += 6) occupy(WF.x - u, WF.z + fallsMeander(u), 4.5);
     // a rough trail from the road down to the viewpoint beside the pool
     road([[351, -629], [302, -641], [278, -760], [WF.x + 52, WF.z - 120], [WF.x + 30, WF.z - 36], [WF.x + 2, WF.z - 36], [WF.x - 14, WF.z - 16]], 1.6);
     // the cliff blocks walking through it: rocks along the face
-    for (let v = -26; v <= 26; v += 4) if (Math.abs(v) > 3.5) colliders.push({ kind: 'c', x: WF.x + 2.2, z: WF.z + v, r: 2.4 });
+    // (and its rim: nobody walks off the top)
+    for (let v = -82; v <= 82; v += 3.5) {
+      colliders.push({ kind: 'c', x: WF.x + 2.2, z: WF.z + v, r: 2.4 });
+      const u = fallsFace(v) - 1.4; if (u > 0.6) colliders.push({ kind: 'c', x: WF.x - u, z: WF.z + v, r: 2.4 });
+    }
   }
 
   // ----- Little Marigold: lane from the road, a dusty square, post office & hospital facing it -----
@@ -2037,7 +2078,7 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
   // East hamlet: a ring of homes around a little courtyard
   dirtCircles.push({ x: EH.x, z: EH.z, r: 13, s: 0.9 });
   occupy(EH.x, EH.z, 9);
-  { const V = villageLanes(EH, Math.atan2(142 - EH.x, 120 - EH.z), { main: 36, cross: 26, type: () => (R() < 0.55 ? 'round' : 'rect') }); walkFor('Farbank', EH, V.ends); }
+  { const V = villageLanes(EH, Math.atan2(EAST_BENDS.farbank[0] - EH.x, EAST_BENDS.farbank[1] - EH.z), { main: 36, cross: 26, type: () => (R() < 0.55 ? 'round' : 'rect') }); walkFor('Farbank', EH, V.ends); }
 
   // Bluestone: two rings of flat-roofed sandstone and Jodhpur-blue houses round the stepwell square
   {
@@ -2400,8 +2441,8 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
     // the far north road: out of Greenleaf across the outer line, between it and the little river, over the
     // big river on a new bridge, and on east round the outside of the ring to join the Wheatfield road into Sunnymead
     const B4 = BRIDGES[3], DV = OV[0];
-    const dRoad = trail([DV, [-735, 1952], [-600, 2004], [-470, 1950], [-330, 1820], [-180, 1700], [-40, 1630], [B4.aw.x, B4.aw.z], [B4.w.x, B4.w.z], [B4.e.x, B4.e.z], [B4.ae.x, B4.ae.z],
-      [300, 1612], [650, 1560], [1000, 1430], [1350, 1240], [1640, 1090], [1960, 1170], [KH.x - 30, KH.z - 4], KHv]);
+    const dRoad = trail([DV, [-735, 1952], [-600, 2004], [-470, 1950], [-330, 1820], [-180, 1700], GRADES[0].to, [B4.aw.x, B4.aw.z], [B4.w.x, B4.w.z], [B4.e.x, B4.e.z], [B4.ae.x, B4.ae.z],
+      GRADES[1].to, [300, 1612], [650, 1560], [1000, 1430], [1350, 1240], [1640, 1090], [1960, 1170], [KH.x - 30, KH.z - 4], KHv]);
     road(dRoad, 2.4);
     // the fort road: south off the far north road, over the Greenleaf–Sunnymead line, along the desert's western edge
     // to the foot of Goldcrest's hill, and up the winding road round it to the gate
@@ -2417,7 +2458,12 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
     {
       const SV = NEWV.filter((v) => v.seem), pol = (th, r) => [Math.cos(th) * r, Math.sin(th) * r];
       const items = [RN, pol(3.84, ringR(3.84) - 70), pol(3.84, ringR(3.84) + 80), pol(3.87, 2000), pol(3.97, 2450), pol(4.09, SEEM_R(4.09) - 128), SV[0]];
+      const B5 = BRIDGES[4];
+      let over = false; // (the big river, on its own bridge)
       for (let th = SV[0].th + 0.06; th < SV[2].th - 0.04; th += 0.05) {
+        { const [x] = pol(th, SEEM_R(th) - 128);
+          if (!over && x > B5.x) { over = true; items.push(GRADES[2].to, [B5.aw.x, B5.aw.z], [B5.w.x, B5.w.z], [B5.e.x, B5.e.z], [B5.ae.x, B5.ae.z], GRADES[3].to); }
+          if (Math.abs(x - B5.x) < RIVER_HALF + 165) continue; }
         if (Math.abs(th - SV[1].th) < 0.045) { if (!items.includes(SV[1])) items.push(SV[1]); continue; }
         items.push(pol(th, SEEM_R(th) - 128 + 6 * Math.sin(th * 23)));
       }

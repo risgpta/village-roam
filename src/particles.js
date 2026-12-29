@@ -20,6 +20,10 @@ export class Puffs {
     geo.setAttribute('iPos', this.posAttr);
     geo.setAttribute('iData', this.dataAttr);
     geo.instanceCount = 0;
+    // (the puffs are wherever they were let out, not at the quad's own place: without this the culling of things too
+    // small to see, in perf.js, took the lot for one 1 m square at the middle of the world, and nothing further than
+    // about 800 m from there ever smoked, steamed or misted)
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
     this.material = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,

@@ -4,6 +4,7 @@ import { mergeGeometries } from './merge.js';
 import { rng } from './noise.js';
 import { applyFoliageWind } from './wind.js';
 import { layout, heightAt } from './world.js';
+import { fallsPlants } from './falls.js';
 
 const V3 = THREE.Vector3;
 const glowMats = [];
@@ -342,7 +343,7 @@ function batched(mat, sets, { cast = true, maxD = Infinity } = {}) {
     const nearId = m.addGeometry(st.near), farId = m.addGeometry(st.far);
     for (const it of st.items) {
       const id = m.addInstance(farId);
-      dummy.position.set(it.x, heightAt(it.x, it.z) - st.sink, it.z);
+      dummy.position.set(it.x, it.y ?? heightAt(it.x, it.z) - st.sink, it.z);
       dummy.rotation.set(0, it.rot, 0);
       if (it.sv) dummy.scale.copy(it.sv); else dummy.scale.setScalar(it.s);
       dummy.updateMatrix();
@@ -386,6 +387,7 @@ export function treeKit() {
   const eucLeafMat = leafMaterial({ height: 14, amp: 0.4, flutter: 0.08, backlight: 0.5 });
   glowMats.push(eucLeafMat); leafMats.push(eucLeafMat);
   const bushMat = leafMaterial({ height: 1.4, amp: 0.1, flutter: 0.04, backlight: 0.4 });
+  glowMats.push(bushMat);
   const T = [0, 1, 2].map((v) => ({ v, t: broadleaf(rng(770 + v)), tf: broadleaf(rng(770 + v), 0), p: palm(rng(780 + v)), pf: palm(rng(780 + v), 0), b: bush(rng(790 + v)), bf: bush(rng(790 + v), 0), e: eucalyptus(rng(800 + v)), ef: eucalyptus(rng(800 + v), 0) }));
   KIT = { trunkMat, leafMat, palmTrunkMat, palmLeafMat, eucTrunkMat, eucLeafMat, bushMat, T };
   return KIT;
@@ -414,7 +416,8 @@ export function buildVegetation() {
   group.add(lm, batched(trunkMat, T.map((o) => ({ near: o.t.trunk, far: o.tf.trunk, items: of(layout.trees, o.v), sink: 0.15 }))));
   group.add(batched(palmTrunkMat, T.map((o) => ({ near: o.p.trunk, far: o.pf.trunk, items: of(layout.palms, o.v), sink: 0.15 }))));
   group.add(batched(palmLeafMat, T.map((o) => ({ near: o.p.leaves, far: o.pf.leaves, items: of(layout.palms, o.v), sink: 0.15 }))));
-  group.add(batched(bushMat, T.map((o) => ({ near: o.b, far: o.bf, items: of(layout.bushes, o.v), sink: 0.1 })), { cast: false }));
+  const falls = fallsPlants(); // (what grows on the cliff and round the pool at the waterfall)
+  group.add(batched(bushMat, T.map((o) => ({ near: o.b, far: o.bf, items: [...of(layout.bushes, o.v), ...of(falls.bushes, o.v)], sink: 0.1 })), { cast: false }));
   // the jungle: its giants (in one batch for the wood, one for the leaves), the ferns and the big-leaved plants
   if (layout.jungleGiants.length) {
     const JG = [0, 1, 2].map((v) => ({ v, near: jungleGiant(rng(830 + v)), far: jungleGiant(rng(830 + v), 0) }));
@@ -430,7 +433,7 @@ export function buildVegetation() {
   if (layout.ferns.length) {
     const fMat = applyFoliageWind(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, emissive: '#1c3014' }), { height: 1.2, amp: 0.12, flutter: 0.08, backlight: 0.5 });
     glowMats.push(fMat);
-    group.add(batched(fMat, [0, 1, 2].map((v) => ({ near: fern(rng(850 + v)), far: fern(rng(850 + v), 0), items: of(layout.ferns, v), sink: 0.05 })), { cast: false, maxD: 150 }));
+    group.add(batched(fMat, [0, 1, 2].map((v) => ({ near: fern(rng(850 + v)), far: fern(rng(850 + v), 0), items: [...of(layout.ferns, v), ...of(falls.ferns, v)], sink: 0.05 })), { cast: false, maxD: 150 }));
     group.add(batched(fMat, [0, 1, 2].map((v) => ({ near: bigLeaf(rng(860 + v)), far: bigLeaf(rng(860 + v), 0), items: of(layout.bigLeaf, v), sink: 0.05 })), { cast: false, maxD: 190 }));
   }
 
