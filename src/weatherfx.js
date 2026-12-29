@@ -64,37 +64,3 @@ export function buildSnow() {
   pts.frustumCulled = false; pts.visible = false;
   return pts;
 }
-
-// The heat shimmer, as a pass after the scene is drawn. uHorizon is where the horizon sits on the screen
-// (0 bottom, 1 top), worked out each frame from the camera's pitch; the wobble is strongest just below it,
-// fades upward into the sky and down toward the near ground. It also warms and bleaches the picture a little.
-export function heatPassShader() {
-  return {
-    uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uHeat: WX.uHeat, uHorizon: { value: 0.5 } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: /* glsl */ `
-      uniform sampler2D tDiffuse; uniform float uTime, uHeat, uHorizon; varying vec2 vUv;
-      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float n(vec2 p){ vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(h(i), h(i + vec2(1, 0)), u.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), u.x), u.y); }
-      void main(){
-        vec2 uv = vUv;
-        if (uHeat > 0.001) {
-          float dy = uv.y - uHorizon;
-          float band = smoothstep(-0.32, -0.02, dy) * (1.0 - smoothstep(0.0, 0.06, dy));
-          float k = band * uHeat;
-          vec2 q = vec2(uv.x * 38.0, uv.y * 90.0 - uTime * 2.6);
-          float wob = n(q) + 0.5 * n(q * 2.1 + 7.0) - 0.75;
-          uv.x += wob * 0.0036 * k;
-          uv.y += (n(q * 1.3 + 3.0) - 0.5) * 0.0028 * k;
-        }
-        vec4 c = texture2D(tDiffuse, uv);
-        if (uHeat > 0.001) {
-          float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
-          vec3 warm = c.rgb * vec3(1.06, 1.0, 0.9);
-          c.rgb = mix(c.rgb, mix(warm, vec3(l) * vec3(1.08, 1.02, 0.92), 0.18), uHeat * 0.8);
-        }
-        gl_FragColor = c;
-      }`,
-  };
-}

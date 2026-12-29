@@ -1,10 +1,5 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { noise2, clamp } from './noise.js';
 import {
@@ -59,7 +54,8 @@ import { MapUI } from './map.js';
 import { Puffs } from './particles.js';
 import { Flocks, GroundBirds, buildMotes } from './life.js';
 import { buildNightSky, buildClouds, buildRain } from './atmosphere.js';
-import { WX, buildSnow, heatPassShader } from './weatherfx.js';
+import { WX, buildSnow } from './weatherfx.js';
+import { Post, boxOf } from './post.js';
 import { Ambience, THEMES } from './audio.js';
 import { buildCoachInside, FLOOR as COACH_FLOOR, WALL_X as COACH_WALL } from './coachinside.js';
 import './audio2.js';
@@ -436,45 +432,9 @@ function applySound() {
 }
 
 // ---------------- post ----------------
-const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: 4 });
-const composer = new EffectComposer(renderer, rt);
-composer.setPixelRatio(renderer.getPixelRatio());
-composer.addPass(new RenderPass(scene, camera));
-// Scrub NaN/Inf pixels before bloom — a single bad pixel (degenerate normal,
-// specular blow-out) otherwise smears through the bloom mip chain into a big
-// black rectangle.
-composer.addPass(new ShaderPass({
-  uniforms: { tDiffuse: { value: null } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `
-    uniform sampler2D tDiffuse; varying vec2 vUv;
-    void main(){
-      vec4 c = texture2D(tDiffuse, vUv);
-      if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0, 0.0, 0.0, 1.0);
-      gl_FragColor = vec4(clamp(c.rgb, 0.0, 60.0), clamp(c.a, 0.0, 1.0));
-    }`,
-}));
-const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.28, 0.55, 0.92);
-composer.addPass(bloom);
-// the heatwave's shimmer over the far land (switched off — no cost — in any other weather)
-const heatPass = new ShaderPass(heatPassShader());
-heatPass.enabled = false;
-composer.addPass(heatPass);
-composer.addPass(new ShaderPass({
-  uniforms: { tDiffuse: { value: null } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `
-    uniform sampler2D tDiffuse; varying vec2 vUv;
-    void main(){
-      vec4 c = texture2D(tDiffuse, vUv);
-      vec2 d = vUv - 0.5;
-      float v = smoothstep(0.85, 0.25, length(d * vec2(1.1, 1.0)));
-      c.rgb *= mix(0.72, 1.0, v);
-      c.rgb *= vec3(1.03, 1.0, 0.95);
-      gl_FragColor = c;
-    }`,
-}));
-composer.addPass(new OutputPass());
+// (sun shafts, motion blur, the glow, the heat shimmer and the colour grade: see post.js)
+const composer = new Post(renderer, scene, camera, sun);
+const bloom = composer.bloom, heatPass = composer.heat;
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -2340,6 +2300,7 @@ async function build() {
   lap('freeze, shadows, streams, coach');
   // (and waited for: the GPU builds them in the background, and the first frame would otherwise sit frozen
   // until they're all done, just as the Begin button appears)
+  composer.warm();
   const shadersReady = Promise.resolve(warmUp(renderer, camera, scene, [scene, coachIn.group], composer.readBuffer));
   // meshes too small to see left out of each frame (see perf.js)
   setupTinyCull(scene, { skip: [terrainObj, vegGroup], streamed: scene.children.filter((c) => c.userData.stream || c === village.group) });
@@ -2572,14 +2533,15 @@ function applyGrassDensity() {
 //       grass, far-off people and trees' details left out sooner, and the picture drawn at a lower resolution
 // (pr: the most pixels per screen pixel; minPr: how far the dynamic resolution may go below that; grass: the
 // share of grass blades drawn; folk: how far away people are still drawn, as a share of 260 m; samples: MSAA;
+// shafts, taps: how finely sunlight through the haze and motion blur are drawn (see post.js; left out: not at all);
 // trees: how far out trees are drawn in full, as a share of the usual; tiny: how many times bigger than a pixel or so
 // a thing must look to be drawn at all)
 const QUALITY = {
-  high: { pr: 1.5, minPr: 0.85, shadow: 2048, shadows: true, bloom: true, heat: true, view: 1, grass: 1, folk: 1, samples: 4 },
-  medium: { pr: 1.15, minPr: 0.85, shadow: 1024, shadows: true, bloom: true, heat: true, view: 0.8, grass: 0.7, folk: 0.85, samples: 4 },
+  high: { pr: 1.5, minPr: 0.85, shadow: 2048, shadows: true, bloom: true, heat: true, view: 1, grass: 1, folk: 1, samples: 4, shafts: 20, taps: 16 },
+  medium: { pr: 1.15, minPr: 0.85, shadow: 1024, shadows: true, bloom: true, heat: true, view: 0.8, grass: 0.7, folk: 0.85, samples: 4, shafts: 12, taps: 8 },
   low: { pr: 0.85, minPr: 0.75, shadow: 512, shadows: false, bloom: false, heat: false, view: 0.55, grass: 0.3, folk: 0.55, samples: 0, trees: 0.5, tiny: 1.7 },
 };
-const settings = { quality: 'high', sens: 1, invertY: false, fov: 55 };
+const settings = { quality: 'high', sens: 1, invertY: false, fov: 55, motionBlur: true };
 let savedSettings = null;
 try { savedSettings = JSON.parse(localStorage.getItem('gaon.settings') || 'null'); Object.assign(settings, savedSettings); } catch { /* defaults */ }
 // High for everyone unless another level was picked in Settings (or there's no real graphics chip), checked against
@@ -2610,7 +2572,7 @@ function applySettings(save = true) {
   MAX_PR = Math.min(window.devicePixelRatio, Q.pr); MIN_PR = MAX_PR * Q.minPr;
   setPixelRatio(MAX_PR);
   applyGrassDensity();
-  if (composer.renderTarget1.samples !== Q.samples) for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = Q.samples; t.dispose(); }
+  composer.setQuality(Q); composer.blurOn = settings.motionBlur;
   if (sun.castShadow !== Q.shadows) sun.castShadow = Q.shadows;
   if (sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
   renderer.shadowMap.needsUpdate = true;
@@ -2620,7 +2582,7 @@ function applySettings(save = true) {
   for (const b of document.querySelectorAll('#set-quality button')) b.classList.toggle('on', b.dataset.q === settings.quality);
   $('set-sens').value = settings.sens; $('set-sens-v').textContent = settings.sens.toFixed(1) + '×';
   $('set-fov').value = settings.fov; $('set-fov-v').textContent = settings.fov + '°';
-  $('set-invert').checked = settings.invertY;
+  $('set-invert').checked = settings.invertY; $('set-blur').checked = settings.motionBlur;
 }
 function toggleSettings(v) {
   const el = $('settings'), on = v ?? !el.classList.contains('show');
@@ -2632,7 +2594,8 @@ function toggleSettings(v) {
   $('set-sens').addEventListener('input', (e) => { settings.sens = +e.target.value; applySettings(); });
   $('set-fov').addEventListener('input', (e) => { settings.fov = +e.target.value; applySettings(); });
   $('set-invert').addEventListener('change', (e) => { settings.invertY = e.target.checked; applySettings(); });
-  $('set-reset').addEventListener('click', () => { Object.assign(settings, { sens: 1, invertY: false, fov: 55, qualityPicked: false }); autoQuality(); gfx.note = ''; applySettings(); toast(`Graphics: ${QLABEL[settings.quality]}`); });
+  $('set-blur').addEventListener('change', (e) => { settings.motionBlur = e.target.checked; applySettings(); });
+  $('set-reset').addEventListener('click', () => { Object.assign(settings, { sens: 1, invertY: false, fov: 55, motionBlur: true, qualityPicked: false }); autoQuality(); gfx.note = ''; applySettings(); toast(`Graphics: ${QLABEL[settings.quality]}`); });
   $('set-close').addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(false); });
   $('settingsbtn').addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(); });
   $('settings').addEventListener('click', (e) => { if (e.target.id === 'settings') toggleSettings(false); });
@@ -4361,6 +4324,11 @@ function frame(now) {
   // whatever is hidden this frame needs no matrix update (it picks up again the frame it shows)
   for (const c of scene.children) if (!c.userData.frozen) c.matrixWorldAutoUpdate = c.visible;
   updateTinyCull(camera, renderer.domElement.height, QUALITY[settings.quality]?.tiny);
+  composer.setAtmo(ATMO, tunnelK, groundHeight(player.x, player.z));
+  {
+    const by = pax ? pax.car.g : drv ? drvLoco.g : ride && !ride.crash ? boy.root : null;
+    composer.setMotion(dt, player, by, nearMovers);
+  }
   composer.render();
   for (const r of farFolk) r.visible = true;
   mark('render');
@@ -4368,6 +4336,20 @@ function frame(now) {
   dyn.cpu += (performance.now() - cpu0 - dyn.cpu) * 0.05;
   if (wantShot) { wantShot = false; postcard(); }
   if (postcards?.wantGrab) postcards.grab(renderer.domElement);
+}
+// what else is moving near the boy as he rides, each with its own box and speed, for the motion blur
+function nearMovers(post) {
+  const reach = 45, mine = pax ? pax.car.g : drv ? drvLoco.g : null;
+  for (const tr of train.trains) if (tr.distanceTo(player.x, player.z) < reach) for (const c of tr.cars) {
+    if (!c.g.visible || c.g === mine || Math.hypot(c.g.position.x - player.x, c.g.position.z - player.z) > reach) continue;
+    const v = c.rev ? -tr.v : tr.v;
+    post.addMover(c.g.matrixWorld, c.blurBox ??= boxOf(c.g), Math.sin(c.g.rotation.y) * v, Math.cos(c.g.rotation.y) * v);
+  }
+  for (const t of people.travellers.list) {
+    if (t.kind === 'walker' || t.taken || t.crash || !t.holder.visible || Math.hypot(t.p.x - player.x, t.p.z - player.z) > reach) continue;
+    const v = t.wait > 0 ? 0 : t.speed, a = t.holder.rotation.y;
+    post.addMover(t.holder.matrixWorld, t.blurBox ??= boxOf(t.holder), Math.sin(a) * v, Math.cos(a) * v);
+  }
 }
 // P: a postcard of what the boy is looking at, with the place and the hour written along the bottom
 let wantShot = false;
@@ -4478,7 +4460,7 @@ window.__gaon = {
   scene,
   camera,
   THREE,
-  park: (v, x, z, r) => parkVehicle(v, x, z, r),
+  park: (v, x, z, r) => parkVehicle(v, x, z, r), post: composer, settings, applySettings,
   crashes,
   knock,
   get inside() { return inside; }, set inside(v) { inside = v; },
