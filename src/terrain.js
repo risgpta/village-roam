@@ -178,7 +178,7 @@ function detailMaterial(params) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
          float gNear = 1.0 - smoothstep(20.0, 60.0, length(vViewPosition));
          float gH = texture2D(uDetail, vWXZ * 0.28).r * 0.6 + texture2D(uDetail, vWXZ * 0.61).r * 0.4;
-         normal = microBump(normal, -vViewPosition, gH * 0.02 * gNear * (1.0 - mtnW) + rockH * 0.055 - touch * 0.035 * gNear);`)
+         normal = microBump(normal, -vViewPosition, gH * 0.02 * gNear * (1.0 - mtnW) + rockH * 0.055 - touch * 0.07 * gNear);`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
