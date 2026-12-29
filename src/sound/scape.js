@@ -95,10 +95,10 @@ P.update = function (gust, river, near, pl = {}) {
   // ---- rain ----
   if (rain > 0.02 || this.beds.has('wash')) {
     const r = clamp(rain), under = pl.roof ? 1 : 0, sw = 0.82 + 0.18 * Math.sin(t * 0.23) * Math.sin(t * 0.071);
-    this.bed('wash', Math.pow(r, 1.5) * 0.17 * sw * (under ? 0.55 : 1), { tc: 1.4 });
-    this.bed('dropsL', Math.pow(r, 0.75) * 0.2 * (under ? 0.4 : 1), { pan: -0.7, rate: 0.95, tc: 1.2 });
-    this.bed('dropsR', Math.pow(r, 0.75) * 0.2 * (under ? 0.4 : 1), { pan: 0.7, rate: 1.06, tc: 1.2 });
-    this.bed('pour', r > 0.5 ? (r - 0.5) * 0.24 * sw : 0, { tc: 1.6 });
+    this.bed('wash', Math.pow(r, 1.5) * 0.22 * sw * (under ? 0.55 : 1), { tc: 1.4 });
+    this.bed('dropsL', Math.pow(r, 0.75) * 0.25 * (under ? 0.4 : 1), { pan: -0.7, rate: 0.95, tc: 1.2 });
+    this.bed('dropsR', Math.pow(r, 0.75) * 0.25 * (under ? 0.4 : 1), { pan: 0.7, rate: 1.06, tc: 1.2 });
+    this.bed('pour', r > 0.5 ? (r - 0.5) * 0.3 * sw : 0, { tc: 1.6 });
     this.bed('onLeaves', Math.sqrt(r) * (pl.green ?? 0) * 0.22, { tc: 1.2 });
     const H = pl.nearHome, hn = H ? clamp(1 - (H.d - 4) / 14) : 0, tn = pl.tinAt ? clamp(1 - (pl.tinAt.d - 3) / 16) : 0;
     this.bed('onThatch', Math.sqrt(r) * (under === 1 && pl.roof !== 'tin' ? 0.5 : hn * 0.22), { at: under ? null : H, tc: 0.8 });
@@ -114,8 +114,8 @@ P.update = function (gust, river, near, pl = {}) {
 
   // ---- insects ----
   const jn = pl.jungle ?? 0, cold = pl.season === 'winter' ? 0.45 : 1, wetQ = 1 - 0.8 * clamp(rain * 1.5), cr = Math.max(T.crickets, jn * (pl.night ? 0.9 : 0.3)) * cold * wetQ;
-  this.bed('crickA', cr * 0.05 * (0.8 + 0.2 * Math.sin(t * 0.05)), { pan: -0.65, tc: 1.5 });
-  this.bed('crickB', cr * 0.04 * (0.55 + 0.45 * Math.sin(t * 0.037 + 1)), { pan: 0.7, tc: 1.5 });
+  this.bed('crickA', cr * 0.068 * (0.8 + 0.2 * Math.sin(t * 0.05)), { pan: -0.65, tc: 1.5 });
+  this.bed('crickB', cr * 0.055 * (0.55 + 0.45 * Math.sin(t * 0.037 + 1)), { pan: 0.7, tc: 1.5 });
   this.bed('crickC', cr * 0.011 * (0.5 + 0.5 * Math.sin(t * 0.029 + 4)), { pan: 0.25, tc: 1.8 });
   const ci = (Math.max(T.cicada, jn * (pl.night ? 0.15 : 0.7)) * wetQ);
   this.bed('cicada', ci * 0.14 * (0.6 + 0.4 * Math.sin(t * 0.11)), { pan: -0.5, tc: 1.8 });
@@ -242,7 +242,7 @@ P.trains = function (near, me) {
   const aboard = tr === me, d = aboard ? 0 : tr.nd, sp = Math.abs(tr.v ?? 0), reach = clamp(1 - d / 420), v = aboard ? 0.55 : reach * reach * (22 / (22 + d * 0.55)), roll = Math.min(1, sp / 18), at = aboard ? null : tr.nAt;
   if (t > (this._trT ?? 0)) {
     this._trT = t + 0.12; const dop = at ? 343 / (343 + ((at.x - this.L.x) * at.vx + (at.z - this.L.z) * at.vz) / Math.max(4, d)) : 1;
-    this.bed('roll', sp > 0.3 ? v * (0.1 + 0.62 * roll) : 0, { at, cut: 130 + roll * 330, rate: dop, tc: 0.3 });
+    this.bed('roll', sp > 0.3 ? v * (0.12 + 0.72 * roll) : 0, { at, cut: 130 + roll * 330, rate: dop, tc: 0.3 });
     this.bed('rail', sp > 1 ? v * roll * roll * 0.14 : 0, { at, cut: 1250 + roll * 500, rate: dop, tc: 0.3 });
     this.bed('girder', tr.onBridge && sp > 0.5 ? v * (0.3 + 0.5 * roll) : 0, { at, tc: 0.25 });
     const e = tr.eAt, ed = e ? Math.hypot(e.x - this.L.x, e.z - this.L.z) : 999; this.bed('steam', ed < 120 && sp < 1.5 ? 0.05 * (12 / (12 + ed)) * (0.7 + 0.3 * Math.sin(t * 0.7)) * clamp((120 - ed) / 40) : 0, { at: e, tc: 0.8 });

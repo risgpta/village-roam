@@ -27,7 +27,7 @@ const LV = {
   roar: 0.5, growl: 0.42, snarl: 0.38, saw: 0.42, howl: 0.12, jackal: 0.16, cackle: 0.16, deer: 0.2, hiss: 0.2,
   hoof: 0.14, clop: 0.2, step: 0.1, cowbell: 0.12, goatbell: 0.05, jingle: 0.05, bell: 0.2, gong: 0.14, cyclebell: 0.12,
   tock: 0.4, tink: 0.1, axe: 0.4, pot: 0.1, glass: 0.05, creak: 0.1, swing: 0.06, pump: 0.3, broom: 0.07, slap: 0.3, ball: 0.25,
-  clack: 0.5, chuff: 0.42, whistle: 0.24,
+  clack: 0.85, chuff: 0.36, whistle: 0.24,
   hornBike: 0.16, hornScooter: 0.13, hornCar: 0.19, hornJeep: 0.2, hornTractor: 0.15, hornErick: 0.11, hornBulb: 0.2, hornCart: 0.16, hornBus: 0.24, hornTruck: 0.24,
 };
 const STEADY = /^horn|^whistle|^cyclebell|^gong/; // (these keep their note: nothing wobbles their pitch)
