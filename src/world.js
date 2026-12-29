@@ -796,7 +796,8 @@ export const STAIRS = (() => {
   for (const f of [0.2, 0.41, 0.6, 0.79]) {
     let best = null, bv = 1e9;
     for (let s = L * f - 26; s < L * f + 26; s += 1) { const v = Math.abs(g(s + 4) - g(s - 4)) / 8 + turn(s) * 0.12; if (v < bv) { bv = v; best = s; } }
-    rests.push({ s: best, r: 3.6 });
+    // (which side of the path the land rises on: the seat goes there, its back to the slope, facing the view)
+    W.at(best, q); rests.push({ s: best, r: 3.6, side: baseHeight(q.x - q.tz * 5, q.z + q.tx * 5) > baseHeight(q.x + q.tz * 5, q.z - q.tx * 5) ? 1 : -1 });
   }
   for (const r of rests) { for (let i = flat.length - 1; i >= 0; i--) if (Math.abs(flat[i].s - r.s) < 8) flat.splice(i, 1); flat.push({ ...r, rest: true }); }
   const zone = (s) => flat.find((f) => Math.abs(s - f.s) < f.r);
@@ -829,7 +830,14 @@ export const STAIRS = (() => {
   for (let i = 0, k = 0; k < idx.length; k++) { while (i < items.length - 1 && items[i].s1 <= k * 0.25) i++; idx[k] = i; }
   const itemAt = (t) => { let i = idx[Math.max(0, Math.min(idx.length - 1, Math.floor(t / 0.25)))]; while (i < items.length - 1 && items[i].s1 <= t) i++; return items[i]; };
   const steps = new Uint16Array(items.length); { let c = 0; items.forEach((it, i) => { if (it.kind === 'step') c++; steps[i] = c; }); }
-  return { ...W, items, rests: rests.map((r) => r.s), flat, N, h0: HILLTOP_H, h1: PEAK_H, itemAt, steps, turn };
+  // a level place cut into the slope beside each resting place: how much wider the path is there, on that side
+  const flare = (s, v) => { for (const r of rests) { const d = Math.abs(s - r.s); if (d < 3.7 && v * r.side > 0) return 2.1 * (1 - smoothstep(2.3, 3.7, d)); } return 0; };
+  // the little stone lamps beside the path (lit at night): one at each resting place, and between them every so often,
+  // now on one side and now on the other
+  const lamps = rests.map((r) => ({ s: r.s + 2.5, side: r.side, v: 0 }));
+  for (let s = 9, k = 0; s < L - 6; s += 23, k++) if (!rests.some((r) => Math.abs(r.s - s) < 10)) lamps.push({ s, side: k % 2 ? 1 : -1, v: 0 });
+  for (const l of lamps) { W.at(l.s, q); l.v = l.side * (itemAt(l.s).hw + 0.36); l.x = q.x - q.tz * l.v; l.z = q.z + q.tx * l.v; }
+  return { ...W, items, rests, lamps, flare, flat, N, h0: HILLTOP_H, h1: PEAK_H, itemAt, steps, turn };
 })();
 const onItem = (it, s) => it.y0 + (it.y1 - it.y0) * Math.max(0, Math.min(1, (s - it.s0) / (it.s1 - it.s0)));
 // how high a foot stands at s: on the slab, and coming up over the last hand's breadth before the next one, as a
@@ -859,8 +867,12 @@ export const SHRINE_ROAD = (() => {
   for (let i = n - 2; i > 0; i--) { hi[i] = Math.max(hi[i], hi[i + 1] - g * (S[i + 1] - S[i])); lo[i] = Math.min(lo[i], lo[i + 1] + g * (S[i + 1] - S[i])); }
   for (let i = 1; i < n - 1; i++) { hi[i] = Math.max(hi[i], hi[i - 1] - g * (S[i] - S[i - 1])); lo[i] = Math.min(lo[i], lo[i - 1] + g * (S[i] - S[i - 1])); }
   y = hi.map((v, i) => (v + lo[i]) / 2);
+  // (and near its two ends no steeper than will bring it to them)
+  // (the turning place at the top is level, so the climb ends at its edge)
+  const e = W.pts.findIndex((p) => Math.hypot(p.x - PEAK.x - M_PAD.u, p.z - PEAK.z - M_PAD.v) < M_PAD.r);
+  y = y.map((v, i) => { const a = g * S[i], b = g * Math.max(0, S[e] - S[i]); return Math.max(HILLTOP_H - a, top - b, Math.min(HILLTOP_H + a, top + b, v)); });
   y[0] = HILLTOP_H; y[n - 1] = top;
-  for (let pass = 0; pass < 6; pass++) for (let i = 1; i < n - 1; i++) y[i] = (y[i - 1] + y[i] * 2 + y[i + 1]) / 4;
+  for (let pass = 0; pass < 6; pass++) for (let i = 1; i < e; i++) y[i] = (y[i - 1] + y[i] * 2 + y[i + 1]) / 4;
   W.pts.forEach((p, i) => { p.y = y[i]; p.g0 = raw[i]; });
   return { ...W, length: W.L, rise: y[n - 1] - y[0], half: 3.3, pad: { x: PEAK.x + M_PAD.u, z: PEAK.z + M_PAD.v, r: M_PAD.r, y: top },
     level: (s) => { const i = Math.min(n - 2, W.seg(s)); return y[i] + (y[i + 1] - y[i]) * Math.max(0, Math.min(1, (s - S[i]) / (S[i + 1] - S[i] || 1))); } };
@@ -1199,7 +1211,7 @@ export function landAt(x, z, bore = true) {
   }
   // (the ground eased toward the mountain's stairway and its road: the rest of their shape is in heightAt)
   { const st = STAIRS.near(x, z); if (st) h = lerp(h, stairLine(st.s) - 0.05, 1 - smoothstep(1.6, 5.5, st.d)); }
-  { const sr = SHRINE_ROAD.near(x, z); if (sr) h = lerp(h, SHRINE_ROAD.level(sr.s), 1 - smoothstep(3.6, 9, sr.d)); }
+  { const sr = SHRINE_ROAD.near(x, z); if (sr) { const y = SHRINE_ROAD.level(sr.s); h = lerp(h, y, (1 - smoothstep(3.6, 9, sr.d)) * (1 - smoothstep(1.4, 3, y - h))); } } // (but not where it is carried on a wall)
   { const fr = fortRoadAt(x, z); if (fr) h = lerp(h, fr.y, 1 - smoothstep(3.8, 10.5, fr.d)); }
   h = fallsHeight(x, z, h);
   h = gradeCut(x, z, h);
@@ -1337,22 +1349,26 @@ function wayGround(x, z, G) {
     else {
       const t = a - hw, up = G > y + 0.25;
       const ditch = up ? -0.16 * Math.exp(-(((t - 0.45) / 0.3) ** 2)) : 0.05 * Math.exp(-(((t - 0.3) / 0.3) ** 2));
-      r = Math.max(y - Math.max(0, t - 0.7) * (0.85 + rough * 0.12) + ditch, Math.min(y + Math.max(0, t - 0.75) * (1.35 + rough * 0.35) + ditch, G));
+      // (where the land falls well away the road is held up by a wall, not a bank: see roadWalls in mountain.js; and the
+      // deeper the cutting, the steeper its sides will stand)
+      const wall = smoothstep(1.3, 2.4, y - G), down = 0.85 + rough * 0.12 + 30 * wall, rise = 1.35 + rough * 0.35 + 0.16 * Math.max(0, Math.min(6, G - y));
+      r = Math.max(y - Math.max(0, t - 0.66 + 0.5 * wall) * down + ditch, Math.min(y + Math.max(0, t - 0.75) * rise + ditch, G));
     }
     h = lerp(r, G, smoothstep(ROAD_REACH - 2, ROAD_REACH, a));
   }
   const st = STAIRS.near(x, z);
   if (st && st.d < STAIR_REACH) {
-    const it = STAIRS.itemAt(st.s), a = st.d, hw = it.hw + 0.12, rough = noise2(x * 0.8, z * 0.8), P = stairLine(st.s);
+    const it = STAIRS.itemAt(st.s), a = st.d, hw0 = it.hw + 0.12, hw = hw0 + STAIRS.flare(st.s, st.v), rough = noise2(x * 0.8, z * 0.8), P = stairLine(st.s);
     let r;
-    if (a < hw) {
+    if (a >= hw0 && a < hw) r = P - 0.03 + 0.02 * rough; // the level place beside a seat
+    else if (a < hw) {
       // under the stones, always a little lower than the lowest of them near by; bare earth where there are none
       let lo = Infinity, earth = true;
       for (let k = -2; k <= 2; k++) { const t = Math.max(0, Math.min(STAIRS.L, st.s + k * 0.24)), o = STAIRS.itemAt(t); lo = Math.min(lo, onItem(o, t)); if (o.kind !== 'earth') earth = false; }
-      r = earth ? onItem(it, st.s) + 0.02 * (rough - 1) * smoothstep(0.3, hw, a) : lo - 0.07;
-      r = lerp(r, P - 0.05, smoothstep(hw - 0.3, hw, a));
+      r = earth ? onItem(it, st.s) + 0.02 * (rough - 1) * smoothstep(0.3, hw0, a) : lo - 0.07;
+      r = lerp(r, P - 0.1, smoothstep(hw0 - 0.14, hw0, a));
     } else {
-      const t = a - hw, edge = P - 0.05 + rough * 0.05;
+      const t = a - hw, edge = P - 0.1 + rough * 0.04;
       r = Math.max(edge - Math.max(0, t - 0.3) * (2.1 + rough * 0.3), Math.min(edge + Math.max(0, t - 0.22) * (1.7 + rough * 0.5), h));
     }
     h = lerp(r, h, smoothstep(STAIR_REACH - 1.4, STAIR_REACH, a));
@@ -1377,7 +1393,8 @@ export function fineSquares() {
         if (Math.hypot(x - p.x, z - p.z) < reach) out.set(j * MESH_N + i, n);
       }
   } };
-  mark(SHRINE_ROAD, ROAD_REACH + 0.6, 4); mark(STAIRS, STAIR_REACH + 0.2, 8);
+  mark(SHRINE_ROAD, ROAD_REACH + 0.6, 4);
+  mark(STAIRS, STAIR_REACH + 0.2, 8);
   return out;
 }
 
@@ -1830,12 +1847,10 @@ function dressMountain(was, addLane) {
   const clear = (x, z, s, r) => { const a = STAIRS.near(x, z), b = SHRINE_ROAD.near(x, z); return !(a && a.d < s) && !(b && b.d < r) && riverDist(x, z) > RIVER_HALF + 12; };
   const pick = () => { const a = R() * Math.PI * 2, r = 12 + Math.pow(R(), 0.62) * 400; return [PEAK.x + Math.cos(a) * r, PEAK.z + Math.sin(a) * r]; };
   const sink = (o, k) => { o.y = heightAt(o.x, o.z) - k; return o; };
-  // shade trees at the resting places, on the uphill side
-  layout.rests = STAIRS.rests.map((s, i) => {
-    const q = STAIRS.at(s), hw = STAIRS.itemAt(s).hw, hl = g(q.x - q.tz * 5, q.z + q.tx * 5), hr = g(q.x + q.tz * 5, q.z - q.tx * 5), side = hl > hr ? -1 : 1;
-    const o = { x: q.x + q.tz * side * (hw + 2.7), z: q.z - q.tx * side * (hw + 2.7) };
-    layout.trees.push(sink({ ...o, s: 1.05 + 0.1 * i, rot: i * 1.7, v: i % 3 }, 0.3)); colliders.push({ kind: 'c', ...o, r: 0.42 }); occupy(o.x, o.z, 3);
-    return { s, side };
+  // a shade tree behind each seat, on the uphill side
+  STAIRS.rests.forEach(({ s, side }, i) => {
+    const q = STAIRS.at(s + 1.1), v = side * (STAIRS.itemAt(s).hw + 3.5), o = { x: q.x - q.tz * v, z: q.z + q.tx * v };
+    layout.trees.push(sink({ ...o, s: 1.05 + 0.1 * i, rot: i * 1.7, v: i % 3 }, 0.3 + 0.45 * Math.hypot(heightAt(o.x + 0.5, o.z) - heightAt(o.x - 0.5, o.z), heightAt(o.x, o.z + 0.5) - heightAt(o.x, o.z - 0.5)))); colliders.push({ kind: 'c', ...o, r: 0.42 }); occupy(o.x, o.z, 3);
   });
   // crags on the crests and shoulders and where the ground breaks away
   for (let i = 0, n = 0; i < 9000 && n < 74; i++) {
@@ -1843,16 +1858,22 @@ function dressMountain(was, addLane) {
     if (L.h < 34 || R() > smoothstep(0.35, 0.8, L.steep) * 0.6 + smoothstep(0.2, 2.2, -L.hollow) * 0.8) continue;
     const s = 1.1 + R() * R() * 3.4;
     if (!clear(x, z, 3.2 + s * 1.4, 6 + s * 1.4) || !isFree(x, z, s * 0.9)) continue;
-    layout.crags.push({ x, z, s, rot: R() * 6.28, v: Math.floor(R() * 3) }); occupy(x, z, s * 0.8); colliders.push({ kind: 'c', x, z, r: s * 0.72 }); n++;
+    layout.crags.push({ x, z, y: heightAt(x, z) + s * Math.max(-0.2, 0.22 - L.steep * 0.4), s, rot: R() * 6.28, v: Math.floor(R() * 3) }); occupy(x, z, s * 0.8); colliders.push({ kind: 'c', x, z, r: s * 0.72 }); n++;
   }
   // the bare rock standing out of the steep faces, lying the way the slope does (drawn in mountain.js)
   layout.outcrops = [];
-  for (let i = 0; i < 24000 && layout.outcrops.length < 230; i++) {
+  for (let i = 0; i < 24000 && layout.outcrops.length < 340; i++) {
     const [x, z] = pick(), L = lie(x, z);
     if (L.steep < 0.6 || L.h < 14 || R() > smoothstep(0.6, 1.0, L.steep)) continue;
     const s = 2.2 + R() * R() * 5.2;
     if (!clear(x, z, 3.4 + s * 1.1, 6 + s * 1.2) || !isFree(x, z, s * 0.62)) continue;
-    layout.outcrops.push({ x, z, s, face: Math.atan2(-L.gx, -L.gz) + (R() - 0.5) * 0.7, steep: L.steep, v: Math.floor(R() * 4), t: R() }); occupy(x, z, s * 0.62); colliders.push({ kind: 'c', x, z, r: s * 0.5 });
+    const face = Math.atan2(-L.gx, -L.gz), put = (x, z, s) => { layout.outcrops.push({ x, z, s, face: face + (R() - 0.5) * 0.7, steep: L.steep, v: Math.floor(R() * 4), t: R() }); colliders.push({ kind: 'c', x, z, r: s * 0.5 }); };
+    put(x, z, s); occupy(x, z, s * 0.62);
+    // (seldom alone: the same bed of rock shows again beside it, along the slope)
+    for (let k = 1, sd = R() < 0.5 ? 1 : -1; k < 5 && R() < 0.66; k++) {
+      const a = sd * k * s * (0.62 + R() * 0.3), b = (R() - 0.5) * s * 0.7, x1 = x + Math.cos(face) * a + Math.sin(face) * b, z1 = z - Math.sin(face) * a + Math.cos(face) * b, s1 = s * (0.45 + R() * 0.5);
+      if (lie(x1, z1).steep > 0.5 && clear(x1, z1, 3.4 + s1 * 1.1, 6 + s1 * 1.2)) put(x1, z1, s1); // (lie() writes over L)
+    }
   }
   // scree and fallen stones: fans of them under the steep places, thinning out downhill, and a scatter everywhere
   layout.scree = [];
@@ -1866,14 +1887,14 @@ function dressMountain(was, addLane) {
       layout.scree.push({ x, z, s: 0.1 + R() * R() * (0.25 + t * 0.55), rot: R() * 6.28, v: Math.floor(R() * 3) });
     }
   }
-  for (let i = 0, n = 0; i < 30000 && n < 230; i++) {
+  for (let i = 0, n = 0; i < 40000 && n < 310; i++) {
     const [x, z] = pick(), L = lie(x, z);
     if (L.steep > 0.72 || R() > (0.08 + smoothstep(0.3, 3, L.hollow) * 0.9) * (1 - L.up * 0.85) + (L.h < 45 ? 0.16 : 0)) continue;
     if (!clear(x, z, 4.6, 7.4) || !isFree(x, z, 2.6)) continue;
     const s = (0.8 + R() * 0.55) * (1 - L.up * 0.35);
     layout.trees.push(sink({ x, z, s, rot: R() * 6.28, v: Math.floor(R() * 3) }, 0.15 + L.steep * 0.36 * s)); occupy(x, z, 2.2); colliders.push({ kind: 'c', x, z, r: 0.35 * s }); n++;
   }
-  for (let i = 0, n = 0; i < 40000 && n < 520; i++) {
+  for (let i = 0, n = 0; i < 50000 && n < 760; i++) {
     const [x, z] = pick(), L = lie(x, z);
     if (L.steep > 0.95 || R() > (0.25 + smoothstep(0, 2.5, L.hollow) * 0.75) * (1 - L.up * 0.6)) continue;
     if (!clear(x, z, 2.9, 5.2) || !isFree(x, z, 0.9)) continue;

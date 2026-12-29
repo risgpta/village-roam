@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 
 let shared = null;
+// (the same, for shaders that light the ground round a lamp themselves: the stairway's, see mountain.js)
+export const lampLevel = { value: 0 };
 function radial(stops) {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d');
@@ -58,8 +60,20 @@ export function streetLight({ height = 5.2, reach = 1.3, base = true } = {}) {
 // 0 by day, 1 at night (dusk in between)
 export function setStreetLights(v) {
   const M = mats();
-  M.level = v;
+  M.level = v; lampLevel.value = v;
   M.bulb.emissiveIntensity = 0.05 + v * 4;
   M.pool.opacity = v;
   M.halo.opacity = v * 0.9;
+  for (const h of M.halos ?? []) { h.material.opacity = v * 0.75; h.visible = v > 0.01; }
+}
+// small open flames (the lamps by the mountain's stairway): a bright bead at each place, and one set of soft halos for
+// them all, faded out by day
+export function lampHalo(places) {
+  const M = mats(), bead = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 8, 6).scale(1, 1.5, 1), M.bulb, places.length), m = new THREE.Matrix4();
+  places.forEach((p, i) => bead.setMatrixAt(i, m.makeTranslation(p.x, p.y, p.z)));
+  bead.computeBoundingSphere(); bead.userData.dynamic = true;
+  const g = new THREE.BufferGeometry().setFromPoints(places), pm = new THREE.PointsMaterial({ map: M.halo.map, size: 1.5, sizeAttenuation: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 });
+  const halo = new THREE.Points(g, pm); halo.userData.dynamic = true; halo.visible = false;
+  M.halos = [...(M.halos ?? []), halo];
+  return [bead, halo];
 }

@@ -18,7 +18,8 @@ function polyline(pts) {
     s = Math.max(0, Math.min(L[L.length - 1], s));
     let i = 1; while (i < L.length - 1 && L[i] < s) i++;
     const a = pts[i - 1], b = pts[i], t = (s - L[i - 1]) / Math.max(1e-6, L[i] - L[i - 1]);
-    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dir: Math.atan2(b.x - a.x, b.z - a.z) };
+    const dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+    return { x: a.x + dx * t, z: a.z + dz * t, dir: Math.atan2(dx, dz), lx: dz / l, lz: -dx / l }; // (l: to the left)
   };
   return { at, L: L[L.length - 1] };
 }
@@ -77,7 +78,7 @@ export function buildShrineLife(scene) {
       s: path.L * ((onStairs ? i / NS : (i - NS) / 4) * 0.85 + 0.05 + R() * 0.05),
       dir: onStairs ? (i % 2 ? -1 : 1) : R() < 0.75 ? 1 : -1, // on the stairs, every other one is coming down
       speed: (onStairs ? 0.55 : 0.95) * (0.85 + R() * 0.3) * (i === 3 ? 0.65 : 1) * (onStairs && i % 2 ? 1.25 : 1), // a little quicker going down
-      state: 'go', timer: 0, x: 0, z: 0, face: 0, prayAt: null,
+      lane: 0, state: 'go', timer: 0, x: 0, z: 0, face: 0, prayAt: null,
     };
     pilgrims.push(f);
   }
@@ -113,8 +114,10 @@ export function buildShrineLife(scene) {
             const a = (R() - 0.5) * 1.6, rr = 5 + R() * 2;
             f.prayAt = plat(a, rr);
           } else if (f.s <= 0) { f.s = 0; f.state = 'rest'; f.timer = 20 + R() * 30; }
+          // everyone keeps to their left, so those going up and those coming down pass each other (and on the road, the bus)
           const q = f.path.at(f.s);
-          f.x = q.x; f.z = q.z;
+          f.lane += (f.dir * (f.onStairs ? 0.62 : 2.6) - f.lane) * damp(dt, f.onStairs ? 1.2 : 0.7);
+          f.x = q.x + q.lx * f.lane; f.z = q.z + q.lz * f.lane;
           f.face += wrapA((f.dir > 0 ? q.dir : q.dir + Math.PI) - f.face) * damp(dt, 5);
         } else if (f.state === 'pray') {
           // walk the last few steps over to the spot, then stand praying toward the temple
@@ -134,7 +137,7 @@ export function buildShrineLife(scene) {
         } else if (f.state === 'back') {
           const dx = f.prayAt.x - f.x, dz = f.prayAt.z - f.z, dd = Math.hypot(dx, dz);
           if (dd > 0.25) { const k = Math.min(1, (0.8 * dt) / dd); f.x += dx * k; f.z += dz * k; speed = 0.8; action = 'walk'; f.face += wrapA(Math.atan2(dx, dz) - f.face) * damp(dt, 5); }
-          else { f.state = 'go'; f.dir = -1; }
+          else { f.state = 'go'; f.dir = -1; f.lane = 0; }
         } else { // resting at the foot, then up again
           f.timer -= dt;
           if (f.timer <= 0 && !night) { f.state = 'go'; f.dir = 1; }

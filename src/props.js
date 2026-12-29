@@ -12,6 +12,7 @@ import { lathe, limbZ, boulder } from './shapes.js';
 import { Puffs } from './particles.js';
 import { mudWallCanvas, thatchCanvas, tileCanvas, wovenCanvas, toTexture } from './textures.js';
 import { own } from './mats.js';
+import { buildStairway, buildRoadWalls } from './mountain.js';
 
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.92, ...o });
 
@@ -1415,7 +1416,7 @@ function crags() {
     const im = new THREE.InstancedMesh(geo, mat, items.length);
     const d = new THREE.Object3D();
     items.forEach((c, i) => {
-      d.position.set(c.x, heightAt(c.x, c.z) + c.s * 0.25, c.z);
+      d.position.set(c.x, c.y ?? heightAt(c.x, c.z) + c.s * 0.25, c.z);
       d.rotation.set((v - 1) * 0.3, c.rot, 0);
       d.scale.set(c.s * (1 + v * 0.2), c.s * (0.7 + v * 0.15), c.s);
       d.updateMatrix();
@@ -1751,72 +1752,7 @@ function busShelter(stop) {
   colliders.push({ kind: 'c', ...localToWorld(stop, -2.3, -0.3), r: 0.22 });
   return g;
 }
-// ---------------- the mountain: the stone stairway and the summit shrine ----------------
-function stairway() {
-  const S = STAIRS;
-  const out = new THREE.Group();
-  const at = (s) => {
-    const g = S.segs.find((q) => s <= q.s0 + q.l + 1e-6) || S.segs[S.segs.length - 1];
-    const t = Math.min(g.l, Math.max(0, s - g.s0));
-    return { x: g.ax + g.dx * t, z: g.az + g.dz * t, dx: g.dx, dz: g.dz };
-  };
-  const stepM = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 });
-  const kerbM = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 });
-  const stepGeo = new THREE.BoxGeometry(S.W * 2, 1.6, S.run + 0.04).translate(0, -0.8, 0);
-  const kerbGeo = new THREE.BoxGeometry(0.34, 2.0, S.run + 0.06).translate(0, -0.65, 0);
-  const steps = new THREE.InstancedMesh(stepGeo, stepM, S.N);
-  const kerbs = new THREE.InstancedMesh(kerbGeo, kerbM, S.N * 2);
-  const d = new THREE.Object3D(), col = new THREE.Color();
-  for (let i = 0; i < S.N; i++) {
-    const p = at((i + 0.5) * S.run);
-    const top = S.h0 + (i + 1) * S.rise;
-    d.position.set(p.x, top, p.z);
-    d.rotation.set(0, Math.atan2(p.dx, p.dz), 0);
-    d.scale.set(1, 1, 1);
-    d.updateMatrix();
-    steps.setMatrixAt(i, d.matrix);
-    const n = Math.sin(i * 12.9898) * 43758.5453; const r = n - Math.floor(n);
-    steps.setColorAt(i, col.set('#a49c8e').multiplyScalar(0.86 + r * 0.22));
-    for (const [k, sx] of [[0, -1], [1, 1]]) {
-      d.position.set(p.x + p.dz * sx * (S.W + 0.17), top + 0.32, p.z - p.dx * sx * (S.W + 0.17));
-      d.updateMatrix();
-      kerbs.setMatrixAt(i * 2 + k, d.matrix);
-      kerbs.setColorAt(i * 2 + k, col.set('#8a847a').multiplyScalar(0.9 + r * 0.15));
-    }
-  }
-  for (const m of [steps, kerbs]) { m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); m.userData.dynamic = true; out.add(m); }
-  // lamp pillars every so often, alternating sides, and painted step markers
-  const lamps = [];
-  for (let i = 30; i < S.N; i += 45) {
-    const p = at(i * S.run), sx = (i / 45) % 2 ? 1 : -1, top = S.h0 + (i + 1) * S.rise + 0.32;
-    const x = p.x + p.dz * sx * (S.W + 0.17), z = p.z - p.dx * sx * (S.W + 0.17);
-    lamps.push(new THREE.BoxGeometry(0.3, 1.1, 0.3).translate(x, top + 0.55, z));
-    lamps.push(new THREE.ConeGeometry(0.28, 0.35, 4).rotateY(Math.PI / 4).translate(x, top + 1.32, z));
-  }
-  const lampM = mergeGeometries(lamps.map((q) => q.toNonIndexed()));
-  out.add(mesh(lampM, M.white));
-  const glows = [];
-  for (let i = 30; i < S.N; i += 45) {
-    const p = at(i * S.run), sx = (i / 45) % 2 ? 1 : -1, top = S.h0 + (i + 1) * S.rise + 0.32;
-    glows.push(new THREE.BoxGeometry(0.32, 0.22, 0.32).translate(p.x + p.dz * sx * (S.W + 0.17), top + 0.98, p.z - p.dx * sx * (S.W + 0.17)));
-  }
-  out.add(mesh(mergeGeometries(glows.map((q) => q.toNonIndexed())), M.dark));
-  // a carved gateway arch at the bottom, with bells
-  {
-    const p = at(0.5);
-    const gate = new THREE.Group();
-    gate.position.set(p.x, S.h0, p.z);
-    gate.rotation.y = Math.atan2(p.dx, p.dz);
-    for (const sx of [-1, 1]) { mesh(box(0.6, 3.6, 0.6), M.saffron, sx * (S.W + 0.4), 1.8, 0, gate); mesh(new THREE.SphereGeometry(0.35, 10, 8), M.gold, sx * (S.W + 0.4), 3.8, 0, gate); }
-    mesh(box(S.W * 2 + 1.6, 0.5, 0.7), M.saffron, 0, 3.7, 0, gate);
-    const c = boardCanvas('SUMMIT TEMPLE · ' + S.N + ' STEPS', { bg: '#c0561c' });
-    const b = mesh(box(3.2, 0.5, 0.05), signMat(c), 0, 4.3, 0.36, gate); b.userData.dynamic = true;
-    const b2 = mesh(box(3.2, 0.5, 0.05), signMat(c), 0, 4.3, -0.36, gate); b2.rotation.y = Math.PI; b2.userData.dynamic = true;
-    for (let i = 0; i < 3; i++) mesh(lathe([[0.001, 0], [0.14, 0.01], [0.12, 0.08], [0.08, 0.2], [0.001, 0.22]], 12), M.gold, (i - 1) * 0.7, 3.15, 0, gate);
-    out.add(gate);
-  }
-  return out;
-}
+// ---------------- the mountain: the summit shrine (its stairway is in mountain.js) ----------------
 function summitShrine() {
   const P = PEAK;
   const g = new THREE.Group();
@@ -2066,7 +2002,8 @@ export function buildVillage() {
     place(wayCross(), MP.x, MP.z, 0.5);
     place(cemetery(MP.cem), MP.cem.x, MP.cem.z, 0);
     for (const b of layout.busStops) place(busShelter(b), b.x, b.z, b.rot);
-    root.add(stairway());
+    root.add(buildStairway({ M, mesh, box, cyl, lathe, signMat, boardCanvas }));
+    root.add(buildRoadWalls());
     root.add(summitShrine());
     out.add(roadSigns());
     for (const hh of TV.horses) place(ayyanarHorse(), hh.x, hh.z, Math.PI);

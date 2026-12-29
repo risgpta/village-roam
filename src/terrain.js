@@ -5,12 +5,14 @@ import { fbm, noise2, smoothstep } from './noise.js';
 import {
   canalDist, canalPlain, CANAL,
   INNER_HALF, OUTER_HALF, MID_HALF, DATA_HALF, WATER_Y, RIVER_HALF, heightAt, riverX, dirtMask, fieldType, isBund, trackDist, waterfallMask, fallsRock, roadX, GARDEN, desertMask, TRACKS, LID_W, tunnelMask, dipMask, jungleMask, tribDist, TRIB,
-  desertBig, FORT, OASIS, mountainLie, PEAK, STAIRS, SHRINE_ROAD, STAIR_REACH, fineSquares,
+  desertBig, FORT, OASIS, mountainLie, PEAK, STAIRS, SHRINE_ROAD, STAIR_REACH, ROAD_REACH, fineSquares,
 } from './world.js';
 import { detailCanvas, toTexture } from './textures.js';
 import { microBumpGLSL } from './realism.js';
 import { WX, snowGLSL } from './weatherfx.js';
 import { releaseArray } from './perf.js';
+import { lampLevel } from './lights.js';
+import { glowAt } from './mountain.js';
 
 const C = {
   g1: [78, 112, 46], g2: [108, 136, 58], dry: [158, 148, 88], dirt: [178, 134, 90], dirt2: [150, 108, 72],
@@ -124,7 +126,8 @@ const MOUNTAIN_GLSL = /* glsl */ `
     float up = normalize(vWN).y;
     float bare = smoothstep(0.86, 0.70, up + (a2 - 0.5) * 0.16 + (a3 - 0.5) * 0.14 + (a1 - 0.5) * 0.05) * mtnW;
     vec3 rock = mix(vec3(0.165, 0.152, 0.13), vec3(0.34, 0.30, 0.245), a3 * 0.65 + a2 * 0.35);
-    rock = mix(rock, vec3(0.25, 0.19, 0.125), smoothstep(0.55, 0.9, a3 * (1.2 - a2)) * 0.6);
+    rock *= 1.2;
+    rock = mix(rock, vec3(0.30, 0.225, 0.15), smoothstep(0.55, 0.9, a3 * (1.2 - a2)) * 0.6);
     // cracks: where two scales of the grain cross their middle
     float crack = 1.0 - smoothstep(0.0, 0.055, abs(t2 - 0.505 + (t1 - 0.5) * 0.35));
     rock *= (0.62 + a1 * 0.62) * (1.0 - crack * 0.42);
@@ -138,20 +141,22 @@ const MOUNTAIN_GLSL = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb, rock, bare);
     // soil and small stones showing through on the slopes that still hold some grass
     float thin = smoothstep(0.95, 0.82, up + (a3 - 0.5) * 0.1) * (1.0 - bare) * mtnW;
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.20, 0.145, 0.085) * (0.6 + a1 * 0.7), thin * smoothstep(0.45, 0.8, a2 * 0.75 + a1 * 0.35) * 0.75);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.18, 0.105) * (0.6 + a1 * 0.7), thin * smoothstep(0.45, 0.8, a2 * 0.75 + a1 * 0.35) * 0.75);
     #ifdef USE_WAY
-      vec3 earth = mix(vec3(0.235, 0.165, 0.105), vec3(0.37, 0.27, 0.175), a2 * 0.6 + a1 * 0.4) * (0.72 + a1 * 0.5);
+      vec3 earth = mix(vec3(0.30, 0.185, 0.105), vec3(0.40, 0.265, 0.155), a3 * 0.6 + a2 * 0.2 + a1 * 0.2) * (0.72 + a1 * 0.5);
       float peb = smoothstep(0.7, 0.86, a1) * (0.4 + 0.6 * a2);
-      earth = mix(earth, vec3(0.36, 0.33, 0.28), peb * 0.55);
-      float e1 = smoothstep(0.35, 0.65, vWay.x + (a1 - 0.5) * 0.45 + (a2 - 0.5) * 0.35);
+      earth = mix(earth, vec3(0.40, 0.33, 0.24), peb * 0.28);
+      float e1 = smoothstep(0.35, 0.65, vWay.x + (a1 - 0.5) * 0.3 + (a2 - 0.5) * 0.3);
       diffuseColor.rgb = mix(diffuseColor.rgb, earth, e1);
-      vec3 bank = mix(vec3(0.20, 0.135, 0.08), vec3(0.31, 0.215, 0.13), a2) * (0.6 + a1 * 0.65);
+      vec3 bank = mix(vec3(0.25, 0.165, 0.095), vec3(0.36, 0.25, 0.15), a2) * (0.6 + a1 * 0.65);
       bank = mix(bank, rock * 1.15, smoothstep(0.45, 0.7, a2 * 0.6 + a1 * 0.45));
       diffuseColor.rgb = mix(diffuseColor.rgb, bank, smoothstep(0.3, 0.75, vWay.y + (a2 - 0.5) * 0.6 + (a1 - 0.5) * 0.25));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.115, 0.03) * (0.6 + a1 * 0.8), smoothstep(0.35, 0.8, vWay.z * (0.55 + a2 * 0.8)) * 0.85);
       bare = max(bare, vWay.y * 0.6);
     #endif
-    rockH = (t1 * 0.5 + t2 * 1.6 - crack * 0.05) * bare + t1 * 0.12 * (1.0 - bare);
+    // (the relief fades where it would be finer than the picture can show: far off, or seen at a slant)
+    float foot = max(length(dPx), length(dPy));
+    rockH = (t1 * 0.5 * (bare + 0.24 * (1.0 - bare)) * (1.0 - smoothstep(0.012, 0.045, foot)) + (t2 * 1.6 - crack * 0.02) * bare * (1.0 - smoothstep(0.05, 0.16, foot)));
   }`;
 
 function detailMaterial(params) {
@@ -160,18 +165,18 @@ function detailMaterial(params) {
   const mat = new THREE.MeshLambertMaterial(params);
   mat.onBeforeCompile = (s) => {
     s.uniforms.uDetail = { value: detail };
-    s.uniforms.uSnow = WX.uSnow;
+    s.uniforms.uSnow = WX.uSnow; s.uniforms.uLamp = lampLevel;
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;\nvarying float vUp;\nvarying float vWY;\nvarying vec3 vWN;' + (way ? '\nattribute vec4 aWay;\nvarying vec3 vWay;' : ''))
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvWN = mat3(modelMatrix) * objectNormal;\nvUp = normalize(vWN).y;' + (way ? '\nvWay = aWay.xyz;' : ''))
+      .replace('#include <common>', '#include <common>\nvarying vec2 vWXZ;\nvarying float vUp;\nvarying float vWY;\nvarying vec3 vWN;' + (way ? '\nattribute vec4 aWay;\nvarying vec4 vWay;' : ''))
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvWN = mat3(modelMatrix) * objectNormal;\nvUp = normalize(vWN).y;' + (way ? '\nvWay = aWay;' : ''))
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvec3 wPos0 = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWXZ = wPos0.xz; vWY = wPos0.y;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform sampler2D uDetail;\n${way ? '#define USE_WAY\nvarying vec3 vWay;\n' : ''}varying vec2 vWXZ;\nvarying float vUp;\nvarying float vWY;\nvarying vec3 vWN;\n${snowGLSL}\n${microBumpGLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D uDetail;\n${way ? '#define USE_WAY\nuniform float uLamp;\nvarying vec4 vWay;\n' : ''}varying vec2 vWXZ;\nvarying float vUp;\nvarying float vWY;\nvarying vec3 vWN;\n${snowGLSL}\n${microBumpGLSL}`)
       // the ground has real relief up close: clods, grit and pebbles catch the low sun
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
          float gNear = 1.0 - smoothstep(20.0, 60.0, length(vViewPosition));
          float gH = texture2D(uDetail, vWXZ * 0.28).r * 0.6 + texture2D(uDetail, vWXZ * 0.61).r * 0.4;
-         normal = microBump(normal, -vViewPosition, gH * 0.02 * gNear * (1.0 - mtnW) + rockH * 0.055 * (1.0 - smoothstep(60.0, 190.0, length(vViewPosition))));`)
+         normal = microBump(normal, -vViewPosition, gH * 0.02 * gNear * (1.0 - mtnW) + rockH * 0.055);`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -182,6 +187,7 @@ function detailMaterial(params) {
          // snow lying on everything that faces up (thin on the steep banks, none on cliffs)
          diffuseColor.rgb = mix(diffuseColor.rgb, SNOW_COL * (0.92 + dt1 * 0.12), snowCover(vUp, dt2));`
       );
+    if (way) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.60, 0.27) * (vWay.w * uLamp * 1.15);');
   };
   mat.customProgramCacheKey = () => 'terrain-detail4-' + (params.map ? 'map' : 'vc') + (way ? '-way' : '');
   return mat;
@@ -196,7 +202,7 @@ function freeAfterUpload(geo) {
 // The ground along the mountain's road and stairway: each square of the terrain mesh they cross cut into 4 × 4 (the
 // road) or 8 × 8 (the stairway) and given the ground's true shape (heightAt), in pieces of up to 57 squares a side
 // (a third of a terrain tile), with a mark on each corner for what the ground is there.
-function waysGround(squares, W, mat) {
+function waysGround(squares, W, mat, H0) {
   const S = (INNER_HALF * 2) / (W - 1), B = 57, SUB = 8, M = B * SUB + 3, parts = new Map(), out = [];
   for (const [k, n] of squares) { const i = k % W, j = Math.floor(k / W), p = Math.floor(j / B) * 1000 + Math.floor(i / B); if (!parts.has(p)) parts.set(p, []); parts.get(p).push([i, j, n]); }
   const H = new Float32Array(M * M);
@@ -218,25 +224,30 @@ function waysGround(squares, W, mat) {
         if (y & 1 && ((L && !x) || (R && x === n))) e = (h(a, b - 1) + h(a, b + 1)) / 2;
         if (x & 1 && ((T && !y) || (D && y === n))) e = (h(a - 1, b) + h(a + 1, b)) / 2;
         P[v * 3] = wx; P[v * 3 + 1] = e; P[v * 3 + 2] = wz;
-        const nx = h(a - 1, b) - h(a + 1, b), nz = h(a, b - 1) - h(a, b + 1), ny = (2 * S) / SUB, l = Math.hypot(nx, ny, nz);
+        const sr = SHRINE_ROAD.near(wx, wz), sd = sr ? sr.d : 99, sl = sr ? sr.s : 0, st1 = STAIRS.near(wx, wz), td = st1 ? st1.d : 99;
+        // (its own slope where the ways have shaped it; away from them that of the land round about, eased from corner
+        // to corner as the rest of the terrain's is)
+        const mine = Math.max(1 - smoothstep(ROAD_REACH - 2, ROAD_REACH, sd), 1 - smoothstep(STAIR_REACH - 1.4, STAIR_REACH, td)), fu = x / n, fv = y / n;
+        const gx = (p, r) => (H0(p - 1, r) - H0(p + 1, r)) / 2, gz = (p, r) => (H0(p, r - 1) - H0(p, r + 1)) / 2, bi = (f) => (f(i, j) * (1 - fu) + f(i + 1, j) * fu) * (1 - fv) + (f(i, j + 1) * (1 - fu) + f(i + 1, j + 1) * fu) * fv;
+        const nx = (((h(a - 1, b) - h(a + 1, b)) * SUB) / 2) * mine + bi(gx) * (1 - mine), nz = (((h(a, b - 1) - h(a, b + 1)) * SUB) / 2) * mine + bi(gz) * (1 - mine), ny = S, l = Math.hypot(nx, ny, nz);
         Nn[v * 4] = (nx / l) * 127; Nn[v * 4 + 1] = (ny / l) * 127; Nn[v * 4 + 2] = (nz / l) * 127;
         U[v * 2] = (i0 + a / SUB) / (W - 1); U[v * 2 + 1] = (j0 + b / SUB) / (W - 1);
         // what it is: trodden earth in the middle, a raw bank where it has been cut into the slope, moss at the foot of it
         let dirt = 0, cut = 0, moss = 0;
-        const flat = ny / l, sr = SHRINE_ROAD.near(wx, wz);
+        const flat = ny / l;
         if (sr) {
-          const t = sr.d - SHRINE_ROAD.half, pad = Math.hypot(wx - SHRINE_ROAD.pad.x, wz - SHRINE_ROAD.pad.z) - SHRINE_ROAD.pad.r;
-          dirt = 0.92 * (1 - smoothstep(-0.5, 0.35, Math.min(t, pad))) * (1 - 0.35 * Math.exp(-((sr.d / 0.55) ** 2)));
-          if (t > 0.1 && t < 7) cut = smoothstep(0.93, 0.78, flat) * (1 - smoothstep(4.5, 7, t)) * (e > SHRINE_ROAD.level(sr.s) ? 1 : 0.4);
+          const t = sd - SHRINE_ROAD.half, pad = Math.hypot(wx - SHRINE_ROAD.pad.x, wz - SHRINE_ROAD.pad.z) - SHRINE_ROAD.pad.r;
+          dirt = 0.92 * (1 - smoothstep(-0.5, 0.35, Math.min(t, pad))) * (1 - 0.4 * Math.exp(-((sd / 0.5) ** 2))) * smoothstep(3, 40, sl);
+          if (t > 0.1 && t < 7) cut = smoothstep(0.93, 0.78, flat) * (1 - smoothstep(4.5, 7, t)) * (e > SHRINE_ROAD.level(sl) ? 1 : 0.4);
         }
         const s = STAIRS.near(wx, wz);
         if (s && s.d < STAIR_REACH) {
-          const t = s.d - STAIRS.itemAt(s.s).hw, s2 = s.s;
+          const t = s.d - STAIRS.itemAt(s.s).hw - STAIRS.flare(s.s, s.v), s2 = s.s;
           dirt = Math.max(dirt, 0.85 * (1 - smoothstep(0.1, 0.75, t)));
           if (t > 0.15) cut = Math.max(cut, smoothstep(0.92, 0.72, flat) * (1 - smoothstep(2.6, 4.4, t)) * 0.9);
           moss = smoothstep(0.02, 0.2, t) * (1 - smoothstep(0.35, 0.9, t)) * smoothstep(-0.25, 0.5, noise2(s2 * 0.13, s.v > 0 ? 4 : 9));
         }
-        A[v * 4] = dirt * 255; A[v * 4 + 1] = Math.min(1, cut) * 255; A[v * 4 + 2] = moss * 255;
+        A[v * 4] = dirt * 255; A[v * 4 + 1] = Math.min(1, cut) * 255; A[v * 4 + 2] = moss * 255; A[v * 4 + 3] = glowAt(wx, wz) * 255;
       }
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const p0 = base + y * (n + 1) + x, p2 = p0 + n + 1; I[q++] = p0; I[q++] = p2; I[q++] = p0 + 1; I[q++] = p0 + 1; I[q++] = p2; I[q++] = p2 + 1; }
     }
@@ -324,7 +335,7 @@ export function buildTerrain(heights, colors, rings = {}) {
     coarse.visible = false;
     tiles.push({ fine, coarse, c: fine.geometry.boundingSphere.center, r: fine.geometry.boundingSphere.radius, far: holed ? 1500 : 420, ways: null });
   }
-  for (const m of waysGround(fineSq, W, detailMaterial({ map, way: true }))) { group.add(m); (tiles[Math.floor(m.userData.sq[1] / TN) * TILES + Math.floor(m.userData.sq[0] / TN)].ways ??= []).push(m); }
+  for (const m of waysGround(fineSq, W, detailMaterial({ map, way: true }), H)) { group.add(m); (tiles[Math.floor(m.userData.sq[1] / TN) * TILES + Math.floor(m.userData.sq[0] / TN)].ways ??= []).push(m); }
   for (const a of [fineIdx, coarseIdx]) a.onUpload(function () { const old = this.array; this.array = new Uint16Array(0); releaseArray(old); });
   releaseArray(heights); // (the bake's grid: the tiles have their own copies now)
   hgt = heights = null; // (the update closure below would otherwise keep the whole grid alive)

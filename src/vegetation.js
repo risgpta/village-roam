@@ -5,6 +5,7 @@ import { rng } from './noise.js';
 import { applyFoliageWind } from './wind.js';
 import { layout, heightAt } from './world.js';
 import { fallsPlants } from './falls.js';
+import { mountainRocks } from './mountain.js';
 
 const V3 = THREE.Vector3;
 const glowMats = [];
@@ -344,7 +345,7 @@ function batched(mat, sets, { cast = true, maxD = Infinity } = {}) {
     for (const it of st.items) {
       const id = m.addInstance(farId);
       dummy.position.set(it.x, it.y ?? heightAt(it.x, it.z) - st.sink, it.z);
-      dummy.rotation.set(0, it.rot, 0);
+      dummy.rotation.set(it.tilt ?? 0, it.rot, it.roll ?? 0, 'YXZ');
       if (it.sv) dummy.scale.copy(it.sv); else dummy.scale.setScalar(it.s);
       dummy.updateMatrix();
       m.setMatrixAt(id, dummy.matrix);
@@ -448,6 +449,7 @@ export function buildVegetation() {
     group.add(rm);
   }
 
+  for (const [mat, sets, o] of mountainRocks()) group.add(batched(mat, sets, o)); // (the great mountain's bare rock and scree)
   group.add(buildBanyan());
   return group;
 }

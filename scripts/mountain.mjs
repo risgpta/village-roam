@@ -7,6 +7,7 @@
 // rain gathers and cuts gullies between the ridges, loose ground slides to its angle of rest, and a few broken
 // bands of harder rock stand out as cliffs. The stairway and the road are then found the way people find them:
 // the easiest line up, with what is steep, what tilts sideways and every turn counted against it.
+import { roomy } from './roomy.mjs';
 import { writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -121,7 +122,7 @@ const footAt = ground(soften(1)), roadAt = ground(soften(4));
 // the cheapest way from A to B in steps of `L` metres, each turning by one of `turns` (radians). It keeps a level of
 // its own, never climbing or falling by more than `steep`: where the land goes faster than that it is cut into it
 // or banked up over it, and that counts against it. cost(off the ground, grade, cross-slope, turn, x, z) per metre
-function way(A, a0, B, { L, turns, cell, heads = 24, cost, near = L, steep, at }) {
+function way(A, a0, B, { L, turns, cell, heads = 24, cost, near = L, steep, at, apart = null }) {
   const W = Math.ceil((HALF * 2) / cell), seen = new Uint8Array(W * W * heads * 7), key = (x, z, a, off) => { const q = ((Math.round((a / (Math.PI * 2)) * heads) % heads) + heads) % heads; return ((Math.floor((z - Z(0)) / cell) * W + Math.floor((x - X(0)) / cell)) * heads + q) * 7 + Math.max(0, Math.min(6, Math.round(off / 1.4) + 3)); };
   const heap = [], push = (n) => { heap.push(n); let c = heap.length - 1; while (c) { const p = (c - 1) >> 1; if (heap[p].f <= heap[c].f) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
   const pop = () => { const r = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let c = 0; for (;;) { let m = c; for (const q of [2 * c + 1, 2 * c + 2]) if (q < heap.length && heap[q].f < heap[m].f) m = q; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return r; };
@@ -136,7 +137,11 @@ function way(A, a0, B, { L, turns, cell, heads = 24, cost, near = L, steep, at }
       if (Math.abs(x - PEAK.x) > HALF - 12 || Math.abs(z - PEAK.z) > HALF - 12) continue;
       const land = at(x, z), y = Math.max(n.y - steep * 0.6 * L, Math.min(n.y + steep * L, land)), e = 3, side = (at(x - Math.sin(a) * e, z + Math.cos(a) * e) - at(x + Math.sin(a) * e, z - Math.cos(a) * e)) / (2 * e);
       const c = cost(y - land, (y - n.y) / L, side, t, x, z);
-      if (c < Infinity) push({ x, z, a, y, g: n.g + c * L, f: n.g + c * L + est(x, z, y), p: n });
+      // (where it comes back past itself, there must be room for the bank between the two)
+      let crowd = 0;
+      if (c < Infinity && apart) { let q = n; for (let i = 0; q; i++, q = q.p) if (i > 5) { const d2 = (q.x - x) ** 2 + (q.z - z) ** 2, w = apart(q.y - y, i); if (d2 < w * w) crowd = Math.max(crowd, 1 - Math.sqrt(d2) / w); } }
+      if (crowd > 0.55) continue;
+      if (c < Infinity) { const g = n.g + (c + 9 * crowd) * L; push({ x, z, a, y, g, f: g + est(x, z, y), p: n }); }
     }
   }
   throw new Error('no way up');
@@ -160,15 +165,16 @@ const offStairs = (x, z) => { let m = 1e9; for (const p of stairs) m = Math.min(
 const th0 = Math.atan2(HILLTOP.z - PEAK.z, HILLTOP.x - PEAK.x), r0 = ul, start = { x: PEAK.x + Math.cos(th0 + 0.06) * (r0 - 9), z: PEAK.z + Math.sin(th0 + 0.06) * (r0 - 9) }, pad = { x: PEAK.x + PAD.u, z: PEAK.z + PAD.v };
 const toPad = (p) => { const i = p.findIndex((q) => Math.hypot(q.x - pad.x, q.z - pad.z) < 12); return [...p.slice(0, i + 1), pad]; }; // (straight in, once it's there)
 const road = ease(toPad(way(start, Math.PI, pad, {
-  at: roadAt, L: 7, turns: [0, 12, -12, 24, -24, 40, -40].map((t) => t * deg), cell: 3.5, heads: 30, near: 9, steep: 0.1,
+  at: roadAt, L: 7, turns: [0, 12, -12, 24, -24, 40, -40].map((t) => t * deg), cell: 3.5, heads: 30, near: 9, steep: 0.1, apart: (dy, i) => Math.min(30, Math.max(18, Math.abs(dy) / 1.05 + 9)) * Math.min(1, i / 8),
   cost: (off, g, side, t, x, z) => { const o = offStairs(x, z), r = Math.hypot(x - PEAK.x, z - PEAK.z); if (x - PEAK.x > 44 && r < 330) return Infinity; if (o < (r > 45 ? 18 : 15) && Math.hypot(x - start.x, z - start.z) > 40) return Infinity; if (r < 17) return Infinity; return 1 + 1.1 * sq(Math.max(0, Math.abs(off) - 0.5)) + 0.5 * sq(Math.max(0, g - 0.08) / 0.02) + 12 * Math.max(0, -g - 0.01) + 2.5 * side * side + 0.16 * sq(t / (12 * deg)); },
 })), 5, 5);
+const roadUp = roomy(road, roadAt, TOP - 0.3);
 const long = (p) => { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z); return l; };
 const grades = (p, at) => { const q = []; for (let i = 3; i < p.length; i += 3) q.push((at(p[i].x, p[i].z) - at(p[i - 3].x, p[i - 3].z)) / long(p.slice(i - 3, i + 1))); q.sort((a, b) => a - b); return [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1].map((f) => q[Math.min(q.length - 1, Math.floor(f * q.length))].toFixed(2)).join(' '); };
 if (process.argv.includes('--dump')) console.log(road.filter((_, i) => i % 4 === 0).map((p) => roadAt(p.x, p.z).toFixed(0)).join(' '));
 console.log('grades: stairs', grades(stairs, footAt), '| road', grades(road, roadAt));
 console.log('stairs', long(stairs).toFixed(0), 'm', stairs.length, 'points; road', long(road).toFixed(0), 'm', road.length);
-if (process.argv.includes('--dump')) writeFileSync(process.argv[process.argv.indexOf('--dump') + 1], JSON.stringify({ x0: X(0), z0: Z(0), st: S, nx: N, nz: N, h: [...h].map((v) => +v.toFixed(2)), stairs: stairs.map((p) => [p.x, p.z]), road: road.map((p) => [p.x, p.z]), peak: [PEAK.x, PEAK.z], hilltop: [HILLTOP.x, HILLTOP.z], river: [], pts: {}, extra: {}, tracks: [], lanes: [] }));
+if (process.argv.includes('--dump')) writeFileSync(process.argv[process.argv.indexOf('--dump') + 1], JSON.stringify({ x0: X(0), z0: Z(0), st: S, nx: N, nz: N, h: [...h].map((v) => +v.toFixed(2)), stairs: stairs.map((p) => [p.x, p.z]), road: roadUp.map((p) => [p.x, p.z]), peak: [PEAK.x, PEAK.z], hilltop: [HILLTOP.x, HILLTOP.z], river: [], pts: {}, extra: {}, tracks: [], lanes: [] }));
 
 // ---- written down ----
 // heights in decimetres, each as its difference from the one before it in the row (the first from the row above),
@@ -185,7 +191,7 @@ if (process.argv.includes('--dump')) writeFileSync(process.argv[process.argv.ind
 export const M_N = ${N}, M_STEP = ${S}, M_HALF = ${HALF}, M_TOP = ${TOP};
 export const M_PAD = ${JSON.stringify(PAD)}; // where the buses turn
 export const M_STAIRS = ${line(stairs)};
-export const M_ROAD = ${line(road)};
+export const M_ROAD = ${line(roadUp)};
 export const M_HEIGHTS = '${q}';
 `);
   console.log('written', (q.length / 1024).toFixed(0), 'KB of heights');
