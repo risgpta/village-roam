@@ -854,10 +854,10 @@ export function buildAnimals(scene) {
     const n = 2 + Math.floor(R() * 2);
     for (let k = 0; k < n; k++) hens.push(new Hen(HEN_COLS[Math.floor(R() * HEN_COLS.length)], k === 0 && i % 2 === 0, home, R));
   });
-  const peacocks = [{ x: -55, z: 60, r: 9 }, { x: -48, z: 70, r: 7 }, { x: 100, z: -12, r: 10 }].map((h) => new Peacock(h, R));
+  const peacocks = [{ x: -55, z: 60, r: 9 }, { x: -48, z: 70, r: 7 }, { x: 172, z: 2, r: 10 }].map((h) => new Peacock(h, R));
   // hares in the open meadows at the field edges
   const rabbits = [];
-  for (const h of [{ x: -38, z: -64, r: 8 }, { x: 60, z: -48, r: 8 }, { x: -118, z: 60, r: 9 }, { x: -135, z: -78, r: 8 }, { x: 70, z: 160, r: 10 }, { x: -85, z: 150, r: 10 }, { x: 175, z: -10, r: 8 }])
+  for (const h of [{ x: -38, z: -64, r: 8 }, { x: 60, z: -48, r: 8 }, { x: -118, z: 60, r: 9 }, { x: -135, z: -78, r: 8 }, { x: 54, z: 172, r: 9 }, { x: -85, z: 150, r: 10 }, { x: 175, z: -10, r: 8 }])
     for (let i = 0; i < 2; i++) rabbits.push(new Rabbit(h, R));
   // palm squirrels about the trees nearest the villages
   const nearTrees = layout.trees.filter((t) => Math.hypot(t.x, t.z) < 140 && t.s < 1.4);
@@ -933,9 +933,11 @@ export function buildFish(scene, onSplash) {
   let nextJump = 3;
   // puffed rice scattered on the water (see feed): the shoal comes racing over, boils at the surface, and they leap
   let food = null;
-  const spawn = (f, pz) => {
-    f.z = pz + (Math.random() - 0.5) * 80;
-    f.u = (Math.random() - 0.5) * (RIVER_HALF * 1.4);
+  // (within twenty metres or so of him across the river too, as it's a broad one: he sees as many as ever)
+  const spawn = (f, p) => {
+    f.z = p.z + (Math.random() - 0.5) * 80;
+    const m = RIVER_HALF * 0.7 - 21;
+    f.u = Math.max(-m, Math.min(m, p.x - riverX(p.z))) + (Math.random() - 0.5) * 42;
     f.d = 0.12 + Math.random() * 0.45;
     f.spawned = true;
   };
@@ -957,7 +959,7 @@ export function buildFish(scene, onSplash) {
     },
     get feeding() { return !!food; },
     update(dt, t, player) {
-      const near = riverDist(player.x, player.z) < 90;
+      const near = riverDist(player.x, player.z) < RIVER_HALF + 60;
       for (const f of fish) f.g.visible = near;
       splash.update(dt);
       if (!near) return;
@@ -975,7 +977,7 @@ export function buildFish(scene, onSplash) {
         }
       }
       for (const f of fish) {
-        if (!f.spawned || (Math.abs(f.z - player.z) > 60 && !f.food)) spawn(f, player.z);
+        if (!f.spawned || (Math.abs(f.z - player.z) > 60 && !f.food)) spawn(f, player);
         f.ph += dt;
         // darting: bursts of speed, sudden turns
         const burstV = f.v * (1 + Math.max(0, Math.sin(f.ph * 1.7)) * 1.5);

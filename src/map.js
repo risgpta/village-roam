@@ -69,7 +69,7 @@ function places() {
     ['Lanternfield', NP, '🕌', 1], ['Graveyard', NP.kab, '⚱', 0], ['Chapel Green', MP, '⛪', 1], ['Cemetery', MP.cem, '✝', 0], ['Summit temple', PEAK, '🗻', 1],
     ...(L.busStops || []).map((b) => ['', b, '🚏', 0]),
     ['Crocodiles', { x: riverX(380) + RIVER_HALF - 2, z: 380 }, '🐊', 1], ['Crocodiles', { x: riverX(-400) + RIVER_HALF - 2, z: -400 }, '🐊', 1],
-    ['Mustard', { x: -77, z: -5 }, '', 0], ['Wheat', { x: 37, z: -56 }, '', 0], ['Rice paddies', { x: 140, z: -56 }, '', 0],
+    ['Mustard', { x: -77, z: -5 }, '', 0], ['Wheat', { x: 37, z: -56 }, '', 0], ['Rice paddies', { x: 182, z: -56 }, '', 0],
     ['Sugarcane', { x: -175, z: -30 }, '', 0], ['Sunflowers', { x: -93, z: 95 }, '', 0], ['Tractor field', { x: -47, z: -182 }, '🚜', 0], ['Harvested field', { x: -34, z: 206 }, '🌾', 0],
   ];
   return P.filter((p) => p[1]).map(([name, o, icon, big]) => ({ name, x: o.x, z: o.z, icon, big }));
