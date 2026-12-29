@@ -802,7 +802,7 @@ function places() {
   };
   const w = L.well;
   P.well = { pos: pt(w.x - 1.6, w.z), roadZ: w.z, via: [], face: Math.PI / 2 };
-  P.wheat = [pt(27, -40), pt(36, -56), pt(45, -71), pt(30, -64)].map((p, i) => ({ pos: p, roadZ: -30, via: [pt(19, -30)], group: 'wheat', face: 0.4 + i }));
+  P.wheat = [pt(27, -40), pt(29, -53), pt(22, -80), pt(25, -66)].map((p, i) => ({ pos: p, roadZ: -30, via: [pt(19, -30)], group: 'wheat', face: 0.4 + i }));
   P.mustard = [pt(-55, 1), pt(-68, 19), pt(-88, -19), pt(-62, -30)].map((p, i) => ({ pos: p, roadZ: 5, via: [pt(-44, 5)], group: 'mustard', face: -1.2 + i }));
   {
     const g = GHAT;
