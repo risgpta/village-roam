@@ -16,7 +16,7 @@ const BIRDS = {
   sparrow: { rest: [4, 11], far: 45, ref: 9, when: [1.5, 1, 0.5, 0.7], say: () => ({ notes: run(3 + Math.floor(R() * 9), 0.14, 0.6, [0.3, 1], [0.86, 1.14]) }) },
   bulbul: { rest: [8, 21], far: 90, ref: 18, when: [1.7, 0.9, 0.25, 0.8], say: () => ({ notes: R() < 0.4 ? [[0, 1], [1.1 + R() * 0.5, 0.85]] : [[0]] }) },
   myna: { rest: [8, 20], far: 90, ref: 16, when: [1.1, 0.7, 0.3, 1.6], say: () => ({ notes: R() < 0.5 ? [[0, 1], [1.2 + R(), 0.8]] : [[0]] }) },
-  koel: { rest: [16, 40], far: 220, ref: 45, when: [1.2, 0.35, 0.12, 0.35], say: () => { const n = 4 + Math.floor(R() * 5), o = [], v = Math.floor(R() * 2); let t = 0; for (let k = 0; k < n; k++) { const u = k / (n - 1); o.push([t, 0.35 + 0.65 * u, 0.9 + 0.2 * u, v]); t += 1.02 - 0.2 * u + R() * 0.05; } return { notes: o, wet: 1.5 }; } }, // (each "ku-oo" higher and louder than the last, then it stops short)
+  koel: { rest: [26, 65], far: 220, ref: 45, when: [1.2, 0.35, 0.12, 0.35], say: () => { const n = 3 + Math.floor(R() * 4), o = [], v = Math.floor(R() * 2); let t = 0; for (let k = 0; k < n; k++) { const u = k / (n - 1); o.push([t, 0.35 + 0.65 * u, 0.9 + 0.2 * u, v]); t += 1.02 - 0.2 * u + R() * 0.05; } return { notes: o, wet: 1.5 }; } }, // (each "ku-oo" higher and louder than the last, then it stops short)
   dove: { rest: [9, 24], far: 110, ref: 22, when: [0.9, 0.9, 0.7, 0.6], say: () => { const v = Math.floor(R() * 3); return { notes: run(1 + Math.floor(R() * 3), 1.7, 2, [0.8, 1], [0.99, 1.01]).map((x) => [...x, v]) }; } },
   crow: { rest: [9, 28], far: 200, ref: 32, when: [1, 0.7, 0.35, 1.3], say: () => ({ notes: run(1 + Math.floor(R() * 4), 0.45, 0.8, [0.7, 1], [0.96, 1.03]) }) },
   parakeet: { rest: [18, 50], far: 160, ref: 28, when: [0.7, 0.5, 0.15, 1.4], fly: 11, say: () => ({ notes: run(6 + Math.floor(R() * 10), 0.12, 0.5, [0.25, 1], [0.86, 1.14]) }) }, // (a flock going over)
@@ -43,7 +43,7 @@ P._birds = function (t, much, pl) {
   for (let k = 0; k < want; k++) {
     let b = S[k]; const d = b ? Math.hypot(b.x - this.L.x, b.z - this.L.z) : 1e9;
     if (!b || t > b.gone || d > BIRDS[b.kind].far) { // another bird, in another tree
-      let kind; for (let n = 0; n < 6; n++) { kind = castBirds(this, pl); if (S.filter((q) => q.kind === kind).length < 2) break; } const B = BIRDS[kind]; let x, z; const tr = pl.trees?.length && R() < 0.85 ? pick(pl.trees) : null;
+      let kind; for (let n = 0; n < 6; n++) { kind = castBirds(this, pl); if (S.filter((q) => q.kind === kind).length < (kind === 'koel' ? 1 : 2)) break; } const B = BIRDS[kind]; let x, z; const tr = pl.trees?.length && R() < 0.85 ? pick(pl.trees) : null;
       if (kind === 'sparrow' && pl.homes?.length) { const H = pick(pl.homes); x = H.x + (R() - 0.5) * 8; z = H.z + (R() - 0.5) * 8; }
       else if (tr && B.far < 120) { x = tr.x; z = tr.z; }
       else { const a = R() * 6.283, r = B.ref * (0.7 + R() * 2.4); x = this.L.x + Math.sin(a) * r; z = this.L.z + Math.cos(a) * r; }
@@ -94,7 +94,7 @@ P.update = function (gust, river, near, pl = {}) {
 
   // ---- rain ----
   if (rain > 0.02 || this.beds.has('wash')) {
-    const r = clamp(rain), under = pl.roof ? 1 : 0, sw = 0.88 + 0.12 * Math.sin(t * 0.23) * Math.sin(t * 0.071);
+    const r = clamp(rain), under = pl.roof ? 1 : 0, sw = 0.82 + 0.18 * Math.sin(t * 0.23) * Math.sin(t * 0.071);
     this.bed('wash', Math.pow(r, 1.5) * 0.17 * sw * (under ? 0.55 : 1), { tc: 1.4 });
     this.bed('dropsL', Math.pow(r, 0.75) * 0.2 * (under ? 0.4 : 1), { pan: -0.7, rate: 0.95, tc: 1.2 });
     this.bed('dropsR', Math.pow(r, 0.75) * 0.2 * (under ? 0.4 : 1), { pan: 0.7, rate: 1.06, tc: 1.2 });
