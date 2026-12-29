@@ -831,7 +831,8 @@ export const STAIRS = (() => {
   const itemAt = (t) => { let i = idx[Math.max(0, Math.min(idx.length - 1, Math.floor(t / 0.25)))]; while (i < items.length - 1 && items[i].s1 <= t) i++; return items[i]; };
   const steps = new Uint16Array(items.length); { let c = 0; items.forEach((it, i) => { if (it.kind === 'step') c++; steps[i] = c; }); }
   // a level place cut into the slope beside each resting place: how much wider the path is there, on that side
-  const flare = (s, v) => { for (const r of rests) { const d = Math.abs(s - r.s); if (d < 3.7 && v * r.side > 0) return 2.1 * (1 - smoothstep(2.3, 3.7, d)); } return 0; };
+  // (and a little further on up, for a shade tree)
+  const flare = (s, v) => { for (const r of rests) { const d = s - r.s; if (d > -3.7 && d < 6.4 && v * r.side > 0) return 2.1 * (1 - (d < 0 ? smoothstep(2.3, 3.7, -d) : smoothstep(5, 6.4, d))); } return 0; };
   // the little stone lamps beside the path (lit at night): one at each resting place, and between them every so often,
   // now on one side and now on the other
   const lamps = rests.map((r) => ({ s: r.s + 2.5, side: r.side, v: 0 }));
@@ -1211,7 +1212,10 @@ export function landAt(x, z, bore = true) {
   }
   // (the ground eased toward the mountain's stairway and its road: the rest of their shape is in heightAt)
   { const st = STAIRS.near(x, z); if (st) h = lerp(h, stairLine(st.s) - 0.05, 1 - smoothstep(1.6, 5.5, st.d)); }
-  { const sr = SHRINE_ROAD.near(x, z); if (sr) { const y = SHRINE_ROAD.level(sr.s); h = lerp(h, y, (1 - smoothstep(3.6, 9, sr.d)) * (1 - smoothstep(1.4, 3, y - h))); } } // (but not where it is carried on a wall)
+  { const sr = SHRINE_ROAD.near(x, z); if (sr) { const y = SHRINE_ROAD.level(sr.s); h = lerp(h, y, (1 - smoothstep(3.6, 9, sr.d)) * (1 - smoothstep(1.4, 3, y - h)));
+    // (where it is carried out over a fall in the ground, a shoulder of the hill comes up under it, and a wall no more than
+    // twice a man's height stands on that: see roadWalls)
+    h = lerp(h, Math.max(h, y - 2.7 - 1.2 * Math.max(0, sr.d - 5.2)), 1 - smoothstep(11.5, 15, sr.d)); } }
   { const fr = fortRoadAt(x, z); if (fr) h = lerp(h, fr.y, 1 - smoothstep(3.8, 10.5, fr.d)); }
   h = fallsHeight(x, z, h);
   h = gradeCut(x, z, h);
@@ -1847,22 +1851,22 @@ function dressMountain(was, addLane) {
   const clear = (x, z, s, r) => { const a = STAIRS.near(x, z), b = SHRINE_ROAD.near(x, z); return !(a && a.d < s) && !(b && b.d < r) && riverDist(x, z) > RIVER_HALF + 12; };
   const pick = () => { const a = R() * Math.PI * 2, r = 12 + Math.pow(R(), 0.62) * 400; return [PEAK.x + Math.cos(a) * r, PEAK.z + Math.sin(a) * r]; };
   const sink = (o, k) => { o.y = heightAt(o.x, o.z) - k; return o; };
-  // a shade tree behind each seat, on the uphill side
+  // a shade tree beside each seat, at the end of the level place cut for it
   STAIRS.rests.forEach(({ s, side }, i) => {
-    const q = STAIRS.at(s + 1.1), v = side * (STAIRS.itemAt(s).hw + 3.5), o = { x: q.x - q.tz * v, z: q.z + q.tx * v };
-    layout.trees.push(sink({ ...o, s: 1.05 + 0.1 * i, rot: i * 1.7, v: i % 3 }, 0.3 + 0.45 * Math.hypot(heightAt(o.x + 0.5, o.z) - heightAt(o.x - 0.5, o.z), heightAt(o.x, o.z + 0.5) - heightAt(o.x, o.z - 0.5)))); colliders.push({ kind: 'c', ...o, r: 0.42 }); occupy(o.x, o.z, 3);
+    const q = STAIRS.at(s + 4.1), v = side * (STAIRS.itemAt(s + 4.1).hw + 1.35), o = { x: q.x - q.tz * v, z: q.z + q.tx * v };
+    layout.trees.push(sink({ ...o, s: 1.05 + 0.1 * i, rot: i * 1.7, v: i % 3 }, 0.4)); colliders.push({ kind: 'c', ...o, r: 0.42 }); occupy(o.x, o.z, 3);
   });
-  // crags on the crests and shoulders and where the ground breaks away
+  layout.outcrops = [];
+  // rocks on the crests and shoulders and where the ground breaks away
   for (let i = 0, n = 0; i < 9000 && n < 74; i++) {
     const [x, z] = pick(), L = lie(x, z);
     if (L.h < 34 || R() > smoothstep(0.35, 0.8, L.steep) * 0.6 + smoothstep(0.2, 2.2, -L.hollow) * 0.8) continue;
     const s = 1.1 + R() * R() * 3.4;
     if (!clear(x, z, 3.2 + s * 1.4, 6 + s * 1.4) || !isFree(x, z, s * 0.9)) continue;
-    layout.crags.push({ x, z, y: heightAt(x, z) + s * Math.max(-0.2, 0.22 - L.steep * 0.4), s, rot: R() * 6.28, v: Math.floor(R() * 3) }); occupy(x, z, s * 0.8); colliders.push({ kind: 'c', x, z, r: s * 0.72 }); n++;
+    layout.outcrops.push({ x, z, s: s * 1.25, face: Math.atan2(-L.gx, -L.gz) + (R() - 0.5) * 1.6, steep: L.steep, v: Math.floor(R() * 4), t: R() }); occupy(x, z, s * 0.8); colliders.push({ kind: 'c', x, z, r: s * 0.72 }); n++;
   }
   // the bare rock standing out of the steep faces, lying the way the slope does (drawn in mountain.js)
-  layout.outcrops = [];
-  for (let i = 0; i < 24000 && layout.outcrops.length < 340; i++) {
+  for (let i = 0; i < 24000 && layout.outcrops.length < 400; i++) {
     const [x, z] = pick(), L = lie(x, z);
     if (L.steep < 0.6 || L.h < 14 || R() > smoothstep(0.6, 1.0, L.steep)) continue;
     const s = 2.2 + R() * R() * 5.2;

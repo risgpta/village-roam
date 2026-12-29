@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng, noise2, smoothstep } from './noise.js';
-import { layout, heightAt, baseHeight, colliders, surfaces, stairLine, STAIRS, SHRINE_ROAD, PEAK } from './world.js';
+import { layout, heightAt, landAt, baseHeight, colliders, surfaces, stairLine, STAIRS, SHRINE_ROAD, PEAK } from './world.js';
 import { grainTexture, microBumpGLSL } from './realism.js';
 import { WX, snowGLSL } from './weatherfx.js';
 import { lampLevel, lampHalo } from './lights.js';
@@ -102,7 +102,7 @@ export function mountainRocks() {
   const items = layout.outcrops.map((o) => {
     // leaning back into the slope it stands out of, its foot well down in the ground
     const w = o.s * (0.95 + o.t * 0.5), h = o.s * (0.62 + o.t * 0.4), d = o.s * 0.8;
-    return { x: o.x, z: o.z, y: heightAt(o.x, o.z) - o.s * 0.2, rot: o.face, tilt: Math.min(0.75, o.steep * 0.6), roll: (o.t - 0.5) * 0.5, sv: new THREE.Vector3(w, h, d), v: o.v };
+    return { x: o.x, z: o.z, y: heightAt(o.x, o.z) - o.s * (0.12 + 0.2 * Math.min(1.2, o.steep)), rot: o.face, tilt: Math.min(0.75, o.steep * 0.6), roll: (o.t - 0.5) * 0.5, sv: new THREE.Vector3(w, h, d), v: o.v };
   });
   out.push([rockMaterial({ moss: 0.55, scale: 0.55, relief: 2.4 }), [0, 1, 2, 3].map((v) => ({ near: outcrop(31 + v * 11, 7), far: outcrop(31 + v * 11, 3), items: of(items, v), sink: 0 })), {}]);
   const scree = layout.scree.map((o) => ({ ...o, y: heightAt(o.x, o.z) - o.s * 0.12, tilt: (o.v - 1) * 0.5, sv: new THREE.Vector3(o.s * (1 + o.v * 0.25), o.s * 0.75, o.s) }));
@@ -178,7 +178,6 @@ export function buildStairway({ M, mesh, box, cyl, lathe, signMat, boardCanvas }
   const pt = (s, v, o = {}) => { S.at(s, q); o.x = q.x - q.tz * v; o.z = q.z + q.tx * v; o.tx = q.tx; o.tz = q.tz; return o; };
   const line = (s) => { const it = S.itemAt(Math.max(0, Math.min(S.L, s))); return it.y0 + (it.y1 - it.y0) * Math.max(0, Math.min(1, (s - it.s0) / (it.s1 - it.s0))); };
   const rise = (s) => Math.atan((stairLine(s + 0.6) - stairLine(s - 0.6)) / 1.2);
-  const nearRest = (s, r) => S.rests.find((o) => Math.abs(o.s - s) < r);
 
   // how far the ground falls away beside the path, on each side, evened out along it: where it's far, a low wall
   const NS = Math.ceil(S.L), fall = [-1, 1].map((sd) => {
@@ -189,7 +188,7 @@ export function buildStairway({ M, mesh, box, cyl, lathe, signMat, boardCanvas }
     const on = f.map((v, i) => v > 1.15 && i > 5 && i < NS - 6), sd = k ? 1 : -1;
     // (a wall's worth of it at least, and none across a seat)
     for (let i = 0; i < on.length; i++) if (on[i]) { let j = i; while (on[j]) j++; if (j - i < 6) for (let t = i; t < j; t++) on[t] = false; i = j; }
-    for (const r of S.rests) if (r.side === sd) for (let i = Math.floor(r.s - 5); i <= r.s + 5; i++) on[i] = false;
+    for (const r of S.rests) if (r.side === sd) for (let i = Math.floor(r.s - 5); i <= r.s + 7; i++) on[i] = false;
     return on;
   });
 
@@ -288,7 +287,7 @@ export function buildStairway({ M, mesh, box, cyl, lathe, signMat, boardCanvas }
     }
     for (let s = 0.8; s < S.L - 1.2;) {
       const w = 0.24 + R() * R() * 0.55, m = s + w / 2; s += w + R() * R() * 0.7;
-      if (on(m) || nearRest(m, 3) && nearRest(m, 3).side === sd) continue;
+      if (on(m) || S.flare(m, sd) > 0.4) continue;
       const it = S.itemAt(m), h = 0.2 + R() * 0.22, p = pt(m, sd * (it.hw + 0.13 + R() * 0.12));
       block(chunkOf(m), R, p.x, line(m) + 0.02 + R() * 0.07 - h * 0.18, p.z, p.tx, p.tz, w, h, 0.2 + R() * 0.16, 0.68 + R() * 0.4, { roll: (R() - 0.5) * 0.3, lean: (R() - 0.5) * 0.3, rough: 0.14 });
     }
@@ -314,7 +313,7 @@ export function buildStairway({ M, mesh, box, cyl, lathe, signMat, boardCanvas }
   const string = (ax, ay, az, bx, by, bz, sag, n) => { for (let i = 0; i <= n; i++) { const t = i / n; garland.push([ax + (bx - ax) * t, ay + (by - ay) * t - Math.sin(t * Math.PI) * sag, az + (bz - az) * t, i % 5 === 4]); } };
   const bell = (x, y, z, k = 1) => { gold.push(lathe([[0.001, 0.0], [0.028, 0.0], [0.03, 0.03], [0.115, 0.035], [0.1, 0.09], [0.07, 0.2], [0.045, 0.24], [0.001, 0.25]].map(([r, h]) => [r * k, h * k]), 12).translate(x, y - 0.25 * k, z)); };
   for (const { s, side } of S.rests) {
-    const it = S.itemAt(s), H = chunkOf(s), y = line(s) - 0.03, ground = (p) => heightAt(p.x, p.z);
+    const it = S.itemAt(s), H = chunkOf(s), ground = (p) => heightAt(p.x, p.z);
     for (const ds of [-0.55, 0.75]) {
       const p = pt(s + ds, side * (it.hw + 1.45), {}), g = ground(p);
       for (const e of [-0.42, 0.42]) block(H, R, p.x + p.tx * e, g + 0.17, p.z + p.tz * e, p.tx, p.tz, 0.24, 0.42, 0.42, 0.8 + R() * 0.2, { rough: 0.06 });
@@ -333,7 +332,8 @@ export function buildStairway({ M, mesh, box, cyl, lathe, signMat, boardCanvas }
     const w = pt(s + 1.75, side * (it.hw + 1.4), {}), g = ground(w);
     block(H, R, w.x, g + 0.12, w.z, w.tx, w.tz, 0.55, 0.34, 0.5, 0.85); colliders.push({ kind: 'c', x: w.x, z: w.z, r: 0.3, height: g + 0.8 });
     pots.push(lathe([[0.001, 0], [0.1, 0.01], [0.17, 0.1], [0.175, 0.17], [0.11, 0.27], [0.075, 0.31], [0.1, 0.35], [0.085, 0.355], [0.06, 0.32], [0.001, 0.31]], 16).translate(w.x, g + 0.27, w.z));
-    void y;
+    // stones set round the foot of the tree
+    { const t = pt(s + 4.1, side * (S.itemAt(s + 4.1).hw + 1.35), {}); for (let k = 0; k < 11; k++) { const a = (k / 11) * 6.283, x = t.x + Math.cos(a) * 0.92, z = t.z + Math.sin(a) * 0.92; block(H, R, x, heightAt(x, z) + 0.02, z, -Math.sin(a), Math.cos(a), 0.42 + R() * 0.12, 0.26, 0.24, 0.72 + R() * 0.35); } }
   }
 
   // --- the lamps: a small stone pillar with an open house for the flame on top ---
@@ -425,14 +425,14 @@ export function buildRoadWalls() {
   const pt = (s, v) => { S.at(s, q); return { x: q.x - q.tz * v, z: q.z + q.tx * v, tx: q.tx, tz: q.tz }; };
   const yTop = (v) => v; // (its top is laid out along the road and across it)
   for (const sd of [-1, 1]) {
-    const drop = (s) => { const p = pt(s, sd * (V + 0.35)); return Math.hypot(p.x - S.pad.x, p.z - S.pad.z) < S.pad.r ? 0 : S.level(s) - baseHeight(p.x, p.z); };
+    const drop = (s) => { const p = pt(s, sd * (V + 0.35)); return Math.hypot(p.x - S.pad.x, p.z - S.pad.z) < S.pad.r ? 0 : S.level(s) - landAt(p.x, p.z); };
     const raw = []; for (let s = 0; s <= S.L; s += 1) raw.push(drop(s));
     const on = raw.map((_, i) => { let m = 0; for (let k = -2; k <= 2; k++) m = Math.max(m, raw[i + k] ?? 0); return m > 1.45; });
     let prev = null;
     for (let i = 0; i < on.length; i++) {
       if (!on[i]) { prev = null; continue; }
       // a column of the face, from its footing in the ground to the road's edge
-      const y = S.level(i) + 0.02, a = pt(i, sd * V), foot = pt(i, sd * (V + 0.5)), g = Math.min(baseHeight(foot.x, foot.z), baseHeight(a.x, a.z)) - 0.6, n = 6, col = [], hgt = Math.max(0.5, y - g);
+      const y = S.level(i) + 0.02, a = pt(i, sd * V), foot = pt(i, sd * (V + 0.5)), g = Math.min(landAt(foot.x, foot.z), landAt(a.x, a.z)) - 0.9, n = 6, col = [], hgt = Math.max(0.5, y - g);
       for (let k = 0; k <= n; k++) {
         const t = k / n, yy = y - hgt * t, p = pt(i, sd * (V + (y - yy) * 0.11));
         col.push(face.P.length / 3); face.P.push(p.x, yy, p.z); face.N.push(-q.tz * sd * 0.99, 0.12, q.tx * sd * 0.99); face.U.push(i, yy);
