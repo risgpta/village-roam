@@ -8,7 +8,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 import { noise2, clamp } from './noise.js';
 import {
-  isFree, fieldType, trackDist, TANK, TRACKS, CANAL, canalDist, RAPID, rapidLevel, rapidDist, FORT, FORT_ROAD, DESERT, roadX, groundHeight, resolveCollisions, pushOut, colliders, forColliders, packColliders, NP, MP, heightAt, riverDist, riverX, WATER_Y, WATER, PLAY_RADIUS, layout, jungleMask, TRACK_PONDS, regionName, WF, RIVER_HALF, MARKET, TEA, tunnelAt, LID_W, TRACK_Y, CRICKET, localToWorld, lanes,
+  isFree, fieldType, trackDist, TANK, TRACKS, CANAL, canalDist, RAPID, rapidLevel, rapidDist, FORT, FORT_ROAD, DESERT, roadX, groundHeight, resolveCollisions, pushOut, colliders, forColliders, packColliders, NP, MP, heightAt, riverDist, riverX, WATER_Y, WATER, PLAY_RADIUS, layout, jungleMask, TRACK_PONDS, regionName, WF, RIVER_HALF, MARKET, TEA, tunnelAt, LID_W, TRACK_Y, CRICKET, localToWorld, lanes, PEAK,
 } from './world.js';
 import { buildTerrain, buildGrassData } from './terrain.js';
 import { startBakes } from './bakepool.js';
@@ -3664,6 +3664,24 @@ function refreshCanopies() {
   for (const t of layout.palms) if (near(t)) canopies.push({ x: t.x, z: t.z, y: heightAt(t.x, t.z) + 7.5 * t.s, r: 5.5 * t.s, ry: 2.8 * t.s });
   const b = layout.banyan;
   if (near(b)) canopies.push({ x: b.x, z: b.z, y: b.y + 9.5, r: 16.5, ry: 3.6 });
+  // (nor inside the great mountain's rocks)
+  if (nearMountain()) {
+    for (const o of layout.outcrops) if (near(o)) canopies.push({ x: o.x, z: o.z, y: heightAt(o.x, o.z), r: o.s * 1.1, ry: o.s * 0.95 });
+    for (const o of layout.crags) if (near(o)) canopies.push({ x: o.x, z: o.z, y: heightAt(o.x, o.z) + o.s * 0.2, r: o.s * 1.2, ry: o.s });
+  }
+}
+const nearMountain = () => Math.abs(player.x - PEAK.x) < 460 && Math.abs(player.z - PEAK.z) < 460;
+// On the mountain the slope itself can come between the camera and the boy (a cut bank beside the stairway, the brow
+// he has just come over): the camera climbs until it sees him over it, and where that would be too steep it comes in
+// closer. How far out it may be, and how high it must stand there (over the boy, per metre out).
+const hillView = { d: 0, rise: 0 };
+function overHill(ox, oz, cp, d) {
+  hillView.d = d; hillView.rise = -Infinity;
+  for (let s = 0.75; s <= d + 0.01; s += 0.5) {
+    const k = (heightAt(camTarget.x + ox * s, camTarget.z + oz * s) + 0.5 - camTarget.y) / (cp * s);
+    if (k > 1.25 && s > 1.6) { hillView.d = Math.max(1.6, s - 0.5); return; }
+    hillView.rise = Math.max(hillView.rise, Math.min(k, 1.25));
+  }
 }
 function cameraClear(x, y, z) {
   for (const c of canopies) {
@@ -3779,7 +3797,9 @@ function updateCamera(dt) {
   for (let s = 1.5; s <= dist; s += 0.5) {
     if (!cameraClear(camTarget.x + ox * s, camTarget.y + oy * s, camTarget.z + oz * s)) { d = Math.max(1.6, s - 0.5); break; }
   }
-  camPos.set(camTarget.x + ox * d, camTarget.y + oy * d, camTarget.z + oz * d);
+  let up = oy * d;
+  if (nearMountain()) { overHill(ox, oz, cp, d); d = hillView.d; up = Math.max(oy * d, hillView.rise * cp * d); }
+  camPos.set(camTarget.x + ox * d, camTarget.y + up, camTarget.z + oz * d);
   const minY = Math.max(heightAt(camPos.x, camPos.z), riverDist(camPos.x, camPos.z) < RIVER_HALF + 1 ? WY() : -99) + 0.45;
   if (camPos.y < minY) camPos.y = minY;
   camera.position.lerp(camPos, 1 - Math.exp(-dt * (ride ? 7 : 12)));

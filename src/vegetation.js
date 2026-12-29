@@ -5,6 +5,7 @@ import { rng } from './noise.js';
 import { applyFoliageWind } from './wind.js';
 import { layout, heightAt } from './world.js';
 import { fallsPlants } from './falls.js';
+import { mountainRocks } from './mountain.js';
 
 const V3 = THREE.Vector3;
 const glowMats = [];
@@ -325,7 +326,7 @@ const dummy = new THREE.Object3D();
 // version by distance. sets: [{ near, far, items, sink }] — one per variant of the tree.
 const NEAR = 240;
 const batches = [];
-function batched(mat, sets, { cast = true, maxD = Infinity } = {}) {
+function batched(mat, sets, { cast = true, maxD = Infinity, nearD = NEAR } = {}) {
   let verts = 0, count = 0;
   const geos = [];
   for (const st of sets) for (const g of [st.near, st.far]) { verts += g.attributes.position.count; geos.push(g); }
@@ -344,23 +345,23 @@ function batched(mat, sets, { cast = true, maxD = Infinity } = {}) {
     for (const it of st.items) {
       const id = m.addInstance(farId);
       dummy.position.set(it.x, it.y ?? heightAt(it.x, it.z) - st.sink, it.z);
-      dummy.rotation.set(0, it.rot, 0);
+      dummy.rotation.set(it.tilt ?? 0, it.rot, it.roll ?? 0, 'YXZ');
       if (it.sv) dummy.scale.copy(it.sv); else dummy.scale.setScalar(it.s);
       dummy.updateMatrix();
       m.setMatrixAt(id, dummy.matrix);
       const n = I.n++; I.id[n] = id; I.x[n] = it.x; I.z[n] = it.z; I.near[n] = nearId; I.far[n] = farId;
     }
   }
-  batches.push({ m, items: I, cursor: 0, maxD2: maxD * maxD });
+  batches.push({ m, items: I, cursor: 0, maxD2: maxD * maxD, nearD });
   return m;
 }
 // a slice of every forest each frame: which trees draw in full, which in the light version, which not at all
 // (lost in the haze). The whole land is gone over in a few frames.
 // (near: how far out they're drawn in full, a share of the usual distance)
 export function updateVegetation(camPos, fogDensity, near = 1) {
-  const maxD2 = (2.4 / Math.max(fogDensity, 0.0012)) ** 2, near2 = (NEAR * near) ** 2;
+  const maxD2 = (2.4 / Math.max(fogDensity, 0.0012)) ** 2;
   for (const B of batches) {
-    const I = B.items, n = I.n, per = Math.min(n, 6000), lim = Math.min(maxD2, B.maxD2);
+    const I = B.items, n = I.n, per = Math.min(n, 6000), lim = Math.min(maxD2, B.maxD2), near2 = (B.nearD * near) ** 2;
     for (let k = 0; k < per; k++) {
       const i = B.cursor; B.cursor = (B.cursor + 1) % n;
       const dx = I.x[i] - camPos.x, dz = I.z[i] - camPos.z, d2 = dx * dx + dz * dz;
@@ -448,6 +449,7 @@ export function buildVegetation() {
     group.add(rm);
   }
 
+  for (const [mat, sets, o] of mountainRocks()) group.add(batched(mat, sets, o)); // (the great mountain's bare rock and scree)
   group.add(buildBanyan());
   return group;
 }

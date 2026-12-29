@@ -11,17 +11,9 @@ const SKIN = ['#8a5a3c', '#7a4c33', '#6e4530', '#a06a48', '#93613f', '#7f5238'];
 const SAREE = [['#f2a41a', '#c4241c'], ['#e85fc8', '#7a2b6e'], ['#2eb84a', '#f2b705'], ['#c4241c', '#f2c21a'], ['#1e6fa8', '#e0612b']];
 const KURTA = ['#f4f2ec', '#e9dcc3', '#f2a41a', '#c9d8e8', '#f6e6c8'];
 
-function polyline(pts) {
-  const L = [0];
-  for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
-  const at = (s) => {
-    s = Math.max(0, Math.min(L[L.length - 1], s));
-    let i = 1; while (i < L.length - 1 && L[i] < s) i++;
-    const a = pts[i - 1], b = pts[i], t = (s - L[i - 1]) / Math.max(1e-6, L[i] - L[i - 1]);
-    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, dir: Math.atan2(b.x - a.x, b.z - a.z) };
-  };
-  return { at, L: L[L.length - 1] };
-}
+// along one of the two ways up: the place at s, which way it runs, and (l) to its left. It turns evenly round the
+// bends, so those who keep to one side are carried round them rather than flung across at each corner.
+const along = (W) => ({ L: W.L, at(s) { const q = W.at(s); return { x: q.x, z: q.z, dir: Math.atan2(q.tx, q.tz), lx: q.tz, lz: -q.tx }; } });
 
 export function buildShrineLife(scene) {
   const R = rng(9137);
@@ -53,8 +45,8 @@ export function buildShrineLife(scene) {
   for (const r of resident) { scene.add(r.p.root); people.push(r.p); }
 
   // --- the pilgrims: 11 on the stairway (about half on their way back down), 4 on the hill road ---
-  const stairPath = polyline(STAIRS.pts);
-  const roadPath = polyline(SHRINE_ROAD.pts);
+  const stairPath = along(STAIRS);
+  const roadPath = along(SHRINE_ROAD);
   const pilgrims = [];
   const mk = (i) => {
     const female = i % 2 === 0;
@@ -77,7 +69,7 @@ export function buildShrineLife(scene) {
       s: path.L * ((onStairs ? i / NS : (i - NS) / 4) * 0.85 + 0.05 + R() * 0.05),
       dir: onStairs ? (i % 2 ? -1 : 1) : R() < 0.75 ? 1 : -1, // on the stairs, every other one is coming down
       speed: (onStairs ? 0.55 : 0.95) * (0.85 + R() * 0.3) * (i === 3 ? 0.65 : 1) * (onStairs && i % 2 ? 1.25 : 1), // a little quicker going down
-      state: 'go', timer: 0, x: 0, z: 0, face: 0, prayAt: null,
+      lane: 0, state: 'go', timer: 0, x: 0, z: 0, face: 0, prayAt: null,
     };
     pilgrims.push(f);
   }
@@ -111,15 +103,18 @@ export function buildShrineLife(scene) {
           if (f.s >= f.path.L) { // arrived: find a spot on the platform and pray
             f.s = f.path.L; f.state = 'pray'; f.timer = 25 + R() * 30;
             const a = (R() - 0.5) * 1.6, rr = 5 + R() * 2;
-            f.prayAt = plat(a, rr);
+            f.prayAt = plat(a, rr); f.via = f.onStairs ? [] : [plat(0, 10.9)]; // (from the road, round to the gap in the parapet)
           } else if (f.s <= 0) { f.s = 0; f.state = 'rest'; f.timer = 20 + R() * 30; }
+          // everyone keeps to their left, so those going up and those coming down pass each other (and on the road, the bus)
           const q = f.path.at(f.s);
-          f.x = q.x; f.z = q.z;
+          f.lane += (f.dir * (f.onStairs ? 0.62 : 2.6) - f.lane) * damp(dt, f.onStairs ? 1.2 : 0.7);
+          f.x = q.x + q.lx * f.lane; f.z = q.z + q.lz * f.lane;
           f.face += wrapA((f.dir > 0 ? q.dir : q.dir + Math.PI) - f.face) * damp(dt, 5);
         } else if (f.state === 'pray') {
           // walk the last few steps over to the spot, then stand praying toward the temple
-          const dx = f.prayAt.x - f.x, dz = f.prayAt.z - f.z, dd = Math.hypot(dx, dz);
-          if (dd > 0.25) {
+          const to = f.via[0] ?? f.prayAt, dx = to.x - f.x, dz = to.z - f.z, dd = Math.hypot(dx, dz);
+          if (f.via.length && dd < 0.4) f.via.shift();
+          else if (dd > 0.25) {
             const k = Math.min(1, (0.8 * dt) / dd); f.x += dx * k; f.z += dz * k; speed = 0.8; action = 'walk';
             f.face += wrapA(Math.atan2(dx, dz) - f.face) * damp(dt, 5);
           } else {
@@ -128,19 +123,23 @@ export function buildShrineLife(scene) {
             f.timer -= dt;
             if (f.timer <= 0) { // back to the head of the path, and down
               const q = f.path.at(f.path.L);
-              f.state = 'back'; f.prayAt = { x: q.x, z: q.z };
+              f.state = 'back'; f.prayAt = { x: q.x, z: q.z }; f.via = f.onStairs ? [] : [plat(0, 10.9)];
             }
           }
         } else if (f.state === 'back') {
-          const dx = f.prayAt.x - f.x, dz = f.prayAt.z - f.z, dd = Math.hypot(dx, dz);
-          if (dd > 0.25) { const k = Math.min(1, (0.8 * dt) / dd); f.x += dx * k; f.z += dz * k; speed = 0.8; action = 'walk'; f.face += wrapA(Math.atan2(dx, dz) - f.face) * damp(dt, 5); }
-          else { f.state = 'go'; f.dir = -1; }
+          const to = f.via[0] ?? f.prayAt, dx = to.x - f.x, dz = to.z - f.z, dd = Math.hypot(dx, dz);
+          if (f.via.length && dd < 0.4) f.via.shift();
+          else if (dd > 0.25) { const k = Math.min(1, (0.8 * dt) / dd); f.x += dx * k; f.z += dz * k; speed = 0.8; action = 'walk'; f.face += wrapA(Math.atan2(dx, dz) - f.face) * damp(dt, 5); }
+          else { f.state = 'go'; f.dir = -1; f.lane = 0; }
         } else { // resting at the foot, then up again
           f.timer -= dt;
           if (f.timer <= 0 && !night) { f.state = 'go'; f.dir = 1; }
         }
         const gy = groundHeight(f.x, f.z);
-        f.p.root.position.set(f.x, Math.hypot(f.x - PEAK.x, f.z - PEAK.z) < 9 ? Math.max(gy, py) : gy, f.z);
+        // (onto the platform and off it at the pace of a step, not all at once)
+        const dp = Math.hypot(f.x - PEAK.x, f.z - PEAK.z), ty = dp < 9 ? Math.max(gy, py) : gy;
+        f.y = f.y === undefined || dp > 11 ? ty : f.y + Math.max(-1.1 * dt, Math.min(1.1 * dt, ty - f.y));
+        f.p.root.position.set(f.x, f.y, f.z);
         f.p.root.rotation.y = f.face;
         f.p.update(dt, speed, action);
       }

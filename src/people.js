@@ -1378,7 +1378,8 @@ function shrineDress(veh) {
     const b = new THREE.Mesh(bead, mari[i % 2]); b.position.set(x, y, L / 2 + 0.06); veh.root.add(b);
   }
 }
-function polyLoop(points, off) {
+// (round: a turning place at the far end, { x, z, r }: it's driven round there rather than turned on the spot)
+function polyLoop(points, off, round = null) {
   const P = points.map(([x, z]) => pt(x, z));
   const side = (list, o) => list.map((p, i) => {
     const a = list[Math.max(0, i - 1)], b = list[Math.min(list.length - 1, i + 1)];
@@ -1386,6 +1387,15 @@ function polyLoop(points, off) {
     return pt(p.x + (dz / l) * o, p.z - (dx / l) * o);
   });
   const go = side(P, off), back = side([...P].reverse(), off);
+  if (round) {
+    const out = (p) => Math.hypot(p.x - round.x, p.z - round.z) > round.r, ang = (p) => Math.atan2(p.z - round.z, p.x - round.x);
+    while (go.length > 2 && !out(go[go.length - 1])) go.pop();
+    while (back.length > 2 && !out(back[0])) back.shift();
+    // round the far side of it, whichever way that is
+    const a = ang(go[go.length - 1]), full = Math.PI * 2, d = (((ang(back[0]) - a) % full) + full) % full, sweep = d > Math.PI ? d : d - full;
+    const arc = []; for (let i = 1; i < 14; i++) arc.push(pt(round.x + Math.cos(a + (sweep * i) / 14) * round.r, round.z + Math.sin(a + (sweep * i) / 14) * round.r));
+    go.push(...arc.slice(0, 7)); back.unshift(...arc.slice(7));
+  }
   const pts = [...go, ...back];
   const seg = [0];
   for (let i = 1; i < pts.length; i++) seg.push(seg[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
@@ -1926,7 +1936,7 @@ function buildTravellers(scene, hooks) {
       holder.add(q.root);
       return q;
     }).filter(Boolean);
-    const loop = polyLoop(routes[tr.route], tr.Kind === VillageBus ? 1.8 : 1.5);
+    const loop = polyLoop(routes[tr.route], tr.Kind === VillageBus ? 1.8 : 1.5, tr.route === 'shrine' ? { x: SHRINE_ROAD.pad.x, z: SHRINE_ROAD.pad.z, r: 5.4 } : null);
     list.push({ kind: tr.Kind === VillageBus ? 'bus' : 'jeep', icon: tr.icon, label: tr.label ?? trafficName(tr), color: tr.opt.color ?? '#e8e2d0', track: tr.Kind === VillageBus || tr.Kind === Jeep || tr.Kind === PoliceJeep, holder, veh, person: driver, riders, loop, s: tr.frac !== undefined ? tr.frac * loop.total : tr.s0, v: tr.v, speed: tr.v, heading: 0, p: { x: 0, z: 0 }, wait: 0, pitch: 0, bellCool: 0, stopWait: tr.stopWait, nightOff: !tr.allNight && traffic.indexOf(tr) % 2 === 1 });
   }
   // more bullock carts out on the country roads, plodding at walking pace
