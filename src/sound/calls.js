@@ -79,6 +79,6 @@ P.thunder = function (dist, a) {
   this.bank.one('thunder', 0, { d: dist }).then((b) => {
     if (!b || this.deaf) return;
     const near = 1 / (1 + dist / 900);
-    this._sound('thunder', [b], { v: Math.max(0.1, near), level: 0.8, own: !where(a), t: Math.max(0, t0 - this.ctx.currentTime), wet: 0.5, clear: true, at: where(a) ? { x: a.x, z: a.z } : null });
+    this._sound('thunder', [b], { v: Math.max(0.1, near), level: 0.6, own: !where(a), t: Math.max(0, t0 - this.ctx.currentTime), wet: 0.5, clear: true, at: where(a) ? { x: a.x, z: a.z } : null });
   });
 };
