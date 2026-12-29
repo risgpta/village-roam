@@ -2581,25 +2581,26 @@ const QUALITY = {
 const settings = { quality: 'high', sens: 1, invertY: false, fov: 55 };
 let savedSettings = null;
 try { savedSettings = JSON.parse(localStorage.getItem('gaon.settings') || 'null'); Object.assign(settings, savedSettings); } catch { /* defaults */ }
-// A first visit (no level picked in Settings) gets a level guessed from the computer, then checked against the
-// real frame rate early in the walk (see quality.js). Every visit starts from the guess again unless a level was
+// High for everyone unless another level was picked in Settings (or there's no real graphics chip), checked against
+// the real frame rate early in the walk (see quality.js). Every visit starts from High again unless a level was
 // picked: what the check changed is for that visit only. An old save that kept the default 'high' without anyone
 // choosing it counts as not picked; any other saved level was the player's choice.
 const gfx = { gpu: window.__gaonGate?.gpu || gpuName(renderer.getContext()), auto: false, guess: null, note: '' };
 if (settings.qualityPicked === undefined) settings.qualityPicked = !!savedSettings?.quality && savedSettings.quality !== 'high' && !!QUALITY[savedSettings.quality];
 function autoQuality() {
   gfx.guess = pickPreset({ gpu: gfx.gpu });
-  settings.quality = gfx.guess.preset; settings.qualityAuto = true; gfx.auto = true;
-  gfx.note = `Graphics set to ${QLABEL[settings.quality]} for your computer — change in Settings`;
+  settings.quality = gfx.guess.start; settings.qualityAuto = true; gfx.auto = true;
+  if (settings.quality !== 'high') gfx.note = `Graphics set to ${QLABEL[settings.quality]} for your computer — change in Settings`;
 }
 const seenBefore = !!savedSettings?.qualityAuto;
 if (!settings.qualityPicked) { autoQuality(); if (seenBefore) gfx.note = ''; } // (said once, on the first visit)
 const autoTune = new AutoTune({
   enabled: !settings.qualityPicked,
+  floor: gfx.guess?.preset === 'high' ? 'medium' : 'low',
   get: () => settings.quality,
-  set: (q, dir) => {
+  set: (q) => {
     settings.quality = q; applySettings();
-    queueToast(dir === 'down' ? `Graphics lowered to ${QLABEL[q]} to keep things smooth — change in Settings` : `Graphics raised to ${QLABEL[q]} — your computer has room to spare`);
+    queueToast(`Graphics lowered to ${QLABEL[q]} to keep things smooth — change in Settings`);
   },
 });
 const settingsView = () => (QUALITY[settings.quality] ?? QUALITY.high).view;
@@ -2630,7 +2631,7 @@ function toggleSettings(v) {
   $('set-sens').addEventListener('input', (e) => { settings.sens = +e.target.value; applySettings(); });
   $('set-fov').addEventListener('input', (e) => { settings.fov = +e.target.value; applySettings(); });
   $('set-invert').addEventListener('change', (e) => { settings.invertY = e.target.checked; applySettings(); });
-  $('set-reset').addEventListener('click', () => { Object.assign(settings, { sens: 1, invertY: false, fov: 55, qualityPicked: false }); autoQuality(); gfx.note = ''; applySettings(); toast(`Graphics: ${QLABEL[settings.quality]}, chosen for your computer`); });
+  $('set-reset').addEventListener('click', () => { Object.assign(settings, { sens: 1, invertY: false, fov: 55, qualityPicked: false }); autoQuality(); gfx.note = ''; applySettings(); toast(`Graphics: ${QLABEL[settings.quality]}`); });
   $('set-close').addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(false); });
   $('settingsbtn').addEventListener('click', (e) => { e.stopPropagation(); toggleSettings(); });
   $('settings').addEventListener('click', (e) => { if (e.target.id === 'settings') toggleSettings(false); });
@@ -4104,7 +4105,7 @@ function frame(now) {
   const cpu0 = performance.now();
   if (PROF) { profT = performance.now(); profFrames++; }
   if (last) dynamicResolution(now - last);
-  if (last && started) autoTune.frame((now - last) / 1000, dyn.cpu, dyn.pr >= MAX_PR - 0.01);
+  if (last && started) autoTune.frame((now - last) / 1000, dyn.cpu);
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000) || 0);
   last = now;
   time += dt;
