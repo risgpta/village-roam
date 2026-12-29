@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Sky } from 'three/addons/objects/Sky.js';
 
+import { setupSunShadows } from './shadows.js'; // (first of all: it changes the shader every lit material is made from)
+import { buildContact } from './contact.js';
 import { noise2, clamp } from './noise.js';
 import {
   isFree, fieldType, trackDist, TANK, TRACKS, CANAL, canalDist, RAPID, rapidLevel, rapidDist, FORT, FORT_ROAD, DESERT, roadX, groundHeight, resolveCollisions, pushOut, colliders, forColliders, packColliders, NP, MP, heightAt, riverDist, riverX, WATER_Y, WATER, PLAY_RADIUS, layout, jungleMask, TRACK_PONDS, regionName, WF, RIVER_HALF, MARKET, TEA, tunnelAt, LID_W, TRACK_Y, CRICKET, localToWorld, lanes, PEAK,
@@ -201,13 +203,13 @@ scene.add(snowfall);
 const sunDir = new THREE.Vector3();
 const sun = new THREE.DirectionalLight('#ffffff', 3);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-// the shadowed square: 96 m across, its centre 12 m ahead of the boy toward where the camera looks — 60 m of
-// shadows ahead (a bit more than the old 110 m square round him gave), sharper, and a quarter fewer things to draw
-const SH = 48, SH_AHEAD = 12;
+// the shadowed square: 112 m across, its centre 22 m ahead of the boy toward where the camera looks, so shadows lie
+// on nearly 80 m of the road ahead (fading out over the last few: see shadows.js)
+const SH = 56, SH_AHEAD = 22;
 Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 320 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;
+const sunShadows = setupSunShadows(renderer, sun);
 scene.add(sun, sun.target);
 const hemi = new THREE.HemisphereLight('#cfe0f0', '#7a6440', 1.2);
 scene.add(hemi);
@@ -2512,9 +2514,9 @@ function applyGrassDensity() {
 // trees: how far out trees are drawn in full, as a share of the usual; tiny: how many times bigger than a pixel or so
 // a thing must look to be drawn at all)
 const QUALITY = {
-  high: { pr: 1.5, minPr: 0.85, shadow: 2048, shadows: true, bloom: true, heat: true, view: 1, grass: 1, folk: 1, samples: 4, shafts: 20, taps: 16 },
-  medium: { pr: 1.15, minPr: 0.85, shadow: 1024, shadows: true, bloom: true, heat: true, view: 0.8, grass: 0.7, folk: 0.85, samples: 4, shafts: 12, taps: 8 },
-  low: { pr: 0.85, minPr: 0.75, shadow: 512, shadows: false, bloom: false, heat: false, view: 0.55, grass: 0.3, folk: 0.55, samples: 0, trees: 0.5, tiny: 1.7 },
+  high: { pr: 1.5, minPr: 0.85, shadow: 2048, soft: 20, shadows: true, bloom: true, heat: true, view: 1, grass: 1, folk: 1, samples: 4, shafts: 20, taps: 16 },
+  medium: { pr: 1.15, minPr: 0.85, shadow: 1024, soft: 12, shadows: true, bloom: true, heat: true, view: 0.8, grass: 0.7, folk: 0.85, samples: 4, shafts: 12, taps: 8 },
+  low: { pr: 0.85, minPr: 0.75, shadow: 512, soft: 8, shadows: false, bloom: false, heat: false, view: 0.55, grass: 0.3, folk: 0.55, samples: 0, trees: 0.5, tiny: 1.7 },
 };
 const settings = { quality: 'high', sens: 1, invertY: false, fov: 55, motionBlur: true };
 let savedSettings = null;
@@ -2549,7 +2551,7 @@ function applySettings(save = true) {
   applyGrassDensity();
   composer.setQuality(Q); composer.blurOn = settings.motionBlur;
   if (sun.castShadow !== Q.shadows) sun.castShadow = Q.shadows;
-  if (sun.shadow.mapSize.x !== Q.shadow) { sun.shadow.mapSize.set(Q.shadow, Q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+  sunShadows.setSize(Q.shadow, Q.soft);
   renderer.shadowMap.needsUpdate = true;
   bloom.enabled = Q.bloom;
   if (save) try { localStorage.setItem('gaon.settings', JSON.stringify(settings)); } catch { /* fine */ }
@@ -3750,9 +3752,27 @@ function updateCamera(dt) {
   }
 }
 
+// the soft darkness where things touch the ground, and the marks wheels leave on it (see contact.js)
+let contact = null;
+const _ctD = new THREE.Vector3();
+function updateContact() {
+  contact ??= buildContact(renderer);
+  camera.getWorldDirection(_ctD); _ctD.y = 0; _ctD.normalize();
+  contact.begin(camera.position, _ctD, time, ATMO.rain ?? 0, WX.uSnow.value);
+  const wheels = (o) => o.wheels ?? o.veh?.wheels ?? o.tyres ?? o.veh?.tyres ?? (o.rearW ? [o.rearW, o.frontW] : null);
+  for (const v of vehicles) if (v.made !== false && !v.water && v.obj.root.visible) contact.vehicle(v.obj.root, v.mount || v.fly ? null : wheels(v.obj), v === ride);
+  for (const t of people.travellers.list) if (t.kind !== 'walker' && !t.taken && t.holder.visible) contact.vehicle(t.holder, wheels(t.veh ?? t.cart ?? t.bike ?? {}) ?? t.cart?.wheels);
+  if (farm.tractor) contact.vehicle(farm.tractor.g, farm.tractor.wheels);
+  if (started && !ride && !swim.on && !pax && !drv && player.grounded) contact.feet(player.x, player.z);
+  for (const h of hitList) contact.feet(h.x, h.z);
+  for (const e of nearBeasts) contact.feet(e.pos.x, e.pos.z, 0.25);
+  contact.draw();
+}
+
 const _shF = new THREE.Vector3();
 function updateShadows() {
-  const texel = (SH * 2) / sun.shadow.mapSize.x;
+  // (moved in steps of the small map's texels — see shadows.js — so no edge shifts or shimmers as he walks)
+  const texel = (SH * 2) / sunShadows.NEAR;
   lx.crossVectors(THREE.Object3D.DEFAULT_UP, sunDir).normalize();
   ly.crossVectors(sunDir, lx).normalize();
   tmp.set(player.x, ride && ride.fly ? Math.min(player.y, groundHeight(player.x, player.z) + 30) : player.y, player.z);
@@ -4300,6 +4320,7 @@ function frame(now) {
   // whatever is hidden this frame needs no matrix update (it picks up again the frame it shows)
   for (const c of scene.children) if (!c.userData.frozen) c.matrixWorldAutoUpdate = c.visible;
   updateTinyCull(camera, renderer.domElement.height, QUALITY[settings.quality]?.tiny);
+  updateContact();
   composer.setAtmo(ATMO, tunnelK, groundHeight(player.x, player.z));
   {
     const by = pax ? pax.car.g : drv ? drvLoco.g : ride && !ride.crash ? boy.root : null;
@@ -4428,7 +4449,7 @@ window.__gaon = {
   get flyView() { return flyView; }, set flyView(v) { flyView = v; },
   takeNear: () => { const t = nearTraffic(); return t ? takeTraffic(t) : null; },
   vehicles,
-  drive,
+  drive, get contact() { return contact; },
   get ride() { return ride; }, get fish() { return fish; }, beasts: () => nearBeasts, allBeasts: () => beastAll, beastFx, // (testing)
   toggleRide: () => toggleRide(),
   audio,

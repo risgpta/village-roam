@@ -1475,7 +1475,7 @@ export function makeBullockCart(coat = '#ece6da') {
   vroot.add(cart.g);
   const bulls = [-0.55, 0.55].map((x) => { const c = makeCow(coat); c.g.position.set(x, 0, 2.0); c.g.scale.setScalar(0.92); vroot.add(c.g); return c; });
   return {
-    kind: 'cart', root: vroot, driverSeat: new THREE.Vector3(0, 1.0, -1.35), seats: [], len: 6.6, half: 0.95, wheelR: 0.72,
+    kind: 'cart', root: vroot, tyres: cart.wheels, driverSeat: new THREE.Vector3(0, 1.0, -1.35), seats: [], len: 6.6, half: 0.95, wheelR: 0.72,
     update(dt, speed) {
       for (const w of cart.wheels) w.rotation.x += (speed * dt) / 0.72;
       for (const b of bulls) bullStep(b, speed, dt);
@@ -1534,7 +1534,7 @@ export function makeTonga(coat = '#7a4a2a', hood = '#2a2a2a') {
   const horse = makeHorse(coat);
   horse.g.position.set(0, 0, 1.75); vroot.add(horse.g);
   return {
-    kind: 'cart', tonga: true, root: vroot, driverSeat: new THREE.Vector3(0, 1.1, -0.55), seats: [], len: 4.8, half: 0.85, wheelR: 0.78,
+    kind: 'cart', tonga: true, root: vroot, tyres: wheels, driverSeat: new THREE.Vector3(0, 1.1, -0.55), seats: [], len: 4.8, half: 0.85, wheelR: 0.78,
     update(dt, speed) {
       for (const w of wheels) w.rotation.x += (speed * dt) / 0.78;
       horseStep(horse, speed, dt);
@@ -1626,7 +1626,7 @@ function buildTravellers(scene, hooks) {
     });
     // the cart as a vehicle: its seat, size, and wheels and bullocks that move with its speed
     const veh = {
-      kind: 'cart', root: vroot, driverSeat: new THREE.Vector3(0, 1.0, -1.35), seats: [], len: 6.6, half: 0.95, wheelR: 0.72,
+      kind: 'cart', root: vroot, tyres: cart.wheels, driverSeat: new THREE.Vector3(0, 1.0, -1.35), seats: [], len: 6.6, half: 0.95, wheelR: 0.72,
       update(dt, speed) {
         for (const w of cart.wheels) w.rotation.x += (speed * dt) / 0.72;
         for (const b of bulls) bullStep(b, speed, dt);

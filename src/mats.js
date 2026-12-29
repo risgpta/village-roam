@@ -25,9 +25,9 @@ const NOT_LOOK = new Set(['uuid', 'name', 'version', 'userData', '_listeners']);
 
 // everything that says how a material looks, as one string; null for one that must stay its own
 export function lookOf(m) {
-  if (!KINDS.has(m.type) || Object.keys(m.userData).length || m.onBeforeCompile !== HOOK) return null;
+  if (!KINDS.has(m.type) || Object.keys(m.userData).some((k) => k !== 'ground') || m.onBeforeCompile !== HOOK) return null;
   if (m.emissive && (m.emissive.r || m.emissive.g || m.emissive.b)) return null;
-  let k = m.type;
+  let k = m.type + (m.userData.ground ? '|ground' : '');
   for (const p in m) {
     if (NOT_LOOK.has(p)) continue;
     const v = m[p];

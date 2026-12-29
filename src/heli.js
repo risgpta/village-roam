@@ -5,6 +5,7 @@
 // arcade helicopter: R/F climb and sink (let go and it holds its height), W/S tilt the nose to fly forward
 // and back, A/D turn, Z/X slide sideways; let go of everything and it slows to a hover.
 import * as THREE from 'three';
+import { ground } from './contactglsl.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, ...o });
@@ -276,7 +277,7 @@ export function buildHelipad(scene, pad, groundHeight) {
   const y = groundHeight(pad.x, pad.z);
   g.position.set(pad.x, y, pad.z);
   g.rotation.y = pad.rot;
-  const slab = new THREE.Mesh(new THREE.CylinderGeometry(7, 7.2, 0.3, 40), [new THREE.MeshStandardMaterial({ color: '#8a847a', roughness: 0.95 }), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: '#8a847a' })]);
+  const slab = new THREE.Mesh(new THREE.CylinderGeometry(7, 7.2, 0.3, 40), [new THREE.MeshStandardMaterial({ color: '#8a847a', roughness: 0.95 }), ground(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 })), new THREE.MeshStandardMaterial({ color: '#8a847a' })]);
   slab.position.y = 0.0; slab.receiveShadow = true; g.add(slab);
   // little edge lights round the rim
   const lm = new THREE.MeshStandardMaterial({ color: '#ffe08a', emissive: '#ffcc40', emissiveIntensity: 0.2 });
