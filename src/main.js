@@ -26,6 +26,7 @@ import { buildAnimals } from './animals.js';
 import { LanternLights } from './gear.js';
 import { Boy } from './boy.js';
 import { Bicycle, Moped } from './bicycle.js';
+import { settleParking } from './parking.js';
 import { AutoRickshaw, RowBoat, Scooter, SmallCar, MiniBus, ERickshaw, TakenVehicle, PoliceJeep, makeTractor, dropBoxCache } from './vehicles.js';
 import { buildGoodsYards } from './goods.js';
 import { buildWorkers } from './workers.js';
@@ -601,8 +602,8 @@ function parkedLater(v, make) {
   // a moped and a bicycle left by the square in each of the two ring-line villages
   for (const v of layout.newVillages ?? []) {
     const a = v.th + Math.PI * 0.5, cx = v.x + Math.cos(v.th) * 9, cz = v.z + Math.sin(v.th) * 9;
-    add('moped', () => paint(new Moped(), 'paint', v.style === 'kutch' ? '#c4241c' : '#2a5aa8'), cx + Math.cos(a) * 1.2, cz + Math.sin(a) * 1.2, -v.th);
-    add('bicycle', () => new Bicycle(), cx - Math.cos(a) * 1.2, cz - Math.sin(a) * 1.2, -v.th);
+    add('moped', () => paint(new Moped(), 'paint', v.style === 'kutch' ? '#c4241c' : '#2a5aa8'), cx + Math.cos(a) * 1.2, cz + Math.sin(a) * 1.2, Math.PI / 2 - v.th);
+    add('bicycle', () => new Bicycle(), cx - Math.cos(a) * 1.2, cz - Math.sin(a) * 1.2, Math.PI / 2 - v.th);
     // the canal villages have a row of them by the square
     // Naharpur, the bigger of the two, has a car, an auto and an e-rickshaw about the square too
     // the big villages out on the Seemant line: a car, an auto, a scooter and an e-rickshaw by the square
@@ -610,7 +611,7 @@ function parkedLater(v, make) {
       const bx = v.x - Math.cos(v.th) * 12, bz = v.z - Math.sin(v.th) * 12;
       add('car', () => new SmallCar(['#8a2a2a', '#2a6a8a', '#e8e4da'][Math.round(v.th * 10) % 3]), bx + Math.cos(a) * 3, bz + Math.sin(a) * 3, -v.th + Math.PI / 2);
       add('auto', () => new AutoRickshaw(), bx - Math.cos(a) * 3, bz - Math.sin(a) * 3, -v.th + Math.PI / 2);
-      add('scooter', () => new Scooter(['#d8407a', '#e8b020', '#2a8a6a'][Math.round(v.th * 10) % 3]), cx + Math.cos(a) * 3.4, cz + Math.sin(a) * 3.4, -v.th);
+      add('scooter', () => new Scooter(['#d8407a', '#e8b020', '#2a8a6a'][Math.round(v.th * 10) % 3]), cx + Math.cos(a) * 3.4, cz + Math.sin(a) * 3.4, Math.PI / 2 - v.th);
       add('erick', () => Object.assign(new ERickshaw(), { fare0: 10, fareK: 2 }), bx + Math.cos(a) * 8, bz + Math.sin(a) * 8, -v.th + Math.PI / 2);
     }
     if (v.name === 'Lockgate') {
@@ -619,7 +620,7 @@ function parkedLater(v, make) {
       add('auto', () => new AutoRickshaw(), bx - Math.cos(a) * 2.5, bz - Math.sin(a) * 2.5, -v.th + Math.PI / 2);
     }
     if (v.canal) for (const [k, name, mk] of [[2.4, 'bicycle', () => paint(new Bicycle(), 'frame', '#2e6b4a')], [3.6, 'scooter', () => new Scooter('#e8b020')], [-2.4, 'moped', () => paint(new Moped(), 'paint', '#c4241c')], [-3.6, 'bicycle', () => new Bicycle()]])
-      add(name, mk, cx + Math.cos(a) * k, cz + Math.sin(a) * k, -v.th);
+      add(name, mk, cx + Math.cos(a) * k, cz + Math.sin(a) * k, Math.PI / 2 - v.th);
   }
   // an auto and an e-rickshaw waiting for fares at Lockgate station (by Naharpur)
   { const h = TRACKS.flatMap((T) => T.halts).find((o) => o.name === 'Lockgate' && o.yard); if (h) { const Y = h.yard; add('auto', () => new AutoRickshaw(), Y.x + 5, Y.z + 4, 0.6); add('erick', () => Object.assign(new ERickshaw(), { fare0: 10, fareK: 2 }), Y.x - 5, Y.z + 4, -0.6); } }
@@ -653,50 +654,23 @@ function parkedLater(v, make) {
   if (tv) vehicles.push(parkedLater({ name: 'elephant', mount: true, park: { x: tv.x + 1, z: tv.z + 14, rot: -0.6 }, walk: 1.3, run: 2.4, boost: 3.2, accel: 0.35, reach: 3.2, rad: 1.15, lean: 0, flame: false,
     on: 'Up on the temple elephant — W to walk on, B for a trumpet', off: 'Down off the elephant', ask: 'ride the elephant', help: [['W', 'walk on'], ['Shift', 'a bit faster'], ['A D', 'turn'], ['B', 'trumpet'], ['E', 'climb down']] }, () => new AnimalMount('elephant')));
 }
-// nothing parked on the roadway: every ride left by a road or lane (the bikes, the scooter, the minibus, the
-// e-rickshaw, the tractors, the tonga, the cart…) is moved back onto clear ground a good few metres from the edge,
-// so the traffic has the whole road to itself (and its overtaking room) — run once everything is parked (below)
-function clearRoads() {
-  const segD = (x, z, q) => { const vx = q.bx - q.ax, vz = q.bz - q.az, t = Math.max(0, Math.min(1, ((x - q.ax) * vx + (z - q.az) * vz) / (vx * vx + vz * vz || 1))); return Math.hypot(x - q.ax - vx * t, z - q.az - vz * t); };
-  // how far inside the clear margin of the nearest road a spot is (≤ 0: clear), and the way out of it
-  // (a vehicle's size: for the main road, how far its body reaches across it — a tractor and trolley parked
-  // along the road is narrow that way, one parked across it long — and for the lanes its longest reach)
-  const across = (v) => (v.box ? Math.abs(v.box[2] * Math.cos(v.park.rot)) + Math.abs(v.box[3] * Math.sin(v.park.rot)) : v.rad ?? 1);
-  const reachV = (v) => (v.box ? Math.max(v.box[2], v.box[3]) : v.rad ?? 1);
-  const offX = (v) => (v.box ? v.box[0] * Math.cos(v.park.rot) + v.box[1] * Math.sin(v.park.rot) : 0);
-  const intrude = (x, z, v) => {
-    let worst = -1e9, out = null;
-    const need = reachV(v) + 2.0;
-    const dm = 3.2 + across(v) + 3.0 - Math.abs(x + offX(v) - roadX(z)); // the main road (about 6 m of roadway)
-    if (dm > worst) { worst = dm; out = { x: Math.sign(x - roadX(z)) || 1, z: 0 }; }
-    for (const q of lanes) {
-      if (Math.abs(x - q.ax) > 80 && Math.abs(x - q.bx) > 80) continue;
-      const d = q.w / 2 + 0.4 + need - segD(x, z, q);
-      if (d > worst) { const vx = q.bx - q.ax, vz = q.bz - q.az, l = Math.hypot(vx, vz) || 1; let nx = -vz / l, nz = vx / l; if ((x - q.ax) * nx + (z - q.az) * nz < 0) { nx = -nx; nz = -nz; } worst = d; out = { x: nx, z: nz }; }
-    }
-    return { d: worst, out };
-  };
-  const okAt = (v, x, z) => {
-    if (trackDist(x, z) < 7 || riverDist(x, z) < RIVER_HALF + 3 || canalDist(x, z) < CANAL.half + 3) return false;
-    if (intrude(x, z, v).d > 0) return false;
-    const p = { x, z }; resolveCollisions(p, (v.rad ?? 1) + 0.4, groundHeight(x, z));
-    if (Math.hypot(p.x - x, p.z - z) > 0.01) return false;
-    if (Math.abs(groundHeight(x + 1.5, z) - groundHeight(x - 1.5, z)) > 0.9 || Math.abs(groundHeight(x, z + 1.5) - groundHeight(x, z - 1.5)) > 0.9) return false;
-    return !vehicles.some((o) => o !== v && Math.hypot(o.park.x - x, o.park.z - z) < (o.rad ?? 1) + (v.rad ?? 1) + 1.2);
-  };
-  for (const v of vehicles) {
-    if (v.water || v.fly || !v.park) continue;
-    const P = v.park, I = intrude(P.x, P.z, v);
-    if (I.d <= 0) continue;
-    // step straight back from the road first, then a little up or down it as well
-    let best = null;
-    for (let k = 1; k <= 14 && !best; k++) for (const along of [0, 3, -3, 6, -6]) {
-      const ax = -I.out.z, az = I.out.x;
-      const x = P.x + I.out.x * k + ax * along, z = P.z + I.out.z * k + az * along;
-      if (okAt(v, x, z)) { best = { x, z }; break; }
-    }
-    if (best) { P.x = best.x; P.z = best.z; }
+// nothing parked on the roadway, so the traffic has the whole road to itself (and its overtaking room), nor into a
+// wall: how far a vehicle standing at (x, z) is inside the clear margin of the nearest road or lane (≤ 0: clear).
+// Used by settleParking (see parking.js) once the village is built.
+// (a vehicle's size: for the main road, how far its body reaches across it — a tractor and trolley parked along the
+// road is narrow that way, one parked across it long — and for the lanes its longest reach)
+function onRoad(v, x, z) {
+  const r = v.park.rot, b = v.box;
+  const across = b ? Math.abs(b[2] * Math.cos(r)) + Math.abs(b[3] * Math.sin(r)) : v.rad ?? 1;
+  const offX = b ? b[0] * Math.cos(r) + b[1] * Math.sin(r) : 0;
+  let worst = 3.2 + across + 3.0 - Math.abs(x + offX - roadX(z)); // the main road (about 6 m of roadway)
+  const need = (b ? Math.max(b[2], b[3]) : v.rad ?? 1) + 2.4;
+  for (const q of lanes) {
+    if (Math.abs(x - q.ax) > 80 && Math.abs(x - q.bx) > 80) continue;
+    const vx = q.bx - q.ax, vz = q.bz - q.az, t = Math.max(0, Math.min(1, ((x - q.ax) * vx + (z - q.az) * vz) / (vx * vx + vz * vz || 1)));
+    worst = Math.max(worst, q.w / 2 + need - Math.hypot(x - q.ax - vx * t, z - q.az - vz * t));
   }
+  return worst;
 }
 // the little plane, parked at the near end of the airstrip with its nose down the runway
 const AS = layout.airstrip;
@@ -990,7 +964,6 @@ for (const B of layout.police ?? []) {
     on: `The ${B.name} police jeep — B for the siren and lights`, off: 'Out of the police jeep', ask: 'drive the police jeep',
     help: [['W', 'go'], ['S', 'brake / reverse'], ['A D', 'steer'], ['Shift', 'faster'], ['B', 'siren on / off'], ['V', 'inside view'], ['L', 'lights'], ['E', 'get out']] }, () => new TakenVehicle(new PoliceJeep())));
 }
-clearRoads(); // (everything is parked now: off the roads with it)
 const TAKE_NAME = { bicycle: 'bicycle', moped: 'motorbike', scooter: 'scooter', bus: 'bus', jeep: 'jeep', cart: 'bullock cart', car: 'car', tonga: 'horse cart', tractor: 'tractor' };
 const TAKE_SHOUT = {
   bicycle: ['Hey! My bicycle!', 'Bring my bike back, friend!'],
@@ -2211,6 +2184,8 @@ async function build() {
   if (cricket) { boy.arms[1].hand.add(cricket.bat); cricket.bat.visible = false; }
   // every vehicle's fixed parts merged material by material (moving parts and gauges are left alone)
   for (const v of vehicles) if (!v.fly && !v.water && v.made !== false) consolidate(v.obj.root); // (the plane, helicopter and boat move their own parts)
+  // everything solid is built now: any vehicle standing in a wall, on a plinth or on a road moves to clear ground
+  settleParking(vehicles, onRoad); dropBoxCache();
   for (const v of vehicles) if (v.made !== false) parkVehicle(v, v.park.x, v.park.z, v.park.rot);
   lap('people');
   passengers = buildPassengers(scene);

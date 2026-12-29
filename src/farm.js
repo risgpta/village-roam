@@ -1,5 +1,6 @@
 // Farming life: sugarcane and sunflower crops, flooded rice paddies, the flower garden's beds,
 // and a little red tractor ploughing its field (with a farmer at the wheel and puffs of exhaust).
+import { inFairParking } from './parking.js';
 import * as THREE from 'three';
 import { mergeGeometries } from './merge.js';
 import { FIELDS, PADDY_Y, heightAt, isBund, layout, GARDEN, dirtMask } from './world.js';
@@ -85,7 +86,7 @@ function crops(group, R) {
     const lists = [[], [], []];
     for (let x = x0 + 1; x < x1 - 1; x += sx) for (let z = z0 + 1; z < z1 - 1; z += sz) {
       const px = x + (R() - 0.5) * 0.35, pz = z + (R() - 0.5) * 0.3;
-      if (isBund(px, pz) || dirtMask(px, pz) > 0.2) continue;
+      if (isBund(px, pz) || dirtMask(px, pz) > 0.2 || inFairParking(px, pz)) continue;
       lists[Math.floor(R() * 3)].push({ x: px, z: pz, s: 0.85 + R() * 0.3, r: cane ? R() * 6.28 : (R() - 0.5) * 0.5 });
     }
     const m = mat(cane ? 3 : 1.6, cane ? 0.35 : 0.12);
