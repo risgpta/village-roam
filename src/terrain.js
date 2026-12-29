@@ -206,12 +206,16 @@ function freeAfterUpload(geo) {
 function waysGround(squares, W, mat, H0) {
   const S = (INNER_HALF * 2) / (W - 1), B = 57, SUB = 8, M = B * SUB + 3, parts = new Map(), out = [];
   for (const [k, n] of squares) { const i = k % W, j = Math.floor(k / W), p = Math.floor(j / B) * 1000 + Math.floor(i / B); if (!parts.has(p)) parts.set(p, []); parts.get(p).push([i, j, n]); }
-  const H = new Float32Array(M * M);
+  const H = new Float32Array(M * M), Q = new Float32Array(M * M * 5); // (Q: how far along each way a point is, how far from it, and to which side)
   for (const list of parts.values()) {
     const i0 = Math.floor(list[0][0] / B) * B, j0 = Math.floor(list[0][1] / B) * B;
     H.fill(NaN);
     // the height at a point of the finest lattice, worked out once
-    const h = (a, b) => { const k = (b + 1) * M + a + 1; let v = H[k]; if (v !== v) v = H[k] = heightAt(-INNER_HALF + (i0 + a / SUB) * S, -INNER_HALF + (j0 + b / SUB) * S); return v; };
+    const h = (a, b) => { const k = (b + 1) * M + a + 1; let v = H[k]; if (v === v) return v;
+      const x = -INNER_HALF + (i0 + a / SUB) * S, z = -INNER_HALF + (j0 + b / SUB) * S; v = H[k] = heightAt(x, z);
+      const sr = SHRINE_ROAD.near(x, z), st = STAIRS.near(x, z), q = k * 5; Q[q] = sr ? sr.d : 99; Q[q + 1] = sr ? sr.s : 0; Q[q + 2] = st ? st.d : 99; Q[q + 3] = st ? st.s : 0; Q[q + 4] = st ? st.v : 0;
+      return v; };
+    const X0 = -INNER_HALF + i0 * S - 7, Z0 = -INNER_HALF + j0 * S - 7, lamps = STAIRS.lamps.filter((l) => l.x > X0 && l.z > Z0 && l.x < X0 + B * S + 14 && l.z < Z0 + B * S + 14);
     let nv = 0, nt = 0; for (const [, , n] of list) { nv += (n + 1) ** 2; nt += n * n * 6; }
     const P = new Float32Array(nv * 3), Nn = new Int8Array(nv * 4), U = new Float32Array(nv * 2), A = new Uint8Array(nv * 4), I = nv > 65535 ? new Uint32Array(nt) : new Uint16Array(nt);
     let v = 0, q = 0;
@@ -225,7 +229,7 @@ function waysGround(squares, W, mat, H0) {
         if (y & 1 && ((L && !x) || (R && x === n))) e = (h(a, b - 1) + h(a, b + 1)) / 2;
         if (x & 1 && ((T && !y) || (D && y === n))) e = (h(a - 1, b) + h(a + 1, b)) / 2;
         P[v * 3] = wx; P[v * 3 + 1] = e; P[v * 3 + 2] = wz;
-        const sr = SHRINE_ROAD.near(wx, wz), sd = sr ? sr.d : 99, sl = sr ? sr.s : 0, st1 = STAIRS.near(wx, wz), td = st1 ? st1.d : 99;
+        const o = ((b + 1) * M + a + 1) * 5, sd = Q[o], sl = Q[o + 1], td = Q[o + 2], ts = Q[o + 3], tv = Q[o + 4];
         // (its own slope where the ways have shaped it; away from them that of the land round about, eased from corner
         // to corner as the rest of the terrain's is)
         const mine = Math.max(1 - smoothstep(ROAD_REACH - 2, ROAD_REACH, sd), 1 - smoothstep(STAIR_REACH - 1.4, STAIR_REACH, td)), fu = x / n, fv = y / n;
@@ -236,19 +240,18 @@ function waysGround(squares, W, mat, H0) {
         // what it is: trodden earth in the middle, a raw bank where it has been cut into the slope, moss at the foot of it
         let dirt = 0, cut = 0, moss = 0;
         const flat = ny / l;
-        if (sr) {
+        if (sd < 99) {
           const t = sd - SHRINE_ROAD.half, pad = Math.hypot(wx - SHRINE_ROAD.pad.x, wz - SHRINE_ROAD.pad.z) - SHRINE_ROAD.pad.r;
           dirt = 0.92 * (1 - smoothstep(-0.5, 0.35, Math.min(t, pad))) * (1 - 0.4 * Math.exp(-((sd / 0.5) ** 2))) * smoothstep(3, 40, sl);
           if (t > 0.1 && t < 7) cut = smoothstep(0.93, 0.78, flat) * (1 - smoothstep(4.5, 7, t)) * (e > SHRINE_ROAD.level(sl) ? 1 : 0.4);
         }
-        const s = STAIRS.near(wx, wz);
-        if (s && s.d < STAIR_REACH) {
-          const t = s.d - STAIRS.itemAt(s.s).hw - STAIRS.flare(s.s, s.v), s2 = s.s;
+        if (td < STAIR_REACH) {
+          const t = td - STAIRS.itemAt(ts).hw - STAIRS.flare(ts, tv);
           dirt = Math.max(dirt, 0.85 * (1 - smoothstep(0.1, 0.75, t)));
           if (t > 0.15) cut = Math.max(cut, smoothstep(0.92, 0.72, flat) * (1 - smoothstep(2.6, 4.4, t)) * 0.9);
-          moss = smoothstep(0.02, 0.2, t) * (1 - smoothstep(0.35, 0.9, t)) * smoothstep(-0.25, 0.5, noise2(s2 * 0.13, s.v > 0 ? 4 : 9));
+          moss = smoothstep(0.02, 0.2, t) * (1 - smoothstep(0.35, 0.9, t)) * smoothstep(-0.25, 0.5, noise2(ts * 0.13, tv > 0 ? 4 : 9));
         }
-        A[v * 4] = dirt * 255; A[v * 4 + 1] = Math.min(1, cut) * 255; A[v * 4 + 2] = moss * 255; A[v * 4 + 3] = glowAt(wx, wz) * 255;
+        A[v * 4] = dirt * 255; A[v * 4 + 1] = Math.min(1, cut) * 255; A[v * 4 + 2] = moss * 255; A[v * 4 + 3] = (sd < 99 || td < 99 ? glowAt(wx, wz, lamps) : 0) * 255;
       }
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const p0 = base + y * (n + 1) + x, p2 = p0 + n + 1; I[q++] = p0; I[q++] = p2; I[q++] = p0 + 1; I[q++] = p0 + 1; I[q++] = p2; I[q++] = p2 + 1; }
     }

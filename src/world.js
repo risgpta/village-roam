@@ -748,33 +748,38 @@ function wayLine(pts0, step, reach) {
       for (let gz = Math.floor((Math.min(a.z, b.z) - reach) / G); gz <= Math.floor((Math.max(a.z, b.z) + reach) / G); gz++) { const k = gx * 10007 + gz; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
   }
   const near = { s: 0, d: 0, v: 0 }, seg = (s) => { let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L[m] <= s) lo = m; else hi = m; } return lo; };
+  let most = 0, lastX = NaN, lastZ = NaN, last = null; for (let i = 1; i < n; i++) most = Math.max(most, L[i] - L[i - 1]);
+  const find = (x, z) => {
+    const list = grid.get(Math.floor(x / G) * 10007 + Math.floor(z / G));
+    if (!list) return null;
+    let best = reach * reach, bi = -1, bt = 0, far = reach, from = -1;
+    for (const i of list) {
+      if (i < from) continue;
+      const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      const ex = x - a.x - dx * t, ez = z - a.z - dz * t, d2 = ex * ex + ez * ez;
+      if (d2 < best) { best = d2; bi = i; bt = t; far = Math.sqrt(d2); }
+      else if (d2 > 4 * best) from = i + Math.floor((Math.sqrt(d2) - far) / most); // (what comes next along it can't be near enough yet)
+    }
+    if (bi < 0) return null;
+    const a = pts[bi], b = pts[bi + 1];
+    near.s = L[bi] + (L[bi + 1] - L[bi]) * bt; near.d = Math.sqrt(best);
+    const v = near.v = (x - a.x) * (b.z - a.z) - (z - a.z) * (b.x - a.x) > 0 ? -near.d : near.d;
+    // (its corners are rounded: s runs on evenly past each, inside the bend and out, rather than skipping there)
+    let s = near.s, i = bi;
+    for (let k = 0; k < 3; k++) {
+      while (i > 0 && s < L[i]) i--; while (i < n - 2 && s > L[i + 1]) i++;
+      const p = pts[i], q = pts[i + 1], l = L[i + 1] - L[i] || 1, t = (s - L[i]) / l, tx = p.tx + (q.tx - p.tx) * t, tz = p.tz + (q.tz - p.tz) * t;
+      const e = (x - p.x - (q.x - p.x) * t) * tx + (z - p.z - (q.z - p.z) * t) * tz, c = (p.tx * q.tz - p.tz * q.tx) / l;
+      s = Math.max(0, Math.min(L[n - 1], s + e / Math.max(0.3, 1 - c * v)));
+    }
+    if (Math.abs(s - near.s) < 6) near.s = s;
+    return near;
+  };
   return {
     pts, L: L[n - 1], S: L, seg,
     // the nearest place on it: s along it, d away, v to which side (positive: to the right going up); null beyond reach
-    near(x, z) {
-      const list = grid.get(Math.floor(x / G) * 10007 + Math.floor(z / G));
-      if (!list) return null;
-      let best = reach * reach, bi = -1, bt = 0;
-      for (const i of list) {
-        const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-        const ex = x - a.x - dx * t, ez = z - a.z - dz * t, d2 = ex * ex + ez * ez;
-        if (d2 < best) { best = d2; bi = i; bt = t; }
-      }
-      if (bi < 0) return null;
-      const a = pts[bi], b = pts[bi + 1];
-      near.s = L[bi] + (L[bi + 1] - L[bi]) * bt; near.d = Math.sqrt(best);
-      const v = near.v = (x - a.x) * (b.z - a.z) - (z - a.z) * (b.x - a.x) > 0 ? -near.d : near.d;
-      // (its corners are rounded: s runs on evenly past each, inside the bend and out, rather than skipping there)
-      let s = near.s, i = bi;
-      for (let k = 0; k < 3; k++) {
-        while (i > 0 && s < L[i]) i--; while (i < n - 2 && s > L[i + 1]) i++;
-        const p = pts[i], q = pts[i + 1], l = L[i + 1] - L[i] || 1, t = (s - L[i]) / l, tx = p.tx + (q.tx - p.tx) * t, tz = p.tz + (q.tz - p.tz) * t;
-        const e = (x - p.x - (q.x - p.x) * t) * tx + (z - p.z - (q.z - p.z) * t) * tz, c = (p.tx * q.tz - p.tz * q.tx) / l;
-        s = Math.max(0, Math.min(L[n - 1], s + e / Math.max(0.3, 1 - c * v)));
-      }
-      if (Math.abs(s - near.s) < 6) near.s = s;
-      return near;
-    },
+    // (asked again for the place it was last asked for, it has the answer still)
+    near(x, z) { if (x === lastX && z === lastZ) return last; lastX = x; lastZ = z; return (last = find(x, z)); },
     // the place at s, and the way it runs there
     at(s, out = {}) {
       const i = Math.min(n - 2, seg(Math.max(0, Math.min(L[n - 1], s)))), a = pts[i], b = pts[i + 1], t = Math.max(0, Math.min(1, (s - L[i]) / (L[i + 1] - L[i] || 1)));
@@ -1875,7 +1880,7 @@ function dressMountain(was, addLane) {
     layout.outcrops.push({ x, z, s: s * 1.25, face: Math.atan2(-L.gx, -L.gz) + (R() - 0.5) * 1.6, steep: L.steep, v: Math.floor(R() * 4), t: R() }); occupy(x, z, s * 0.8); colliders.push({ kind: 'c', x, z, r: s * 0.72 }); n++;
   }
   // the bare rock standing out of the steep faces, lying the way the slope does (drawn in mountain.js)
-  for (let i = 0; i < 24000 && layout.outcrops.length < 400; i++) {
+  for (let i = 0; i < 24000 && layout.outcrops.length < 330; i++) {
     const [x, z] = pick(), L = lie(x, z);
     if (L.steep < 0.6 || L.h < 14 || R() > smoothstep(0.6, 1.0, L.steep)) continue;
     const s = 2.2 + R() * R() * 5.2;
@@ -1900,14 +1905,14 @@ function dressMountain(was, addLane) {
       layout.scree.push({ x, z, s: 0.1 + R() * R() * (0.25 + t * 0.55), rot: R() * 6.28, v: Math.floor(R() * 3) });
     }
   }
-  for (let i = 0, n = 0; i < 40000 && n < 310; i++) {
+  for (let i = 0, n = 0; i < 40000 && n < 240; i++) {
     const [x, z] = pick(), L = lie(x, z);
     if (L.steep > 0.72 || R() > (0.08 + smoothstep(0.3, 3, L.hollow) * 0.9) * (1 - L.up * 0.85) + (L.h < 45 ? 0.16 : 0)) continue;
     if (!clear(x, z, 4.6, 7.4) || !isFree(x, z, 2.6)) continue;
     const s = (0.8 + R() * 0.55) * (1 - L.up * 0.35);
     layout.trees.push(sink({ x, z, s, rot: R() * 6.28, v: Math.floor(R() * 3) }, 0.15 + L.steep * 0.36 * s)); occupy(x, z, 2.2); colliders.push({ kind: 'c', x, z, r: 0.35 * s }); n++;
   }
-  for (let i = 0, n = 0; i < 50000 && n < 760; i++) {
+  for (let i = 0, n = 0; i < 50000 && n < 520; i++) {
     const [x, z] = pick(), L = lie(x, z);
     if (L.steep > 0.95 || R() > (0.25 + smoothstep(0, 2.5, L.hollow) * 0.75) * (1 - L.up * 0.6)) continue;
     if (!clear(x, z, 2.9, 5.2) || !isFree(x, z, 0.9)) continue;

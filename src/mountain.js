@@ -104,9 +104,9 @@ export function mountainRocks() {
     const w = o.s * (0.95 + o.t * 0.5), h = o.s * (0.62 + o.t * 0.4), d = o.s * 0.8;
     return { x: o.x, z: o.z, y: heightAt(o.x, o.z) - o.s * (0.12 + 0.2 * Math.min(1.2, o.steep)), rot: o.face, tilt: Math.min(0.75, o.steep * 0.6), roll: (o.t - 0.5) * 0.5, sv: new THREE.Vector3(w, h, d), v: o.v };
   });
-  out.push([rockMaterial({ moss: 0.55, scale: 0.55, relief: 2.4 }), [0, 1, 2, 3].map((v) => ({ near: outcrop(31 + v * 11, 5), far: outcrop(31 + v * 11, 2), items: of(items, v), sink: 0 })), {}]);
+  out.push([rockMaterial({ moss: 0.55, scale: 0.55, relief: 2.4 }), [0, 1, 2, 3].map((v) => ({ near: outcrop(31 + v * 11, 5), far: outcrop(31 + v * 11, 2), items: of(items, v), sink: 0 })), { nearD: 130 }]);
   const scree = layout.scree.map((o) => ({ ...o, y: heightAt(o.x, o.z) - o.s * 0.12, tilt: (o.v - 1) * 0.5, sv: new THREE.Vector3(o.s * (1 + o.v * 0.25), o.s * 0.75, o.s) }));
-  out.push([rockMaterial({ moss: 0.25, scale: 1.4 }), [0, 1, 2].map((v) => ({ near: outcrop(71 + v * 5, 1), far: outcrop(71 + v * 5, 0), items: of(scree, v), sink: 0 })), { maxD: 200, cast: false }]);
+  out.push([rockMaterial({ moss: 0.25, scale: 1.4 }), [0, 1, 2].map((v) => ({ near: outcrop(71 + v * 5, 1), far: outcrop(71 + v * 5, 0), items: of(scree, v), sink: 0 })), { maxD: 170, nearD: 60, cast: false }]);
   return out;
 }
 
@@ -117,21 +117,21 @@ class Heap {
   v(x, y, z, r, g, b) { this.P.push(x, y, z); this.C.push(r, g, b); return this.n++; }
   quad(a, b, c, d) { this.I.push(a, b, c, a, c, d); }
   mesh(mat) {
-    const g = new THREE.BufferGeometry(), n = this.n, P = new Float32Array(this.P), I = n > 65535 ? new Uint32Array(this.I) : new Uint16Array(this.I);
+    const g = new THREE.BufferGeometry(), n = this.n, C = this.C, P = new Float32Array(this.P), I = n > 65535 ? new Uint32Array(this.I) : new Uint16Array(this.I);
     const N = new Float32Array(n * 3);
     for (let i = 0; i < I.length; i += 3) {
       const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
       const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-      for (const k of [a, b, c]) { N[k] += x; N[k + 1] += y; N[k + 2] += z; }
+      N[a] += x; N[a + 1] += y; N[a + 2] += z; N[b] += x; N[b + 1] += y; N[b + 2] += z; N[c] += x; N[c + 1] += y; N[c + 2] += z;
     }
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < n * 3; i += 3) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); z0 = Math.min(z0, P[i + 2]); z1 = Math.max(z1, P[i + 2]); }
     const lamps = STAIRS.lamps.filter((l) => l.x > x0 - 7 && l.x < x1 + 7 && l.z > z0 - 7 && l.z < z1 + 7);
     const Nb = new Int8Array(n * 4), Cb = new Uint8Array(n * 4), G = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
-      const l = 127 / (Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1);
-      for (let k = 0; k < 3; k++) { Nb[i * 4 + k] = N[i * 3 + k] * l; Cb[i * 4 + k] = Math.max(0, Math.min(255, this.C[i * 3 + k] * 255)); }
+      const j = i * 3, l = 127 / (Math.sqrt(N[j] * N[j] + N[j + 1] * N[j + 1] + N[j + 2] * N[j + 2]) || 1);
+      for (let k = 0; k < 3; k++) { Nb[i * 4 + k] = N[i * 3 + k] * l; Cb[i * 4 + k] = Math.max(0, Math.min(255, C[j + k] * 255)); }
       Cb[i * 4 + 3] = 255;
-      G[i] = glowAt(P[i * 3], P[i * 3 + 2], lamps) * 255;
+      if (lamps.length) G[i] = glowAt(P[j], P[j + 2], lamps) * 255;
     }
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nb, 4, true));
     g.setAttribute('color', new THREE.BufferAttribute(Cb, 4, true)); g.setAttribute('aGlow', new THREE.BufferAttribute(G, 1, true));
