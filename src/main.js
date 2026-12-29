@@ -2167,7 +2167,7 @@ async function build() {
   });
   people = buildPeople(scene, village, {
     started: () => started,
-    onHorn: (d, t) => { const v = clamp(1 - d / 80, 0, 1) * 0.8; if (v > 0.04) audio.hornOf(roadKind(t), v, t.p); }, // (each with its own horn; a cyclist rings his bell)
+    onHorn: (d, t) => { const v = clamp(1 - d / 80, 0, 1) * 0.8; if (v > 0.04) audio.roadHorn(d, roadKind(t), v, t.p); }, // (each with its own horn; a cyclist rings his bell)
     quiet: () => settings.quality === 'low',
     personAhead: (x, z, r) => hitList.find((h) => Math.abs(h.x - x) < r && Math.abs(h.z - z) < r) ?? null,
     // road traffic honking at someone in its way: they step off to the side of its path
@@ -4293,7 +4293,7 @@ function frame(now) {
       const place = soundPlace(player, water, river, { hour: clock.hour, night: !!ATMO.night, rain: ATMO.rain, storm: storm.on, season, jungle: jungleMask(player.x, player.z), dv, village, tin: SOUND_TIN ??= [TEA, ...(stations?.stations ?? []).map((s) => s.h.yard)],
         space: inTunnel(player) ? 'tunnel' : inHome ? 'home' : cab ? 'cab' : 'open', roof: inHome ? 'thatch' : null, wade: !ride && !swim.on && river < RIVER_HALF && player.y < WATER_Y + WATER.off + 0.05 });
       audio.update(windUniforms.uWind.value, Math.max(0, river - (riverDist(player.x, player.z) === river ? RIVER_HALF - 4 : 0)), { temple: Math.hypot(player.x - layout.temple.x, player.z - layout.temple.z), cow: nearest(layout.cows, player.x, player.z) }, place);
-      let dT = ride?.tractor ? 999 : farm.tractorDistance(player.x, player.z), tAt = farm.tractor.pos;
+      let dT = ride?.tractor ? 999 : farm.tractorDistance(player.x, player.z), tAt = farm.tractor.pos && { x: farm.tractor.pos.x, z: farm.tractor.pos.y };
       for (const t of people.travellers.list) if (t.tractor && !t.taken && t.holder.visible) { const d = Math.hypot(t.p.x - player.x, t.p.z - player.z); if (d < dT) { dT = d; tAt = t.p; } }
       audio.setTractor(dT, tAt);
       audio.traffic(soundRoad(people.travellers.list, player));

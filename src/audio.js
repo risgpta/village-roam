@@ -231,6 +231,7 @@ export class Ambience {
   // ---- one-off sounds ----
   // every frame: where your ears are, and anything that's moving as it sounds
   listen(x, y, z, yaw) {
+    if (!Number.isFinite(x + z + yaw)) return;
     const L = this.L; L.x = x; L.y = y; L.z = z; if (yaw !== L.yaw) { L.yaw = yaw; L.c = Math.cos(yaw); L.s = Math.sin(yaw); }
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
@@ -242,7 +243,7 @@ export class Ambience {
   }
   // how a place sounds from here: how far, how much to the left or right, how much of the brightness is left
   _from(p) {
-    const dx = p.x - this.L.x, dz = p.z - this.L.z, d = Math.hypot(dx, dz), side = d > 0.01 ? (dx * this.L.c - dz * this.L.s) / d : 0, ahead = d > 0.01 ? (-dx * this.L.s - dz * this.L.c) / d : 1;
+    const dx = p.x - this.L.x || 0, dz = p.z - this.L.z || 0, d = Math.hypot(dx, dz), side = d > 0.01 ? (dx * this.L.c - dz * this.L.s) / d : 0, ahead = d > 0.01 ? (-dx * this.L.s - dz * this.L.c) / d : 1;
     return { d, pan: side * 0.85 * Math.min(1, d / 5), cut: (16000 / (1 + d / 75)) * (ahead < 0 ? 1 + ahead * 0.3 : 1) };
   }
   _aim(V, t, now) {
@@ -409,6 +410,7 @@ export class Ambience {
   crash(v = 1, metal = 1) {
     if (!this.ctx || !(v > 0.02) || !Number.isFinite(metal)) return;
     const ctx = this.ctx, t = ctx.currentTime;
+    if (t - (this._crT ?? -1) < 0.08 && v <= this._crV * 1.2) return; this._crT = t; this._crV = v; // (several at the same moment are one crash)
     const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.25);
     const g = ctx.createGain(); this.env(g, 0.35 * v, 0.003, 0.3, t);
     o.connect(g).connect(this.master); o.start(t); o.stop(t + 0.4);

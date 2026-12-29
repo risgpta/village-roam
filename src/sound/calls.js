@@ -49,6 +49,13 @@ P.cycleBell = horn('cyclebell');
 // the carter squeezes his brass bulb horn, and the bullocks shake their bells
 P.cartHorn = function (v = 1, a = null) { const at = where(a), o = at || v < 1 ? { at } : { own: true, wet: 0.6 }; this.play('hornCart', { ...o, v }); this.play('jingle', { ...o, v, t: 0.35, notes: many(3, [0.25, 0.5]) }); this.play('cowbell', { ...o, v: v * 0.6, t: 0.5 }); };
 P.hornOf = function (kind, v = 1, a = null) { (P[{ moped: 'mopedHorn', scooter: 'scooterHorn', bus: 'busHorn', minibus: 'busHorn', truck: 'truckHorn', jeep: 'jeepHorn', car: 'carHorn', auto: 'bulbHorn', erick: 'erickHorn', tractor: 'tractorHorn', cart: 'cartHorn', tonga: 'cartHorn', bicycle: 'cycleBell' }[kind]] ?? P.mopedHorn).call(this, v, a); };
+// somebody in the traffic. (Not a din: after one, the rest hold back a while, longer the further off they are; and the
+// same one doesn't go on and on. Anyone right behind you is always heard.)
+P.roadHorn = function (d, kind, v, p) {
+  if (!this.ctx) return; const t = this.ctx.currentTime, same = p === this._hornBy;
+  if (t < (this._hornT ?? 0) + (d < 12 ? 1.5 : 5 + d / 5) * (same ? 1.8 : 1)) return;
+  this._hornT = t; this._hornBy = p; this.hornOf(kind, v, p);
+};
 P.cowbell = beast('cowbell', 0.16, () => ({ notes: many(1 + Math.floor(R() * 4), [0.14, 0.7], [0.3, 1], [0.985, 1.015]) }));
 P.goatbell = beast('goatbell', 0.16, () => ({ notes: many(2 + Math.floor(R() * 4), [0.09, 0.4], [0.3, 1], [0.985, 1.015]) }));
 P.bell = function (v = 1, a = null) { this.play('bell', { v, at: where(a), own: !where(a) }); };

@@ -14,7 +14,7 @@ const run = (n, a, b, l = [0.6, 1], r = [0.96, 1.04]) => { const o = []; let t =
 // dawn, in the forenoon and afternoon, in the noon heat, and at dusk
 const BIRDS = {
   sparrow: { rest: [4, 11], far: 45, ref: 9, when: [1.5, 1, 0.5, 0.7], say: () => ({ notes: run(3 + Math.floor(R() * 9), 0.14, 0.6, [0.3, 1], [0.86, 1.14]) }) },
-  bulbul: { rest: [6, 16], far: 90, ref: 18, when: [1.7, 0.9, 0.25, 0.8], say: () => ({ notes: R() < 0.4 ? [[0, 1], [1.1 + R() * 0.5, 0.85]] : [[0]] }) },
+  bulbul: { rest: [8, 21], far: 90, ref: 18, when: [1.7, 0.9, 0.25, 0.8], say: () => ({ notes: R() < 0.4 ? [[0, 1], [1.1 + R() * 0.5, 0.85]] : [[0]] }) },
   myna: { rest: [8, 20], far: 90, ref: 16, when: [1.1, 0.7, 0.3, 1.6], say: () => ({ notes: R() < 0.5 ? [[0, 1], [1.2 + R(), 0.8]] : [[0]] }) },
   koel: { rest: [16, 40], far: 220, ref: 45, when: [1.2, 0.35, 0.12, 0.35], say: () => { const n = 4 + Math.floor(R() * 5), o = [], v = Math.floor(R() * 2); let t = 0; for (let k = 0; k < n; k++) { const u = k / (n - 1); o.push([t, 0.35 + 0.65 * u, 0.9 + 0.2 * u, v]); t += 1.02 - 0.2 * u + R() * 0.05; } return { notes: o, wet: 1.5 }; } }, // (each "ku-oo" higher and louder than the last, then it stops short)
   dove: { rest: [9, 24], far: 110, ref: 22, when: [0.9, 0.9, 0.7, 0.6], say: () => { const v = Math.floor(R() * 3); return { notes: run(1 + Math.floor(R() * 3), 1.7, 2, [0.8, 1], [0.99, 1.01]).map((x) => [...x, v]) }; } },
@@ -28,7 +28,7 @@ const BIRDS = {
 function castBirds(A, pl) {
   const j = pl.jungle > 0.4, houses = pl.homes?.length > 0, warm = pl.season === 'spring' || pl.season === 'summer', open = (pl.trees?.length ?? 0) < 3, l = [];
   const add = (k, w) => { for (let i = 0; i < w; i++) l.push(k); };
-  add('bulbul', 3); add('dove', 3); add('crow', houses ? 3 : 1.5); add('myna', open ? 1 : 2); add('parakeet', 1.5); if (houses) add('sparrow', 4);
+  add('bulbul', 3); add('dove', 3); add('crow', houses ? 2 : 1.5); add('myna', open ? 1 : 2); add('parakeet', 1.5); if (houses) add('sparrow', 4);
   if (warm) { add('koel', 2); add('barbet', 2); } if (open) add('lapwing', 1.5); if (j) { add('langur', 2); add('peacock', 2); add('koel', 1); }
   void A; return pick(l);
 }
@@ -43,15 +43,16 @@ P._birds = function (t, much, pl) {
   for (let k = 0; k < want; k++) {
     let b = S[k]; const d = b ? Math.hypot(b.x - this.L.x, b.z - this.L.z) : 1e9;
     if (!b || t > b.gone || d > BIRDS[b.kind].far) { // another bird, in another tree
-      const kind = castBirds(this, pl), B = BIRDS[kind]; let x, z; const tr = pl.trees?.length && R() < 0.85 ? pick(pl.trees) : null;
+      let kind; for (let n = 0; n < 6; n++) { kind = castBirds(this, pl); if (S.filter((q) => q.kind === kind).length < 2) break; } const B = BIRDS[kind]; let x, z; const tr = pl.trees?.length && R() < 0.85 ? pick(pl.trees) : null;
       if (kind === 'sparrow' && pl.homes?.length) { const H = pick(pl.homes); x = H.x + (R() - 0.5) * 8; z = H.z + (R() - 0.5) * 8; }
       else if (tr && B.far < 120) { x = tr.x; z = tr.z; }
       else { const a = R() * 6.283, r = B.ref * (0.7 + R() * 2.4); x = this.L.x + Math.sin(a) * r; z = this.L.z + Math.cos(a) * r; }
       S[k] = b = { kind, x, z, tone: 0.93 + R() * 0.14, next: t + (S.length > 1 || b ? R() * B.rest[0] : 0.5 + R()), gone: t + 50 + R() * 140 }; continue;
     }
     if (t < b.next) continue;
+    if (t - b.next > 1.5) { b.next = t + R() * BIRDS[b.kind].rest[0]; continue; } // (the game was paused: they don't all start at once)
     const B = BIRDS[b.kind], m = much * (w[0] * B.when[0] + w[1] * B.when[1] + w[2] * B.when[2] + w[3] * B.when[3] || 0.4);
-    const rest = (B.rest[0] + R() * (B.rest[1] - B.rest[0])) / clamp(m * 1.25, 0.18, 2.2);
+    const rest = (B.rest[0] + R() * (B.rest[1] - B.rest[0])) / clamp(m, 0.16, 1.5);
     b.next = t + rest; if (m < 0.25 && R() > m * 4) continue;
     let at = b; if (B.fly) { const a = R() * 6.283, v = B.fly, s = this.ctx.currentTime, x0 = b.x, z0 = b.z, vx = Math.sin(a) * v, vz = Math.cos(a) * v; at = () => { const u = this.ctx.currentTime - s; return { x: x0 + vx * u, z: z0 + vz * u, vx, vz }; }; b.x += vx * 6; b.z += vz * 6; }
     this.play(b.kind, { at, fall: fade(B.ref, B.far), rate: b.tone, ...B.say() });
@@ -212,16 +213,16 @@ P.setFalls = function (dist, at = null) {
   if (dist < 30 && R() < 0.2) this.play('splash', { v: 0.12 + R() * 0.2 * (1 - dist / 30), at: a });
 };
 // a tractor working across the fields
-P.setTractor = function (dist, at = null) { const v = clamp(1 - dist / 170); this.bed('plough', v * v * 0.2, { at }); };
+P.setTractor = function (dist, at = null) { const v = clamp(1 - dist / 170); this.bed('plough', v * v * 0.13, { at }); };
 
 // ================= the road =================
 // what's passing: the nearest two motors, heard with the rise and fall of their speed and their going by; the nearest
 // cart, with its creak, hooves and bells. list: [{ id, kind, x, z, vx, vz, speed, diesel, d }], nearest first
 P.traffic = function (list) {
   if (!this.ctx) return; const t = this.ctx.currentTime; let dz = null, pz = null, cart = null;
-  for (const o of list) { if (o.kind === 'cart' || o.kind === 'tonga') cart ??= o; else if (o.diesel) dz ??= o; else pz ??= o; }
+  for (const o of list) { if (o.kind === 'cart' || o.kind === 'tonga') cart ??= o; else if (o.kind === 'tractor') continue; /* (setTractor has it) */ else if (o.diesel) dz ??= o; else pz ??= o; }
   for (const [key, o, lv] of [['mot0', dz, 0.42], ['mot1', pz, 0.2]]) {
-    const v = o ? (12 / (12 + o.d)) * clamp((75 - o.d) / 25) * (0.45 + 0.55 * clamp(o.speed / 8)) : 0; let k = 1;
+    const v = o ? (12 / (12 + o.d)) * clamp((75 - o.d) / 25) * (0.25 + 0.75 * clamp(o.speed / 8)) : 0; let k = 1;
     if (v) { const vr = ((o.x - this.L.x) * o.vx + (o.z - this.L.z) * o.vz) / Math.max(1, o.d); k = (0.75 + clamp(o.speed / 9) * 0.6) * (343 / (343 + vr)); }
     this.bed(key, v * lv, { at: o, rate: k, tc: 0.25 });
   }
