@@ -763,7 +763,16 @@ function wayLine(pts0, step, reach) {
       if (bi < 0) return null;
       const a = pts[bi], b = pts[bi + 1];
       near.s = L[bi] + (L[bi + 1] - L[bi]) * bt; near.d = Math.sqrt(best);
-      near.v = (x - a.x) * (b.z - a.z) - (z - a.z) * (b.x - a.x) > 0 ? -near.d : near.d;
+      const v = near.v = (x - a.x) * (b.z - a.z) - (z - a.z) * (b.x - a.x) > 0 ? -near.d : near.d;
+      // (its corners are rounded: s runs on evenly past each, inside the bend and out, rather than skipping there)
+      let s = near.s, i = bi;
+      for (let k = 0; k < 3; k++) {
+        while (i > 0 && s < L[i]) i--; while (i < n - 2 && s > L[i + 1]) i++;
+        const p = pts[i], q = pts[i + 1], l = L[i + 1] - L[i] || 1, t = (s - L[i]) / l, tx = p.tx + (q.tx - p.tx) * t, tz = p.tz + (q.tz - p.tz) * t;
+        const e = (x - p.x - (q.x - p.x) * t) * tx + (z - p.z - (q.z - p.z) * t) * tz, c = (p.tx * q.tz - p.tz * q.tx) / l;
+        s = Math.max(0, Math.min(L[n - 1], s + e / Math.max(0.3, 1 - c * v)));
+      }
+      if (Math.abs(s - near.s) < 6) near.s = s;
       return near;
     },
     // the place at s, and the way it runs there

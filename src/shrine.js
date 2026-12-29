@@ -112,7 +112,7 @@ export function buildShrineLife(scene) {
           if (f.s >= f.path.L) { // arrived: find a spot on the platform and pray
             f.s = f.path.L; f.state = 'pray'; f.timer = 25 + R() * 30;
             const a = (R() - 0.5) * 1.6, rr = 5 + R() * 2;
-            f.prayAt = plat(a, rr);
+            f.prayAt = plat(a, rr); f.via = f.onStairs ? [] : [plat(0, 10.9)]; // (from the road, round to the gap in the parapet)
           } else if (f.s <= 0) { f.s = 0; f.state = 'rest'; f.timer = 20 + R() * 30; }
           // everyone keeps to their left, so those going up and those coming down pass each other (and on the road, the bus)
           const q = f.path.at(f.s);
@@ -121,8 +121,9 @@ export function buildShrineLife(scene) {
           f.face += wrapA((f.dir > 0 ? q.dir : q.dir + Math.PI) - f.face) * damp(dt, 5);
         } else if (f.state === 'pray') {
           // walk the last few steps over to the spot, then stand praying toward the temple
-          const dx = f.prayAt.x - f.x, dz = f.prayAt.z - f.z, dd = Math.hypot(dx, dz);
-          if (dd > 0.25) {
+          const to = f.via[0] ?? f.prayAt, dx = to.x - f.x, dz = to.z - f.z, dd = Math.hypot(dx, dz);
+          if (f.via.length && dd < 0.4) f.via.shift();
+          else if (dd > 0.25) {
             const k = Math.min(1, (0.8 * dt) / dd); f.x += dx * k; f.z += dz * k; speed = 0.8; action = 'walk';
             f.face += wrapA(Math.atan2(dx, dz) - f.face) * damp(dt, 5);
           } else {
@@ -131,12 +132,13 @@ export function buildShrineLife(scene) {
             f.timer -= dt;
             if (f.timer <= 0) { // back to the head of the path, and down
               const q = f.path.at(f.path.L);
-              f.state = 'back'; f.prayAt = { x: q.x, z: q.z };
+              f.state = 'back'; f.prayAt = { x: q.x, z: q.z }; f.via = f.onStairs ? [] : [plat(0, 10.9)];
             }
           }
         } else if (f.state === 'back') {
-          const dx = f.prayAt.x - f.x, dz = f.prayAt.z - f.z, dd = Math.hypot(dx, dz);
-          if (dd > 0.25) { const k = Math.min(1, (0.8 * dt) / dd); f.x += dx * k; f.z += dz * k; speed = 0.8; action = 'walk'; f.face += wrapA(Math.atan2(dx, dz) - f.face) * damp(dt, 5); }
+          const to = f.via[0] ?? f.prayAt, dx = to.x - f.x, dz = to.z - f.z, dd = Math.hypot(dx, dz);
+          if (f.via.length && dd < 0.4) f.via.shift();
+          else if (dd > 0.25) { const k = Math.min(1, (0.8 * dt) / dd); f.x += dx * k; f.z += dz * k; speed = 0.8; action = 'walk'; f.face += wrapA(Math.atan2(dx, dz) - f.face) * damp(dt, 5); }
           else { f.state = 'go'; f.dir = -1; f.lane = 0; }
         } else { // resting at the foot, then up again
           f.timer -= dt;
