@@ -206,9 +206,9 @@ scene.add(snowfall);
 const sunDir = new THREE.Vector3();
 const sun = new THREE.DirectionalLight('#ffffff', 3);
 sun.castShadow = true;
-// the shadowed square: 96 m across, its centre 12 m ahead of the boy toward where the camera looks — 60 m of
-// shadows ahead (a bit more than the old 110 m square round him gave), sharper, and a quarter fewer things to draw
-const SH = 48, SH_AHEAD = 12;
+// the shadowed square: 112 m across, its centre 22 m ahead of the boy toward where the camera looks, so shadows lie
+// on nearly 80 m of the road ahead (fading out over the last few: see shadows.js)
+const SH = 56, SH_AHEAD = 22;
 Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 320 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.04;

@@ -5,6 +5,7 @@
 //    roughness (triplanar, in the object's own space, so nothing needs UVs and nothing swims)
 //  - micro-relief and back-lit translucency snippets used by the terrain, the leaves and the grass
 import * as THREE from 'three';
+import { CONTACT, contactGLSL } from './contactglsl.js';
 
 // ---------------- sky environment ----------------
 export function createEnvironment(renderer, scene) {
@@ -116,7 +117,17 @@ function grainMaterial(m) {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + (grV.g - 0.5) * 0.3 * grAmt, 0.05, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = microBump(normal, -vViewPosition, grV.r * 0.003 * grAmt * grNear);');
   };
-  m.customProgramCacheKey = () => 'grain';
+  if (m.userData.ground) {
+    // (a floor things stand on: dark where they touch it, as the land is — see contact.js)
+    const grain = m.onBeforeCompile;
+    m.onBeforeCompile = (s) => {
+      grain(s);
+      Object.assign(s.uniforms, CONTACT);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGndP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGndP = (modelMatrix * vec4(position, 1.0)).xz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vGndP;\n${contactGLSL}`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\ndiffuseColor.rgb = contactTint(diffuseColor.rgb, contactAt(vGndP), 0.0);');
+    };
+    m.customProgramCacheKey = () => 'grain-ground';
+  } else m.customProgramCacheKey = () => 'grain';
   m.needsUpdate = true;
 }
 

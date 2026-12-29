@@ -1,6 +1,7 @@
 // The railway: ballast, sleepers, rails, a girder bridge over the river, tunnel portals in the hills,
 // a level crossing with a gatekeeper's hut — and a passenger train that passes once a minute.
 import * as THREE from 'three';
+import { ground } from './contactglsl.js';
 import { cullBeyond } from './perf.js';
 import { streetLight } from './lights.js';
 import { mergeGeometries } from './merge.js';
@@ -616,7 +617,7 @@ function roadCrossing(group, X) {
   const clearOf = (p) => { let m = 99; for (const L of X.tracks) { const n = L.T.path.near(p.x, p.z); if (n) m = Math.min(m, n.d); } return m; };
   const pickV = (u, v) => (clearOf(at(u, v)) >= clearOf(at(u, -v)) ? v : -v);
   // the deck on each line
-  const deckM = std('#8d877e', { roughness: 0.95 }), plankM = std('#5a4632', { roughness: 0.9 });
+  const deckM = ground(std('#8d877e', { roughness: 0.95 })), plankM = ground(std('#5a4632', { roughness: 0.9 }));
   const lenAlong = Math.min(16, (half * 2 + 1.5) / X.sin);
   for (const L of X.tracks) {
     const q = L.T.path.at(L.s);

@@ -1,6 +1,7 @@
 // Village buildings and props. Static pieces are merged per material to keep draw calls low;
 // moving pieces (cows, flags, cloth, boat, kite) are flagged dynamic and kept separate.
 import * as THREE from 'three';
+import { ground } from './contactglsl.js';
 import { streetLight, setStreetLights } from './lights.js';
 import { mergeGeometries } from './merge.js';
 import { rng } from './noise.js';
@@ -892,7 +893,7 @@ function roadBridge(B = RBRIDGE) {
   const g = new THREE.Group();
   g.position.set(B.x, 0, B.z);
   g.rotation.y = B.rot;
-  const conc = std('#bdb7ab'), dark = std('#8d877c'), asphalt = std('#5a5652', { roughness: 0.95 }), yellow = std('#e8c23a');
+  const conc = std('#bdb7ab'), dark = std('#8d877c'), asphalt = ground(std('#5a5652', { roughness: 0.95 })), yellow = std('#e8c23a');
   const L = B.L, N = Math.round(L / 1.95 / 4) * 4;
   for (let i = 0; i < N; i++) {
     const x0 = -L / 2 + (i * L) / N, x1 = x0 + L / N, xm = (x0 + x1) / 2;

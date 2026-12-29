@@ -90,7 +90,22 @@ function colorRows(j0, j1) {
       out[k] = col[0]; out[k + 1] = col[1]; out[k + 2] = col[2]; out[k + 3] = 255;
     }
   }
+  treeShade(out, N, half, j0, j1);
   return out.buffer;
+}
+// Under every tree the ground is a little darker and bluer: a soft patch some metres across, seen from any distance (close
+// to, contact.js adds the deeper darkness right round the trunk).
+function treeShade(out, N, half, j0, j1) {
+  const px = (half * 2) / N;
+  for (const [list, r, s] of [[layout.trees, 3.1, 0.3], [layout.palms, 2.1, 0.2], [layout.jungleGiants, 3.6, 0.2]]) for (const t of list ?? []) {
+    const R = r * Math.min(1.5, t.s ?? 1), fx = (t.x + half) / px - 0.5, fz = (t.z + half) / px - 0.5, k = R / px;
+    if (fz + k < j0 || fz - k > j1 - 1 || fx + k < 0 || fx - k > N - 1) continue;
+    for (let j = Math.max(j0, Math.ceil(fz - k)); j <= Math.min(j1 - 1, Math.floor(fz + k)); j++) for (let i = Math.max(0, Math.ceil(fx - k)); i <= Math.min(N - 1, Math.floor(fx + k)); i++) {
+      const d2 = ((i - fx) ** 2 + (j - fz) ** 2) / (k * k); if (d2 >= 1) continue;
+      const a = s * (1 - d2), o = ((j - j0) * N + i) * 4;
+      out[o] *= 1 - a; out[o + 1] *= 1 - a * 0.93; out[o + 2] *= 1 - a * 0.75;
+    }
+  }
 }
 
 // RGBA half-float: r = height, g = grass density, b = type (0 grass, 0.5 wheat, 1 mustard)
