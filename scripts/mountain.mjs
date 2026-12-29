@@ -117,25 +117,26 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
 const soften = (n) => { let o = h; for (let p = 0; p < n; p++) { const q = o; o = q.slice(); for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const k = j * N + i; o[k] = (q[k] * 4 + (q[k - 1] + q[k + 1] + q[k - N] + q[k + N]) * 2 + q[k - N - 1] + q[k - N + 1] + q[k + N - 1] + q[k + N + 1]) / 16; } } return o; };
 const ground = (g) => (x, z) => { const fx = Math.max(0, Math.min(N - 1.001, (x - X(0)) / S)), fz = Math.max(0, Math.min(N - 1.001, (z - Z(0)) / S)), i = fx | 0, j = fz | 0, u = fx - i, v = fz - j, k = j * N + i; return (g[k] * (1 - u) + g[k + 1] * u) * (1 - v) + (g[k + N] * (1 - u) + g[k + N + 1] * u) * v; };
 // (a road's cuttings and banks even out more of the ground than a footpath's)
-const footAt = ground(soften(2)), roadAt = ground(soften(9));
-// the cheapest way from A to B in steps of `L` metres, each turning by one of `turns` (radians): cost(grade,
-// cross-slope, turn, x, z) per step
+const footAt = ground(soften(1)), roadAt = ground(soften(4));
+// the cheapest way from A to B in steps of `L` metres, each turning by one of `turns` (radians). It keeps a level of
+// its own, never climbing or falling by more than `steep`: where the land goes faster than that it is cut into it
+// or banked up over it, and that counts against it. cost(off the ground, grade, cross-slope, turn, x, z) per metre
 function way(A, a0, B, { L, turns, cell, heads = 24, cost, near = L, steep, at }) {
-  const W = Math.ceil((HALF * 2) / cell), seen = new Map(), key = (x, z, a) => { const q = ((Math.round((a / (Math.PI * 2)) * heads) % heads) + heads) % heads; return (Math.floor((z - Z(0)) / cell) * W + Math.floor((x - X(0)) / cell)) * heads + q; };
+  const W = Math.ceil((HALF * 2) / cell), seen = new Uint8Array(W * W * heads * 7), key = (x, z, a, off) => { const q = ((Math.round((a / (Math.PI * 2)) * heads) % heads) + heads) % heads; return ((Math.floor((z - Z(0)) / cell) * W + Math.floor((x - X(0)) / cell)) * heads + q) * 7 + Math.max(0, Math.min(6, Math.round(off / 1.4) + 3)); };
   const heap = [], push = (n) => { heap.push(n); let c = heap.length - 1; while (c) { const p = (c - 1) >> 1; if (heap[p].f <= heap[c].f) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
   const pop = () => { const r = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let c = 0; for (;;) { let m = c; for (const q of [2 * c + 1, 2 * c + 2]) if (q < heap.length && heap[q].f < heap[m].f) m = q; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return r; };
-  const yB = at(B.x, B.z), far = (x, z) => Math.hypot(x - B.x, z - B.z), est = (x, z) => 1.1 * Math.max(far(x, z), (yB - at(x, z)) / steep);
-  push({ x: A.x, z: A.z, a: a0, y: at(A.x, A.z), g: 0, f: est(A.x, A.z), p: null });
+  const yB = at(B.x, B.z), far = (x, z) => Math.hypot(x - B.x, z - B.z), est = (x, z, y) => 1.05 * Math.max(far(x, z), (yB - y) / steep);
+  push({ x: A.x, z: A.z, a: a0, y: at(A.x, A.z), g: 0, f: est(A.x, A.z, at(A.x, A.z)), p: null });
   while (heap.length) {
-    const n = pop(), k = key(n.x, n.z, n.a);
-    if (seen.has(k)) continue; seen.set(k, 1);
-    if (far(n.x, n.z) < near) { const o = [B]; for (let q = n; q; q = q.p) o.push({ x: q.x, z: q.z }); console.log('found', seen.size, n.g.toFixed(0)); return o.reverse(); }
+    const n = pop(), k = key(n.x, n.z, n.a, n.y - at(n.x, n.z));
+    if (seen[k]) continue; seen[k] = 1;
+    if (far(n.x, n.z) < near && Math.abs(n.y - yB) < near * steep + 1) { const o = [B]; for (let q = n; q; q = q.p) o.push({ x: q.x, z: q.z }); console.log('found, cost', n.g.toFixed(0)); return o.reverse(); }
     for (const t of turns) {
       const a = n.a + t, am = n.a + t / 2, x = n.x + Math.cos(am) * L, z = n.z + Math.sin(am) * L;
       if (Math.abs(x - PEAK.x) > HALF - 12 || Math.abs(z - PEAK.z) > HALF - 12) continue;
-      const y = at(x, z), e = 3, side = (at(x - Math.sin(a) * e, z + Math.cos(a) * e) - at(x + Math.sin(a) * e, z - Math.cos(a) * e)) / (2 * e);
-      const c = cost((y - n.y) / L, side, t, x, z, n);
-      if (c < Infinity) push({ x, z, a, y, g: n.g + c * L, f: n.g + c * L + est(x, z), p: n });
+      const land = at(x, z), y = Math.max(n.y - steep * 0.6 * L, Math.min(n.y + steep * L, land)), e = 3, side = (at(x - Math.sin(a) * e, z + Math.cos(a) * e) - at(x + Math.sin(a) * e, z - Math.cos(a) * e)) / (2 * e);
+      const c = cost(y - land, (y - n.y) / L, side, t, x, z);
+      if (c < Infinity) push({ x, z, a, y, g: n.g + c * L, f: n.g + c * L + est(x, z, y), p: n });
     }
   }
   throw new Error('no way up');
@@ -152,15 +153,16 @@ const ul = Math.hypot(PEAK.x - HILLTOP.x, PEAK.z - HILLTOP.z), dx = (PEAK.x - HI
 const deg = Math.PI / 180, sq = (v) => v * v;
 const foot = { x: HILLTOP.x + dx * 11, z: HILLTOP.z + dz * 11 }, head = { x: PEAK.x - dx * 12, z: PEAK.z - dz * 12 }, last = { x: PEAK.x - dx * 21, z: PEAK.z - dz * 21 };
 const stairs = ease([foot, ...way({ x: foot.x + dx * 4, z: foot.z + dz * 4 }, up, last, {
-  at: footAt, L: 4, turns: [0, 15, -15, 30, -30, 45, -45].map((t) => t * deg), cell: 2, steep: 0.36, cost: (g, side, t, x, z) => (Math.hypot(x - PEAK.x, z - PEAK.z) < 75 && z - PEAK.z < 14 + Math.abs(x - PEAK.x + 4) * 0.8) || Math.hypot(x - PEAK.x - PAD.u, z - PEAK.z - PAD.v) < 15 ? Infinity : 1 + 1.6 * sq(Math.max(0, g - 0.25) / 0.1) + 30 * Math.max(0, -g - 0.02) + 1.6 * side * side + 0.1 * sq(t / (15 * deg)),
+  at: footAt, L: 4, turns: [0, 15, -15, 30, -30, 45, -45].map((t) => t * deg), cell: 2, steep: 0.37, cost: (off, g, side, t, x, z) => (Math.hypot(x - PEAK.x, z - PEAK.z) < 75 && z - PEAK.z < 14 + Math.abs(x - PEAK.x + 4) * 0.8) || Math.hypot(x - PEAK.x - PAD.u, z - PEAK.z - PAD.v) < 15 ? Infinity : 1 + 9 * sq(Math.max(0, Math.abs(off) - 0.15)) + 0.5 * sq(Math.max(0, g - 0.25) / 0.1) + 30 * Math.max(0, -g - 0.02) + 1.6 * side * side + 0.1 * sq(t / (15 * deg)),
 }), { x: PEAK.x - dx * 15, z: PEAK.z - dz * 15 }, head], 2, 6);
 const offStairs = (x, z) => { let m = 1e9; for (const p of stairs) m = Math.min(m, Math.hypot(p.x - x, p.z - z)); return m; };
 // (the road: gentler, wider in its bends, and well clear of the steps)
 const th0 = Math.atan2(HILLTOP.z - PEAK.z, HILLTOP.x - PEAK.x), r0 = ul, start = { x: PEAK.x + Math.cos(th0 + 0.06) * (r0 - 9), z: PEAK.z + Math.sin(th0 + 0.06) * (r0 - 9) }, pad = { x: PEAK.x + PAD.u, z: PEAK.z + PAD.v };
-const road = ease(way(start, Math.PI, pad, {
-  at: roadAt, L: 7, turns: [0, 12, -12, 24, -24, 40, -40].map((t) => t * deg), cell: 3.5, heads: 30, near: 9, steep: 0.095,
-  cost: (g, side, t, x, z) => { const o = offStairs(x, z), r = Math.hypot(x - PEAK.x, z - PEAK.z); if (x - PEAK.x > 44 && r < 330) return Infinity; if (o < (r > 45 ? 18 : 15) && Math.hypot(x - start.x, z - start.z) > 40) return Infinity; return 1 + 1.6 * sq(Math.max(0, g - 0.07) / 0.02) + 1.5 * sq(Math.max(0, -g - 0.02) / 0.02) + 2.5 * side * side + 0.16 * sq(t / (12 * deg)); },
-}), 5, 5);
+const toPad = (p) => { const i = p.findIndex((q) => Math.hypot(q.x - pad.x, q.z - pad.z) < 12); return [...p.slice(0, i + 1), pad]; }; // (straight in, once it's there)
+const road = ease(toPad(way(start, Math.PI, pad, {
+  at: roadAt, L: 7, turns: [0, 12, -12, 24, -24, 40, -40].map((t) => t * deg), cell: 3.5, heads: 30, near: 9, steep: 0.1,
+  cost: (off, g, side, t, x, z) => { const o = offStairs(x, z), r = Math.hypot(x - PEAK.x, z - PEAK.z); if (x - PEAK.x > 44 && r < 330) return Infinity; if (o < (r > 45 ? 18 : 15) && Math.hypot(x - start.x, z - start.z) > 40) return Infinity; if (r < 17) return Infinity; return 1 + 1.1 * sq(Math.max(0, Math.abs(off) - 0.5)) + 0.5 * sq(Math.max(0, g - 0.08) / 0.02) + 12 * Math.max(0, -g - 0.01) + 2.5 * side * side + 0.16 * sq(t / (12 * deg)); },
+})), 5, 5);
 const long = (p) => { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z); return l; };
 const grades = (p, at) => { const q = []; for (let i = 3; i < p.length; i += 3) q.push((at(p[i].x, p[i].z) - at(p[i - 3].x, p[i - 3].z)) / long(p.slice(i - 3, i + 1))); q.sort((a, b) => a - b); return [0, 0.1, 0.25, 0.5, 0.75, 0.9, 1].map((f) => q[Math.min(q.length - 1, Math.floor(f * q.length))].toFixed(2)).join(' '); };
 if (process.argv.includes('--dump')) console.log(road.filter((_, i) => i % 4 === 0).map((p) => roadAt(p.x, p.z).toFixed(0)).join(' '));

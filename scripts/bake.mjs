@@ -67,7 +67,7 @@ if (isMainThread) {
   writeFileSync(STAMP, stamp);
   console.log(`terrain bake: ${(gz.length / 1e6).toFixed(2)} MB in ${((Date.now() - t0) / 1000).toFixed(1)} s (${grids.map((g, i) => `${GRIDS[i]} ${g.patches.length} bore patches`).join(', ')})`);
 } else {
-  const { heightAt, TRACKS } = await import(mod('world.js'));
+  const { landAt: heightAt, TRACKS } = await import(mod('world.js'));
   const { BAKE } = await import(mod('bakers.js'));
   const { holeTest } = await import(mod('bakecodec.js'));
   // the bores only change heightAt next to a line where it isn't open (see heightAt): look again only there

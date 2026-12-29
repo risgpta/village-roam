@@ -1,5 +1,7 @@
 // World definition: terrain height, river, railway, paths, and the deterministic village layout.
 import { fbm, noise2, rng, smoothstep, lerp } from './noise.js';
+import { M_N, M_STEP, M_HALF, M_PAD, M_STAIRS, M_ROAD, M_HEIGHTS } from './mountain.data.js';
+import { BAKE_N } from './bakesizes.js';
 
 export const INNER_HALF = 4100; // detailed terrain half-size (m)
 export const OUTER_HALF = 8000; // far hills / mountains
@@ -604,6 +606,59 @@ export const rapidDist = (x, z) => { const n = RAPID.path.near(x, z); return n ?
 // hillside (the lid, see terrain.js) laid back over the top so it looks untouched from outside
 export const BORE_HALF = 4.4, BORE_RAMP = 7.5, LID_W = 11.5;
 
+// ---------- the great mountain ----------
+// Its shape comes from scripts/mountain.mjs (ridges worn down by rain, gullies, broken cliffs): heights on a 4 m
+// grid round the summit, joined smoothly between. East of the river's near bank, and beyond about 400 m, the land is
+// what it always was.
+const M_H = (() => {
+  const out = new Float32Array(M_N * M_N), code = new Uint8Array(128);
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-'.split('').forEach((c, i) => (code[c.charCodeAt(0)] = i));
+  const q = new Int32Array(M_N * M_N);
+  let o = 0;
+  for (let j = 0, k = 0; j < M_N; j++) for (let i = 0; i < M_N; i++, k++) {
+    let v = 0, sh = 0, c;
+    do { c = code[M_HEIGHTS.charCodeAt(o++)]; v += (c & 31) << sh; sh += 5; } while (c & 32);
+    q[k] = (v & 1 ? -(v + 1) / 2 : v / 2) + (i ? (j ? q[k - 1] + q[k - M_N] - q[k - M_N - 1] : q[k - 1]) : j ? q[k - M_N] : 0);
+    out[k] = q[k] / 10;
+  }
+  return out;
+})();
+// how much of the ground at a place is the mountain's (0–1)
+export function mountainW(x, z) {
+  const r = Math.hypot(x - PEAK.x, z - PEAK.z);
+  if (r > 415) return 0;
+  const dr = riverX(z) - x;
+  return dr < RIVER_HALF ? 0 : 1 - smoothstep(330, 415, r);
+}
+// The lie of the mountain at a place, for its colours and its grass: how steep, how sheltered (0 a crest, 0.5 even, 1 a
+// gully), how high up (0–1). Null off the mountain.
+let M_LIE = null;
+export function mountainLie(x, z, out) {
+  const w = mountainW(x, z);
+  if (!w) return null;
+  if (!M_LIE) {
+    M_LIE = new Uint8Array(M_N * M_N * 2);
+    for (let j = 4; j < M_N - 4; j++) for (let i = 4; i < M_N - 4; i++) {
+      const k = j * M_N + i, H = M_H, e = 4;
+      M_LIE[k * 2] = Math.min(255, Math.hypot(H[k + 1] - H[k - 1], H[k + M_N] - H[k - M_N]) / (2 * M_STEP) * 128);
+      M_LIE[k * 2 + 1] = Math.max(0, Math.min(255, 127 + ((H[k + e] + H[k - e] + H[k + e * M_N] + H[k - e * M_N]) / 4 - H[k]) * 26));
+    }
+  }
+  const fx = (x - PEAK.x + M_HALF) / M_STEP, fz = (z - PEAK.z + M_HALF) / M_STEP, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, k = (j * M_N + i) * 2, b = k + M_N * 2, A = M_LIE;
+  const mix2 = (o) => (A[k + o] * (1 - u) + A[k + 2 + o] * u) * (1 - v) + (A[b + o] * (1 - u) + A[b + 2 + o] * u) * v;
+  out.w = w; out.steep = mix2(0) / 128; out.hollow = mix2(1) / 255; out.up = smoothstep(40, 150, M_H[k / 2]);
+  return out;
+}
+const cub = (a, b, c, d, t) => b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+function mountainAt(x, z) {
+  const fx = Math.max(1, Math.min(M_N - 2.001, (x - PEAK.x + M_HALF) / M_STEP)), fz = Math.max(1, Math.min(M_N - 2.001, (z - PEAK.z + M_HALF) / M_STEP));
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, H = M_H, row = (k) => cub(H[k - 1], H[k], H[k + 1], H[k + 2], u), k0 = j * M_N + i;
+  const h = cub(row(k0 - M_N), row(k0), row(k0 + M_N), row(k0 + 2 * M_N), v);
+  // broken rock where it's steep: knuckles and ledges a few metres across
+  const steep = smoothstep(0.55, 1.1, Math.hypot(H[k0 + 1] - H[k0], H[k0 + M_N] - H[k0]) / M_STEP);
+  return h + steep * (Math.abs(fbm(x * 0.09, z * 0.09, 2)) * 3.2 - 0.7) + noise2(x * 0.13, z * 0.13) * 0.18;
+}
+
 // ---------- height ----------
 // distance to the station valley's spine: a stretch of the main line between two x's
 function segD(x, z, xa, xb) {
@@ -618,7 +673,7 @@ function rawHeight(x, z) {
   h += smoothstep(3800, 4850, d) * (0.6 + 0.4 * fbm(x * 0.0025 + 3, z * 0.0025, 3)) * 160;
   // and all round the edge of the land the ground climbs into the foothills, so you never meet a wall on the flat
   h += smoothstep(3850, 4200, d) * (26 + 10 * fbm(x * 0.004 + 9, z * 0.004, 2));
-  // the big mountain: a broad cone with craggy flanks
+  // the great mountain's far skirts, across the river (the mountain itself: at the end)
   { const dp2 = (x - PEAK.x) ** 2 + (z - PEAK.z) ** 2; h += Math.exp(-dp2 / (2 * 105 * 105)) * (140 + fbm(x * 0.02, z * 0.02, 3) * 10 * Math.min(1, Math.sqrt(dp2) / 40)); }
   const flat = Math.max(1 - smoothstep(160, 420, d), 1 - smoothstep(25, 55, Math.hypot(x - EH.x, z - EH.z)), 1 - smoothstep(35, 70, Math.hypot(x - NV.x, z - NV.z)), 1 - smoothstep(55, 105, Math.hypot(x - RV.x, z - RV.z)),
     1 - smoothstep(60, 110, Math.hypot(x - BV.x, z - BV.z)), 1 - smoothstep(60, 110, Math.hypot(x - TV.x, z - TV.z)),
@@ -649,6 +704,7 @@ function rawHeight(x, z) {
   }
   // the haat's ground: levelled into a gentle shelf on the hillside
   if (HAAT_Y != null) { const d = Math.hypot(x - HAAT.x, z - HAAT.z); if (d < 115) h = lerp(h, HAAT_Y + fbm(x * 0.04, z * 0.04, 2) * 0.2, 1 - smoothstep(HAAT.r + 6, 112, d)); }
+  { const m = mountainW(x, z); if (m > 0) h = lerp(h, mountainAt(x, z), m); }
   return h;
 }
 var HAAT_Y; // (hoisted: rawHeight may run before this line; it's levelled once known)
@@ -665,120 +721,150 @@ export function baseHeight(x, z) {
   const dt = Math.hypot(x - HILLTOP.x, z - HILLTOP.z);
   if (dt < 14) h = lerp(HILLTOP_H, h, smoothstep(6, 14, dt));
   const dp = Math.hypot(x - PEAK.x, z - PEAK.z);
-  if (dp < 20) h = lerp(PEAK_H, h, smoothstep(11, 20, dp));
+  if (dp < 16) h = lerp(PEAK_H, h, smoothstep(11, 16, dp));
   if (TRACK_PONDS.length) h = pondCarve(x, z, h);
   return h;
 }
-const PEAK_H = rawHeight(PEAK.x, PEAK.z) + 0.5;
+const PEAK_H = rawHeight(PEAK.x, PEAK.z) + 0.3;
 PEAK.y = PEAK_H;
 
-// ---------- the stone stairway up the mountain ----------
-// It starts at the old hilltop shrine and climbs in switchbacks to the summit. The terrain is carved to the
-// stair's slope; the steps themselves are solid stone blocks whose tops are the walking surface.
-export const STAIRS = (() => {
-  const ux = PEAK.x - HILLTOP.x, uz = PEAK.z - HILLTOP.z, ul = Math.hypot(ux, uz);
-  const dx = ux / ul, dz = uz / ul, px = -dz, pz = dx;
-  const a = { x: HILLTOP.x + dx * 11, z: HILLTOP.z + dz * 11 }, b = { x: PEAK.x - dx * 12, z: PEAK.z - dz * 12 };
-  const pts = [a];
-  const n = 6;
-  for (let i = 1; i < n; i++) {
-    const t = i / n, side = i % 2 ? 1 : -1;
-    pts.push({ x: a.x + (b.x - a.x) * t + px * side * 20, z: a.z + (b.z - a.z) * t + pz * side * 20 });
+// ---------- the ways up the mountain ----------
+// Both follow the land (their courses are found by scripts/mountain.mjs): a line smoothly drawn through its
+// points, cut into short pieces filed in a grid, so the nearest piece is found at once.
+function wayLine(pts0, step, reach) {
+  const P = pts0.map(([u, v]) => ({ x: PEAK.x + u, z: PEAK.z + v })), pts = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], n = Math.max(1, Math.round(Math.hypot(c.x - b.x, c.z - b.z) / step));
+    for (let k = 0; k < n; k++) pts.push({ x: cub(a.x, b.x, c.x, d.x, k / n), z: cub(a.z, b.z, c.z, d.z, k / n) });
   }
-  pts.push(b);
-  const segs = [];
-  let L = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const A = pts[i], B = pts[i + 1], l = Math.hypot(B.x - A.x, B.z - A.z);
-    segs.push({ ax: A.x, az: A.z, bx: B.x, bz: B.z, l, s0: L, dx: (B.x - A.x) / l, dz: (B.z - A.z) / l });
-    L += l;
-  }
-  const h0 = HILLTOP_H, h1 = PEAK_H;
-  const N = Math.round((h1 - h0) / 0.19);
-  const xs = pts.map((p) => p.x), zs = pts.map((p) => p.z);
-  return { pts, segs, L, h0, h1, N, rise: (h1 - h0) / N, run: L / N, W: 1.6, x0: Math.min(...xs) - 9, x1: Math.max(...xs) + 9, z0: Math.min(...zs) - 9, z1: Math.max(...zs) + 9 };
-})();
-const _st = { s: 0, d: 0 };
-// nearest point on the stair line: s = distance along it, d = sideways distance
-export function stairAt(x, z) {
-  const S = STAIRS;
-  if (x < S.x0 || x > S.x1 || z < S.z0 || z > S.z1) return null;
-  let best = Infinity;
-  for (const g of S.segs) {
-    const t = Math.max(0, Math.min(g.l, (x - g.ax) * g.dx + (z - g.az) * g.dz));
-    const qx = g.ax + g.dx * t, qz = g.az + g.dz * t;
-    const d = Math.hypot(x - qx, z - qz);
-    if (d < best) { best = d; _st.s = g.s0 + t; }
-  }
-  _st.d = best;
-  return best < 9 ? _st : null;
-}
-export const stairLine = (s) => STAIRS.h0 + (STAIRS.h1 - STAIRS.h0) * Math.max(0, Math.min(1, s / STAIRS.L));
-export const stepTop = (s) => STAIRS.h0 + STAIRS.rise * Math.min(STAIRS.N, Math.floor(Math.max(0, s) / STAIRS.run) + 1);
-
-// ---------- the hill road to the summit shrine ----------
-// A winding road with hairpin bends up the mountain's western flank, away from the stone steps: from the old
-// hilltop shrine where the main road ends, back and forth across the slope, to the summit. Its level rises
-// steadily (never steeper than ~10%), and the ground is cut and filled to carry it.
-export const SHRINE_ROAD = (() => {
-  const cx = PEAK.x, cz = PEAK.z;
-  const r0 = Math.hypot(HILLTOP.x - cx, HILLTOP.z - cz), th0 = Math.atan2(HILLTOP.z - cz, HILLTOP.x - cx);
-  const A = th0 + 0.5, B = th0 + 2.3;
-  const at = (th, r) => ({ x: cx + Math.cos(th) * r, z: cz + Math.sin(th) * r });
-  const pts = [at(th0 + 0.06, r0 - 9)];
-  const radii = [r0 - 9, 230, 150, 118, 94, 74, 56, 40, 26];
-  let from = th0 + 0.06;
-  for (let i = 0; i < radii.length - 1; i++) {
-    const to = i % 2 === 0 ? B : A, dir = Math.sign(to - from);
-    const rA = radii[i], rB = radii[i + 1] + 14;
-    const len = Math.abs(to - from) * (rA + rB) / 2, n = Math.max(4, Math.round(len / 8));
-    for (let k = 1; k <= n; k++) { const t = k / n; pts.push(at(from + (to - from) * t, rA + (rB - rA) * t)); }
-    // the hairpin: swing out a little past the end of the leg while dropping 14 m in toward the summit
-    if (i < radii.length - 2) for (let k = 1; k <= 7; k++) { const f = (k / 7) * Math.PI, r = rB - 14 * (1 - Math.cos(f)) / 2; pts.push(at(to + dir * Math.sin(f) * (9 / r), r)); }
-    from = to;
-  }
-  pts.push(at(from + 0.2, 20));
-  // levels: follow the ground but always climbing, and never steeper than 10%
-  const L = [0];
-  for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
-  const raw = pts.map((p) => baseHeight(p.x, p.z));
-  // the road's level follows the ground, but is eased so no stretch is steeper than 12% (both ways), and it
-  // starts at the hilltop shrine and ends on the summit
-  const g = 0.17, n = pts.length - 1;
-  const y = raw.slice(); y[0] = HILLTOP_H; y[n] = PEAK_H - 0.3;
-  for (let pass = 0; pass < 40; pass++) {
-    for (let i = 1; i < n; i++) { const l = L[i] - L[i - 1]; y[i] = Math.min(y[i - 1] + g * l, Math.max(y[i - 1] - g * l, y[i])); }
-    for (let i = n - 1; i > 0; i--) { const l = L[i + 1] - L[i]; y[i] = Math.min(y[i + 1] + g * l, Math.max(y[i + 1] - g * l, y[i])); }
-  }
-  pts.forEach((p, i) => (p.y = y[i]));
-  // segments in a coarse grid, for quick lookups from heightAt
-  const segs = [], grid = new Map(), G = 24;
-  for (let i = 0; i < pts.length - 1; i++) {
+  pts.push(P[P.length - 1]);
+  const L = [0], G = 8, grid = new Map(), n = pts.length;
+  for (let i = 1; i < n; i++) L.push(L[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  // the way it runs at each point (so its cross-sections fan out evenly round a bend)
+  pts.forEach((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; p.tx = (b.x - a.x) / l; p.tz = (b.z - a.z) / l; });
+  for (let i = 0; i < n - 1; i++) {
     const a = pts[i], b = pts[i + 1];
-    const sg = { ax: a.x, az: a.z, bx: b.x, bz: b.z, ay: a.y, by: b.y, l: Math.hypot(b.x - a.x, b.z - a.z) };
-    segs.push(sg);
-    for (let gx = Math.floor((Math.min(a.x, b.x) - 12) / G); gx <= Math.floor((Math.max(a.x, b.x) + 12) / G); gx++)
-      for (let gz = Math.floor((Math.min(a.z, b.z) - 12) / G); gz <= Math.floor((Math.max(a.z, b.z) + 12) / G); gz++) {
-        const k = gx * 10007 + gz; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(sg);
+    for (let gx = Math.floor((Math.min(a.x, b.x) - reach) / G); gx <= Math.floor((Math.max(a.x, b.x) + reach) / G); gx++)
+      for (let gz = Math.floor((Math.min(a.z, b.z) - reach) / G); gz <= Math.floor((Math.max(a.z, b.z) + reach) / G); gz++) { const k = gx * 10007 + gz; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); }
+  }
+  const near = { s: 0, d: 0, v: 0 }, seg = (s) => { let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L[m] <= s) lo = m; else hi = m; } return lo; };
+  return {
+    pts, L: L[n - 1], S: L, seg,
+    // the nearest place on it: s along it, d away, v to which side (positive: to the right going up); null beyond reach
+    near(x, z) {
+      const list = grid.get(Math.floor(x / G) * 10007 + Math.floor(z / G));
+      if (!list) return null;
+      let best = reach * reach, bi = -1, bt = 0;
+      for (const i of list) {
+        const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+        const ex = x - a.x - dx * t, ez = z - a.z - dz * t, d2 = ex * ex + ez * ez;
+        if (d2 < best) { best = d2; bi = i; bt = t; }
       }
-  }
-  return { pts, segs, grid, G, length: L[L.length - 1], rise: y[y.length - 1] - y[0] };
-})();
-// nearest point of the hill road: distance and the road's level there
-const _sr = { d: 0, y: 0 };
-function shrineRoadAt(x, z) {
-  const R = SHRINE_ROAD, list = R.grid.get(Math.floor(x / R.G) * 10007 + Math.floor(z / R.G));
-  if (!list) return null;
-  let best = Infinity;
-  for (const s of list) {
-    const dx = s.bx - s.ax, dz = s.bz - s.az;
-    const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (s.l * s.l || 1)));
-    const d = Math.hypot(x - (s.ax + dx * t), z - (s.az + dz * t));
-    if (d < best) { best = d; _sr.y = s.ay + (s.by - s.ay) * t; }
-  }
-  _sr.d = best;
-  return best < 12 ? _sr : null;
+      if (bi < 0) return null;
+      const a = pts[bi], b = pts[bi + 1];
+      near.s = L[bi] + (L[bi + 1] - L[bi]) * bt; near.d = Math.sqrt(best);
+      near.v = (x - a.x) * (b.z - a.z) - (z - a.z) * (b.x - a.x) > 0 ? -near.d : near.d;
+      return near;
+    },
+    // the place at s, and the way it runs there
+    at(s, out = {}) {
+      const i = Math.min(n - 2, seg(Math.max(0, Math.min(L[n - 1], s)))), a = pts[i], b = pts[i + 1], t = Math.max(0, Math.min(1, (s - L[i]) / (L[i + 1] - L[i] || 1)));
+      out.x = a.x + (b.x - a.x) * t; out.z = a.z + (b.z - a.z) * t;
+      const tx = a.tx + (b.tx - a.tx) * t, tz = a.tz + (b.tz - a.tz) * t, l = Math.hypot(tx, tz) || 1; out.tx = tx / l; out.tz = tz / l;
+      return out;
+    },
+  };
 }
+// The stone stairway: an old pilgrims' path from the hilltop shrine up the mountain's long south spur. It is laid
+// stone by stone as the ground asks: where the land climbs, steps (each 14 to 18 cm, their treads deep on easy
+// ground and short where it is steep); where it barely does, trodden earth; flat flagged landings in the bends and
+// every thirty steps or so, and a few longer level places to rest. Each piece of it is
+// { s0, s1, y0, y1, kind: 'step' | 'flag' | 'earth', hw: half its width }.
+export const STAIRS = (() => {
+  const W = wayLine(M_STAIRS, 1, 10), R = rng(611), q = {}, L = W.L;
+  // the ground along it, evened out over a few metres
+  const n = Math.ceil(L) + 1, raw = [];
+  for (let i = 0; i < n; i++) { W.at(Math.min(L, i), q); raw.push((baseHeight(q.x, q.z) * 2 + baseHeight(q.x - q.tz * 1.2, q.z + q.tx * 1.2) + baseHeight(q.x + q.tz * 1.2, q.z - q.tx * 1.2)) / 4); }
+  const gs = raw.map((_, i) => { let a = 0, w = 0; for (let k = -5; k <= 5; k++) { const j = Math.max(0, Math.min(n - 1, i + k)), c = 6 - Math.abs(k); a += raw[j] * c; w += c; } return a / w; });
+  const g = (s) => { const f = Math.max(0, Math.min(n - 1.001, s)), i = Math.floor(f); return gs[i] + (gs[i + 1] - gs[i]) * (f - i); };
+  // how sharply it turns, and the landings in its bends
+  const turn = (s) => { const a = W.at(s - 4), b = W.at(s + 4); return Math.acos(Math.max(-1, Math.min(1, a.tx * b.tx + a.tz * b.tz))); };
+  const flat = [];
+  for (let s = 12; s < L - 8; s += 1) { const t = turn(s); if (t > 0.5 && t >= turn(s - 1) && t > turn(s + 1) && !flat.some((f) => s - f.s < 9)) flat.push({ s, r: 1.5 + Math.min(1.4, t) }); }
+  // the resting places: where the land itself eases, spread along the way
+  const rests = [];
+  for (const f of [0.2, 0.41, 0.6, 0.79]) {
+    let best = null, bv = 1e9;
+    for (let s = L * f - 26; s < L * f + 26; s += 1) { const v = Math.abs(g(s + 4) - g(s - 4)) / 8 + turn(s) * 0.12; if (v < bv) { bv = v; best = s; } }
+    rests.push({ s: best, r: 3.6 });
+  }
+  for (const r of rests) { for (let i = flat.length - 1; i >= 0; i--) if (Math.abs(flat[i].s - r.s) < 8) flat.splice(i, 1); flat.push({ ...r, rest: true }); }
+  const zone = (s) => flat.find((f) => Math.abs(s - f.s) < f.r);
+  const items = [];
+  let s = 0, y = HILLTOP_H + 0.02, run = 0, N = 0, hw = 1.5;
+  while (s < L - 0.05) {
+    const slope = (g(s + 3) - g(s - 1)) / 4, want = slope + (g(s + 1.2) - y) * 0.22, z = zone(s);
+    hw += ((z?.rest ? 2.0 : z ? 1.75 : 1.32 + 0.22 * noise2(s * 0.07, 3)) - hw) * 0.35;
+    const it = { s0: s, y0: y, hw: hw + (R() - 0.5) * 0.14 };
+    if (z || (run > 26 + (Math.floor(s) % 9) && want < 0.5)) {
+      // a landing: big flags, laid a touch uphill
+      const len = z ? 0.85 + R() * 0.5 : 1.7 + R() * 0.6;
+      if (!z || Math.abs(s + len - z.s) >= z.r) run = 0;
+      it.kind = 'flag'; it.s1 = s + len; it.y1 = y + len * Math.max(0, Math.min(0.045, want));
+    } else if (want < 0.085) {
+      it.kind = 'earth'; it.s1 = s + 0.9; it.y1 = y + 0.9 * Math.max(-0.09, want); run = 0;
+    } else {
+      const r = 0.14 + R() * 0.04;
+      y += r; it.y0 = it.y1 = y; it.kind = 'step'; it.rise = r; it.s1 = s + Math.max(0.3, Math.min(1.15, r / want)) * (0.94 + R() * 0.12); run++; N++;
+    }
+    it.s1 = Math.min(L, it.s1); if (L - it.s1 < 0.25) it.s1 = L;
+    s = it.s1; y = it.y1;
+    items.push(it);
+  }
+  // (whatever is over or short at the top, shared out along the last stretch)
+  { const e = PEAK_H + 0.02 - y; for (const it of items) { const k = (t) => e * smoothstep(L - 60, L, t); const a = k(it.s0), b = it.kind === 'step' ? a : k(it.s1); it.y0 += a; it.y1 += b; } }
+  items.forEach((it, i) => { it.i = i; it.rise = i ? it.y0 - items[i - 1].y1 : 0; });
+  // which piece is at s
+  const idx = new Uint16Array(Math.ceil(L / 0.25) + 2);
+  for (let i = 0, k = 0; k < idx.length; k++) { while (i < items.length - 1 && items[i].s1 <= k * 0.25) i++; idx[k] = i; }
+  const itemAt = (t) => { let i = idx[Math.max(0, Math.min(idx.length - 1, Math.floor(t / 0.25)))]; while (i < items.length - 1 && items[i].s1 <= t) i++; return items[i]; };
+  const steps = new Uint16Array(items.length); { let c = 0; items.forEach((it, i) => { if (it.kind === 'step') c++; steps[i] = c; }); }
+  return { ...W, items, rests: rests.map((r) => r.s), flat, N, h0: HILLTOP_H, h1: PEAK_H, itemAt, steps, turn };
+})();
+const onItem = (it, s) => it.y0 + (it.y1 - it.y0) * Math.max(0, Math.min(1, (s - it.s0) / (it.s1 - it.s0)));
+// how high a foot stands at s: on the slab, and coming up over the last hand's breadth before the next one, as a
+// foot does (so nobody is jerked up from step to step)
+const TOE = 0.15;
+export function stepTop(s) {
+  const it = STAIRS.itemAt(s), y = onItem(it, s), nx = STAIRS.items[it.i + 1];
+  if (!nx || it.s1 - s > TOE) return y;
+  return y + (nx.y0 - onItem(it, it.s1)) * smoothstep(0, 1, 1 - Math.max(0, it.s1 - s) / TOE);
+}
+// the line the steps climb along, evened out
+export const stairLine = (s) => { let a = 0, w = 0; for (let k = -3; k <= 3; k++) { const t = Math.max(0, Math.min(STAIRS.L, s + k * 0.45)), c = 4 - Math.abs(k); a += onItem(STAIRS.itemAt(t), t) * c; w += c; } return a / w; };
+export const stairAt = (x, z) => STAIRS.near(x, z);
+export const stepNo = (s) => STAIRS.steps[STAIRS.itemAt(s).i];
+
+// The hill road to the summit shrine: from the old hilltop shrine where the main road ends, round into the western
+// gullies and out round the ridges between them, with hairpins where there is room for one, to a turning place
+// beside the shrine. The ground is cut and banked to carry it, nowhere steeper than about one in eight.
+export const SHRINE_ROAD = (() => {
+  const W = wayLine(M_ROAD, 4, 15), n = W.pts.length, S = W.S, top = PEAK_H - 0.3;
+  const raw = W.pts.map((p) => (baseHeight(p.x, p.z) * 2 + baseHeight(p.x - p.tz * 3, p.z + p.tx * 3) + baseHeight(p.x + p.tz * 3, p.z - p.tx * 3)) / 4);
+  let y = raw.map((_, i) => { let a = 0, w = 0; for (let j = i; j >= 0 && S[i] - S[j] < 22; j--) { const c = 22 - S[i] + S[j]; a += raw[j] * c; w += c; } for (let j = i + 1; j < n && S[j] - S[i] < 22; j++) { const c = 22 - S[j] + S[i]; a += raw[j] * c; w += c; } return a / w; });
+  // never steeper than it should be: cut where the ground is too high for that and banked where it's too low, by
+  // about as much of the one as of the other
+  const g = 0.118, hi = y.slice(), lo = y.slice();
+  hi[0] = lo[0] = HILLTOP_H; hi[n - 1] = lo[n - 1] = top;
+  for (let i = n - 2; i > 0; i--) { hi[i] = Math.max(hi[i], hi[i + 1] - g * (S[i + 1] - S[i])); lo[i] = Math.min(lo[i], lo[i + 1] + g * (S[i + 1] - S[i])); }
+  for (let i = 1; i < n - 1; i++) { hi[i] = Math.max(hi[i], hi[i - 1] - g * (S[i] - S[i - 1])); lo[i] = Math.min(lo[i], lo[i - 1] + g * (S[i] - S[i - 1])); }
+  y = hi.map((v, i) => (v + lo[i]) / 2);
+  y[0] = HILLTOP_H; y[n - 1] = top;
+  for (let pass = 0; pass < 6; pass++) for (let i = 1; i < n - 1; i++) y[i] = (y[i - 1] + y[i] * 2 + y[i + 1]) / 4;
+  W.pts.forEach((p, i) => { p.y = y[i]; p.g0 = raw[i]; });
+  return { ...W, length: W.L, rise: y[n - 1] - y[0], half: 3.3, pad: { x: PEAK.x + M_PAD.u, z: PEAK.z + M_PAD.v, r: M_PAD.r, y: top },
+    level: (s) => { const i = Math.min(n - 2, W.seg(s)); return y[i] + (y[i + 1] - y[i]) * Math.max(0, Math.min(1, (s - S[i]) / (S[i + 1] - S[i] || 1))); } };
+})();
 
 // ---------- the road up to Goldcrest ----------
 // From the north foot of the fort's hill it winds up round the slope (anticlockwise seen from above, two-thirds of
@@ -1083,7 +1169,9 @@ function gradeCut(x, z, h, fill = false) {
   return h;
 }
 
-export function heightAt(x, z, bore = true) {
+// The land's height as the terrain mesh takes it at its corners, 3 m apart. (heightAt, further down, is the ground
+// itself: the same thing everywhere but on the mountain.)
+export function landAt(x, z, bore = true) {
   let h = baseHeight(x, z);
   // the tightest cutting and the highest embankment the lines ask for here (the rivers' banks, shaped further
   // down, must not bury a line where it runs up to its bridge, nor leave its embankment hanging)
@@ -1109,8 +1197,9 @@ export function heightAt(x, z, bore = true) {
       if (fill > tFill) tFill = fill;
     }
   }
-  { const st = stairAt(x, z); if (st) h = lerp(h, stairLine(st.s) - 0.15, 1 - smoothstep(2.2, 8.5, st.d)); }
-  { const sr = shrineRoadAt(x, z); if (sr) h = lerp(h, sr.y, 1 - smoothstep(3.4, 10, sr.d)); }
+  // (the ground eased toward the mountain's stairway and its road: the rest of their shape is in heightAt)
+  { const st = STAIRS.near(x, z); if (st) h = lerp(h, stairLine(st.s) - 0.05, 1 - smoothstep(1.6, 5.5, st.d)); }
+  { const sr = SHRINE_ROAD.near(x, z); if (sr) h = lerp(h, SHRINE_ROAD.level(sr.s), 1 - smoothstep(3.6, 9, sr.d)); }
   { const fr = fortRoadAt(x, z); if (fr) h = lerp(h, fr.y, 1 - smoothstep(3.8, 10.5, fr.d)); }
   h = fallsHeight(x, z, h);
   h = gradeCut(x, z, h);
@@ -1177,7 +1266,8 @@ export function heightAt(x, z, bore = true) {
     return WATER_Y - 0.15 - 2.4 * (1 - q * q);
   }
   const target = WATER_Y - 0.15 + (dr - RIVER_HALF) * 0.22;
-  const hill = smoothstep(440, 840, Math.hypot(x, z));
+  // (the mountain comes down to the water in its own way: only the last few metres are the river's bank)
+  const hill = smoothstep(440, 840, Math.hypot(x, z)) * (1 - 0.85 * mountainW(x, z));
   const w = 1 - smoothstep(RIVER_HALF, RIVER_HALF + 14 + hill * 30, dr);
   h = lerp(h, target, w);
   h = gradeCut(x, z, h, true); // (the hill bridges' ramps, down through the banks)
@@ -1210,6 +1300,85 @@ export function heightAt(x, z, bore = true) {
     h = lerp(h, lvl, smoothstep(0, 2, e));
   }
   return h;
+}
+
+// ---------- the mountain's ground, close to ----------
+// On the mountain the ground is exactly the terrain mesh's own surface (so feet, wheels, trees and rocks sit on
+// what is drawn, however rough it gets), but along the stairway and the road, where the mesh is far too coarse: there
+// it has its proper shape, and is drawn as finely as that needs (see FINE below, and buildTerrain).
+const HS = (INNER_HALF * 2) / (BAKE_N.height - 1), MR = 445;
+const MI0 = Math.floor((PEAK.x - MR + INNER_HALF) / HS), MJ0 = Math.floor((PEAK.z - MR + INNER_HALF) / HS), MN = Math.ceil((MR * 2) / HS) + 2;
+let mCorner = null; // (each corner's height, worked out the first time it's asked for)
+function corner(i, j) {
+  const a = i - MI0, b = j - MJ0;
+  mCorner ??= new Float32Array(MN * MN).fill(NaN);
+  const k = b * MN + a;
+  if (mCorner[k] === mCorner[k]) return mCorner[k];
+  return (mCorner[k] = landAt(-INNER_HALF + i * HS, -INNER_HALF + j * HS));
+}
+const onMountain = (x, z) => { const dx = x - PEAK.x, dz = z - PEAK.z; return dx * dx + dz * dz < (MR - 6) * (MR - 6) && riverX(z) - x > RIVER_HALF + 3; };
+function meshAt(x, z) {
+  const fx = (x + INNER_HALF) / HS, fz = (z + INNER_HALF) / HS, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, h1 = corner(i + 1, j), h2 = corner(i, j + 1);
+  if (u + v < 1) { const h0 = corner(i, j); return h0 + (h1 - h0) * u + (h2 - h0) * v; }
+  const h3 = corner(i + 1, j + 1);
+  return h3 + (h2 - h3) * (1 - u) + (h1 - h3) * (1 - v);
+}
+// how far from the middle of each its own shaping of the ground reaches
+export const STAIR_REACH = 5.6, ROAD_REACH = 10.5;
+function wayGround(x, z, G) {
+  let h = G;
+  const sr = SHRINE_ROAD.near(x, z);
+  if (sr && sr.d < ROAD_REACH) {
+    // the road: a bed with a slight camber and two worn ruts, a ditch on the uphill side, then the bank it's cut into;
+    // on the other side a grassy lip and the slope of what was dug out
+    const y = SHRINE_ROAD.level(sr.s), a = sr.d, hw = SHRINE_ROAD.half, rough = noise2(x * 0.45, z * 0.45);
+    let r;
+    if (a < hw) r = y + 0.05 * (1 - (a / hw) ** 2) - 0.055 * Math.exp(-(((a - 1.15) / 0.34) ** 2)) + rough * 0.012;
+    else {
+      const t = a - hw, up = G > y + 0.25;
+      const ditch = up ? -0.16 * Math.exp(-(((t - 0.45) / 0.3) ** 2)) : 0.05 * Math.exp(-(((t - 0.3) / 0.3) ** 2));
+      r = Math.max(y - Math.max(0, t - 0.7) * (0.85 + rough * 0.12) + ditch, Math.min(y + Math.max(0, t - 0.75) * (1.35 + rough * 0.35) + ditch, G));
+    }
+    h = lerp(r, G, smoothstep(ROAD_REACH - 2, ROAD_REACH, a));
+  }
+  const st = STAIRS.near(x, z);
+  if (st && st.d < STAIR_REACH) {
+    const it = STAIRS.itemAt(st.s), a = st.d, hw = it.hw + 0.12, rough = noise2(x * 0.8, z * 0.8), P = stairLine(st.s);
+    let r;
+    if (a < hw) {
+      // under the stones, always a little lower than the lowest of them near by; bare earth where there are none
+      let lo = Infinity, earth = true;
+      for (let k = -2; k <= 2; k++) { const t = Math.max(0, Math.min(STAIRS.L, st.s + k * 0.24)), o = STAIRS.itemAt(t); lo = Math.min(lo, onItem(o, t)); if (o.kind !== 'earth') earth = false; }
+      r = earth ? onItem(it, st.s) + 0.02 * (rough - 1) * smoothstep(0.3, hw, a) : lo - 0.07;
+      r = lerp(r, P - 0.05, smoothstep(hw - 0.3, hw, a));
+    } else {
+      const t = a - hw, edge = P - 0.05 + rough * 0.05;
+      r = Math.max(edge - Math.max(0, t - 0.3) * (2.1 + rough * 0.3), Math.min(edge + Math.max(0, t - 0.22) * (1.7 + rough * 0.5), h));
+    }
+    h = lerp(r, h, smoothstep(STAIR_REACH - 1.4, STAIR_REACH, a));
+  }
+  return h;
+}
+// The height of the ground at a place.
+export function heightAt(x, z, bore = true) {
+  if (!onMountain(x, z)) return landAt(x, z, bore);
+  return wayGround(x, z, meshAt(x, z));
+}
+// Which squares of the terrain mesh the two ways cross, and into how many parts each side of one is cut there: a map
+// from j * MESH_N + i to 8 (the stairway) or 4 (the road). buildTerrain leaves these squares out of the mesh and draws
+// them finely.
+export const MESH_N = BAKE_N.height;
+export function fineSquares() {
+  const out = new Map();
+  const mark = (W, reach, n) => { for (const p of W.pts) {
+    for (let i = Math.floor((p.x - reach + INNER_HALF) / HS); i <= Math.floor((p.x + reach + INNER_HALF) / HS); i++)
+      for (let j = Math.floor((p.z - reach + INNER_HALF) / HS); j <= Math.floor((p.z + reach + INNER_HALF) / HS); j++) {
+        const x = Math.max(-INNER_HALF + i * HS, Math.min(-INNER_HALF + (i + 1) * HS, p.x)), z = Math.max(-INNER_HALF + j * HS, Math.min(-INNER_HALF + (j + 1) * HS, p.z));
+        if (Math.hypot(x - p.x, z - p.z) < reach) out.set(j * MESH_N + i, n);
+      }
+  } };
+  mark(SHRINE_ROAD, ROAD_REACH + 0.6, 4); mark(STAIRS, STAIR_REACH + 0.2, 8);
+  return out;
 }
 
 // ---------- fields ----------
@@ -1383,7 +1552,7 @@ export function groundHeight(x, z, fromY) {
     if (T.bridgeS(n.s) && (fromY === undefined ? h < TRACK_Y - 1.2 : fromY < TRACK_Y - 0.9)) continue;
     h = Math.max(h, TRACK_Y + 0.37 - Math.max(0, n.d - 1.5) * 0.5);
   }
-  { const st = stairAt(x, z); if (st && st.d < STAIRS.W) h = Math.max(h, stepTop(st.s)); }
+  { const st = stairAt(x, z); if (st && st.d < STAIRS.itemAt(st.s).hw) h = Math.max(h, stepTop(st.s)); }
   // only the surfaces filed in this spot's cell (everyone on foot asks this every frame)
   if (surfIndexed !== surfaces.length) indexSurfaces();
   const cell = surfGrid.get(colKey(Math.floor(x / SURF_CELL), Math.floor(z / SURF_CELL)));
@@ -1628,6 +1797,90 @@ export const layout = {
   ghat: GHAT, foot: FOOT, eh: EH, hilltop: HILLTOP, crossing: CROSSING,
 };
 
+// The mountain, planted afresh: its two ways, and what grows and lies on it. Trees keep to the gullies and the easy
+// lower slopes, bushes climb a little further, the crests and the steep faces are left to rock; under the cliffs lie
+// boulders and scree.
+function dressMountain(was, addLane) {
+  lanes.splice(was.lane, was.lane1 - was.lane); dirtCircles.splice(was.circle, 1);
+  laneCells.clear(); laneIdx = 0; lcx0 = lcz0 = Infinity; lcx1 = lcz1 = -Infinity;
+  dirtGrid.clear(); dgC = dgL = 0;
+  for (let i = was.occ; i < was.occ1; i++) occX[i] = 1e9;
+  const line = (W, step, w) => { const n = Math.round(W.L / step), a = {}, b = {}; for (let i = 0; i < n; i++) { W.at((W.L * i) / n, a); W.at((W.L * (i + 1)) / n, b); addLane(a.x, a.z, b.x, b.z, w); } };
+  line(SHRINE_ROAD, 9, 2.9); line(STAIRS, 4, 1.7);
+  const pad = SHRINE_ROAD.pad;
+  dirtCircles.push({ x: PEAK.x, z: PEAK.z, r: 12, s: 0.8 }, { x: pad.x, z: pad.z, r: pad.r + 1.5, s: 0.9 });
+  occupy(PEAK.x, PEAK.z, 14); occupy(pad.x, pad.z, pad.r + 2);
+  // what stood here before goes (the palms and stones along the river stay)
+  const mine = (o) => {
+    if (o.x > PEAK.x + 440 || o.x < PEAK.x - 440 || o.z > PEAK.z + 440 || o.z < PEAK.z - 440 || riverDist(o.x, o.z) < RIVER_HALF + 13) return false;
+    if (mountainW(o.x, o.z) > 0.02) return true;
+    const a = STAIRS.near(o.x, o.z), b = SHRINE_ROAD.near(o.x, o.z);
+    return !!(a && a.d < 4) || !!(b && b.d < 5.5);
+  };
+  const gone = new Set();
+  for (const k of ['trees', 'palms', 'bushes', 'crags', 'rocks']) { const l = layout[k]; let n = 0; for (const o of l) { if (mine(o)) gone.add(o.x + ',' + o.z); else l[n++] = o; } l.length = n; }
+  { let n = 0; for (const c of colliders) if (!(c.kind === 'c' && gone.has(c.x + ',' + c.z))) colliders[n++] = c; colliders.length = n; }
+  const R = rng(8848), g = (x, z) => baseHeight(x, z), spot = {};
+  // the lie of the land at a place: how steep, how high above the open country, how sheltered (below its surroundings)
+  const lie = (x, z) => {
+    const h = g(x, z), e = 4, gx = (g(x + e, z) - g(x - e, z)) / (2 * e), gz = (g(x, z + e) - g(x, z - e)) / (2 * e), f = 17;
+    spot.h = h; spot.gx = gx; spot.gz = gz; spot.steep = Math.hypot(gx, gz); spot.hollow = (g(x + f, z) + g(x - f, z) + g(x, z + f) + g(x, z - f)) / 4 - h; spot.up = smoothstep(35, 140, h);
+    return spot;
+  };
+  const clear = (x, z, s, r) => { const a = STAIRS.near(x, z), b = SHRINE_ROAD.near(x, z); return !(a && a.d < s) && !(b && b.d < r) && riverDist(x, z) > RIVER_HALF + 12; };
+  const pick = () => { const a = R() * Math.PI * 2, r = 12 + Math.pow(R(), 0.62) * 400; return [PEAK.x + Math.cos(a) * r, PEAK.z + Math.sin(a) * r]; };
+  const sink = (o, k) => { o.y = heightAt(o.x, o.z) - k; return o; };
+  // shade trees at the resting places, on the uphill side
+  layout.rests = STAIRS.rests.map((s, i) => {
+    const q = STAIRS.at(s), hw = STAIRS.itemAt(s).hw, hl = g(q.x - q.tz * 5, q.z + q.tx * 5), hr = g(q.x + q.tz * 5, q.z - q.tx * 5), side = hl > hr ? -1 : 1;
+    const o = { x: q.x + q.tz * side * (hw + 2.7), z: q.z - q.tx * side * (hw + 2.7) };
+    layout.trees.push(sink({ ...o, s: 1.05 + 0.1 * i, rot: i * 1.7, v: i % 3 }, 0.3)); colliders.push({ kind: 'c', ...o, r: 0.42 }); occupy(o.x, o.z, 3);
+    return { s, side };
+  });
+  // crags on the crests and shoulders and where the ground breaks away
+  for (let i = 0, n = 0; i < 9000 && n < 74; i++) {
+    const [x, z] = pick(), L = lie(x, z);
+    if (L.h < 34 || R() > smoothstep(0.35, 0.8, L.steep) * 0.6 + smoothstep(0.2, 2.2, -L.hollow) * 0.8) continue;
+    const s = 1.1 + R() * R() * 3.4;
+    if (!clear(x, z, 3.2 + s * 1.4, 6 + s * 1.4) || !isFree(x, z, s * 0.9)) continue;
+    layout.crags.push({ x, z, s, rot: R() * 6.28, v: Math.floor(R() * 3) }); occupy(x, z, s * 0.8); colliders.push({ kind: 'c', x, z, r: s * 0.72 }); n++;
+  }
+  // the bare rock standing out of the steep faces, lying the way the slope does (drawn in mountain.js)
+  layout.outcrops = [];
+  for (let i = 0; i < 24000 && layout.outcrops.length < 230; i++) {
+    const [x, z] = pick(), L = lie(x, z);
+    if (L.steep < 0.6 || L.h < 14 || R() > smoothstep(0.6, 1.0, L.steep)) continue;
+    const s = 2.2 + R() * R() * 5.2;
+    if (!clear(x, z, 3.4 + s * 1.1, 6 + s * 1.2) || !isFree(x, z, s * 0.62)) continue;
+    layout.outcrops.push({ x, z, s, face: Math.atan2(-L.gx, -L.gz) + (R() - 0.5) * 0.7, steep: L.steep, v: Math.floor(R() * 4), t: R() }); occupy(x, z, s * 0.62); colliders.push({ kind: 'c', x, z, r: s * 0.5 });
+  }
+  // scree and fallen stones: fans of them under the steep places, thinning out downhill, and a scatter everywhere
+  layout.scree = [];
+  for (let i = 0; i < 9000 && layout.scree.length < 2600; i++) {
+    const [x0, z0] = pick(), L = lie(x0, z0);
+    if (L.steep < 0.5 || R() > 0.75) continue;
+    const l = L.steep, dx = -L.gx / l, dz = -L.gz / l, n = 8 + Math.floor(R() * 26), run = 9 + R() * 22;
+    for (let k = 0; k < n; k++) {
+      const t = R(), a = t * run, b = (R() - 0.5) * (2 + a * 0.45), x = x0 + dx * a - dz * b, z = z0 + dz * a + dx * b;
+      if (!clear(x, z, 2.6, 4.6)) continue;
+      layout.scree.push({ x, z, s: 0.1 + R() * R() * (0.25 + t * 0.55), rot: R() * 6.28, v: Math.floor(R() * 3) });
+    }
+  }
+  for (let i = 0, n = 0; i < 30000 && n < 230; i++) {
+    const [x, z] = pick(), L = lie(x, z);
+    if (L.steep > 0.72 || R() > (0.08 + smoothstep(0.3, 3, L.hollow) * 0.9) * (1 - L.up * 0.85) + (L.h < 45 ? 0.16 : 0)) continue;
+    if (!clear(x, z, 4.6, 7.4) || !isFree(x, z, 2.6)) continue;
+    const s = (0.8 + R() * 0.55) * (1 - L.up * 0.35);
+    layout.trees.push(sink({ x, z, s, rot: R() * 6.28, v: Math.floor(R() * 3) }, 0.15 + L.steep * 0.36 * s)); occupy(x, z, 2.2); colliders.push({ kind: 'c', x, z, r: 0.35 * s }); n++;
+  }
+  for (let i = 0, n = 0; i < 40000 && n < 520; i++) {
+    const [x, z] = pick(), L = lie(x, z);
+    if (L.steep > 0.95 || R() > (0.25 + smoothstep(0, 2.5, L.hollow) * 0.75) * (1 - L.up * 0.6)) continue;
+    if (!clear(x, z, 2.9, 5.2) || !isFree(x, z, 0.9)) continue;
+    layout.bushes.push(sink({ x, z, s: (0.5 + R() * 0.75) * (1 - L.up * 0.3), rot: R() * 6.28, v: Math.floor(R() * 3) }, 0.1 + L.steep * 0.3)); occupy(x, z, 0.8); n++;
+  }
+}
+
 TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHeight(WATERHOLE.x, WATERHOLE.z) - 0.9, depth: 1.6, bridge: false, hole: true });
 (function generate() {
   const R = rng(20251103);
@@ -1685,11 +1938,30 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
   // north-west from the main road to Chapel Green
   road([[roadX(warpR(470)) - 2, warpR(470)], [-180, 750], [-358, 848], [MP.x + 18, MP.z]]);
   // the hill road up to the summit shrine
-  for (let i = 0; i < SHRINE_ROAD.pts.length - 1; i++) { const p0 = SHRINE_ROAD.pts[i], p1 = SHRINE_ROAD.pts[i + 1]; addLane(p0.x, p0.z, p1.x, p1.z, 3.0); }
-  // the old hilltop shrine, and on up the stone steps (kept clear of trees)
-  for (let i = 0; i < STAIRS.pts.length - 1; i++) addLane(STAIRS.pts[i].x, STAIRS.pts[i].z, STAIRS.pts[i + 1].x, STAIRS.pts[i + 1].z, 2.4);
+  // Where the mountain's stairway and road used to run. The country round about was planted with these places kept
+  // clear, so they still are while it is laid out: every tree, house and herd beyond the mountain stays just where it
+  // always was. The mountain itself is planted afresh at the end (dressMountain), and these are forgotten.
+  const was = { lane: lanes.length, occ: occN, circle: dirtCircles.length };
+  {
+    const cx = PEAK.x, cz = PEAK.z, r0 = Math.hypot(HILLTOP.x - cx, HILLTOP.z - cz), th0 = Math.atan2(HILLTOP.z - cz, HILLTOP.x - cx), A = th0 + 0.5, B = th0 + 2.3;
+    const at = (th, r) => [cx + Math.cos(th) * r, cz + Math.sin(th) * r], P = [at(th0 + 0.06, r0 - 9)], radii = [r0 - 9, 230, 150, 118, 94, 74, 56, 40, 26];
+    let from = th0 + 0.06;
+    for (let i = 0; i < radii.length - 1; i++) {
+      const to = i % 2 === 0 ? B : A, dir = Math.sign(to - from), rA = radii[i], rB = radii[i + 1] + 14, n = Math.max(4, Math.round((Math.abs(to - from) * (rA + rB)) / 2 / 8));
+      for (let k = 1; k <= n; k++) P.push(at(from + ((to - from) * k) / n, rA + ((rB - rA) * k) / n));
+      if (i < radii.length - 2) for (let k = 1; k <= 7; k++) { const f = (k / 7) * Math.PI, r = rB - 14 * (1 - Math.cos(f)) / 2; P.push(at(to + dir * Math.sin(f) * (9 / r), r)); }
+      from = to;
+    }
+    P.push(at(from + 0.2, 20));
+    for (let i = 0; i < P.length - 1; i++) addLane(...P[i], ...P[i + 1], 3.0);
+    const ux = (cx - HILLTOP.x) / r0, uz = (cz - HILLTOP.z) / r0, a = [HILLTOP.x + ux * 11, HILLTOP.z + uz * 11], b = [cx - ux * 12, cz - uz * 12], Q = [a];
+    for (let i = 1; i < 6; i++) { const t = i / 6, sd = i % 2 ? 20 : -20; Q.push([a[0] + (b[0] - a[0]) * t - uz * sd, a[1] + (b[1] - a[1]) * t + ux * sd]); }
+    Q.push(b);
+    for (let i = 0; i < Q.length - 1; i++) addLane(...Q[i], ...Q[i + 1], 2.4);
+  }
   dirtCircles.push({ x: PEAK.x, z: PEAK.z, r: 13, s: 0.85 });
   occupy(PEAK.x, PEAK.z, 14);
+  was.lane1 = lanes.length; was.occ1 = occN;
   // north-east: Bluestone's camel track toward the wolf hills
   road([[RV.x + 14, RV.z + 10], [449, 286], [480, 371]], 2.2);
 
@@ -3039,6 +3311,7 @@ TRACK_PONDS.push({ x: WATERHOLE.x, z: WATERHOLE.z, r: WATERHOLE.r, level: baseHe
     const cands = layout.houses.filter((h) => h.type === 'rect' && h.side !== 0).sort((a, b) => Math.hypot(a.x - SQUARE.x, a.z - SQUARE.z) - Math.hypot(b.x - SQUARE.x, b.z - SQUARE.z));
     for (const h of cands.slice(0, 4)) h.walkIn = true;
   }
+  dressMountain(was, addLane);
   buildDirtGrid();
 })();
 
@@ -3102,7 +3375,7 @@ export function regionName(x, z) {
   if (Math.abs(z) > 470 && riverDist(x, z) < RIVER_HALF + 25) return 'Crocodile banks — keep clear of the water';
   if (Math.hypot(x - HILLTOP.x, z - HILLTOP.z) < 22) return 'Hilltop shrine — the steps begin here';
   if (Math.hypot(x - PEAK.x, z - PEAK.z) < 26) return 'The summit shrine — the highest point around';
-  { const st = stairAt(x, z); if (st && st.d < 6) return `The stone stairway — step ${Math.min(STAIRS.N, Math.floor(st.s / STAIRS.run) + 1)} of ${STAIRS.N}`; }
+  { const st = stairAt(x, z); if (st && st.d < 4) return `The stone stairway — step ${Math.max(1, stepNo(st.s))} of ${STAIRS.N}`; }
   if (Math.hypot(x - PEAK.x, z - PEAK.z) < 140) return 'The great mountain';
   if (NP.kab && Math.abs(x - NP.kab.x) < NP.kab.hw + 1 && Math.abs(z - NP.kab.z) < NP.kab.hd + 1) return 'The Lanternfield graveyard';
   if (NP.masjid && Math.hypot(x - NP.masjid.x, z - NP.masjid.z) < 13) return 'Lanternfield Mosque';

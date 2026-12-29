@@ -6,8 +6,8 @@
 // here.
 import { smoothstep, fbm } from './noise.js';
 import {
-  INNER_HALF, DATA_HALF, RIVER_HALF, PLAY_RADIUS, heightAt, riverX, riverDist, dirtMask, fieldType, isBund, trackDist, waterfallMask, fallsRock, GARDEN,
-  desertMask, desertBig, FORT, OASIS, tunnelMask, jungleMask, pondDist, TRACK_PONDS, tribDist, TRIB, layout, canalDist, CANAL, MID_HALF, OUTER_HALF,
+  INNER_HALF, DATA_HALF, RIVER_HALF, PLAY_RADIUS, landAt as heightAt, riverX, riverDist, dirtMask, fieldType, isBund, trackDist, waterfallMask, fallsRock, GARDEN,
+  desertMask, desertBig, FORT, OASIS, tunnelMask, jungleMask, pondDist, TRACK_PONDS, tribDist, TRIB, layout, canalDist, CANAL, MID_HALF, OUTER_HALF, mountainLie, STAIRS, SHRINE_ROAD,
 } from './world.js';
 import { terrainColor } from './terrain.js';
 import { BAKE_N } from './bakesizes.js';
@@ -94,6 +94,7 @@ function colorRows(j0, j1) {
 }
 
 // RGBA half-float: r = height, g = grass density, b = type (0 grass, 0.5 wheat, 1 mustard)
+const LIE = {};
 const PAD = layout.airstrip?.pad ?? null;
 function grassRows(j0, j1) {
   const { N, half } = BAKE.grass, data = new Uint16Array((j1 - j0) * N * 4), one = toHalf(1);
@@ -118,6 +119,14 @@ function grassRows(j0, j1) {
       if (dens > 0) { const dm2 = desertMask(x, z); if (dm2 > 0) { const db = desertBig(x, z); dens *= db > 0.3 ? Math.max(0, 1 - dm2 * 1.15) : 1 - dm2 * 0.85; } }
       { const dO = Math.hypot(x - OASIS.x, z - OASIS.z); if (dO < OASIS.r + 34 && dO > OASIS.r + 1.5) dens = Math.max(dens, 0.85 * (1 - smoothstep(OASIS.r + 16, OASIS.r + 34, dO))); } // (green round the oasis)
       if (dens > 0) { const dF = Math.hypot(x - FORT.x, z - FORT.z); if (dF < FORT.rTop + 150) dens *= 0.35 + 0.65 * smoothstep(FORT.rTop + 60, FORT.rTop + 150, dF); const K = FORT.kund; if (Math.abs(x - K.x) < K.rim + 0.5 && Math.abs(z - K.z) < K.rim + 0.5) dens = 0; } // (thin on the fort's rocky hill)
+      // the mountain: thinner the higher and the steeper, none on bare rock, none on its road and its stairway (where the
+      // ground has a finer shape than this grid knows: mountain.js plants their edges)
+      if (dens > 0 && mountainLie(x, z, LIE)) {
+        dens *= 1 - LIE.w * (1 - (1 - smoothstep(0.55, 0.9, LIE.steep)) * (1 - LIE.up * 0.5));
+        const st = STAIRS.near(x, z), sr = SHRINE_ROAD.near(x, z);
+        if (st) dens *= smoothstep(3.4, 5, st.d);
+        if (sr) dens *= smoothstep(5.4, 7.6, sr.d);
+      }
       let type = 0;
       const ft = fieldType(x, z);
       if (ft && !isBund(x, z)) {
