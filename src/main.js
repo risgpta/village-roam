@@ -3820,7 +3820,7 @@ function updateContact() {
   contact ??= buildContact(renderer);
   camera.getWorldDirection(_ctD); _ctD.y = 0; _ctD.normalize();
   contact.begin(camera.position, _ctD, time, ATMO.rain ?? 0, WX.uSnow.value);
-  const wheels = (o) => o.wheels ?? o.veh?.wheels ?? (o.rearW ? [o.rearW, o.frontW] : null);
+  const wheels = (o) => o.wheels ?? o.veh?.wheels ?? o.tyres ?? o.veh?.tyres ?? (o.rearW ? [o.rearW, o.frontW] : null);
   for (const v of vehicles) if (v.made !== false && !v.water && v.obj.root.visible) contact.vehicle(v.obj.root, v.mount || v.fly ? null : wheels(v.obj), v === ride);
   for (const t of people.travellers.list) if (t.kind !== 'walker' && !t.taken && t.holder.visible) contact.vehicle(t.holder, wheels(t.veh ?? t.cart ?? t.bike ?? {}) ?? t.cart?.wheels);
   if (farm.tractor) contact.vehicle(farm.tractor.g, farm.tractor.wheels);

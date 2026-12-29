@@ -11,6 +11,6 @@ export const contactGLSL = /* glsl */ `
   vec3 contactTint(vec3 c, float a, float snow) {
     a *= 1.0 - 0.32 * snow;
     float l = dot(c, vec3(0.3, 0.55, 0.15));
-    return mix(c, mix(c, vec3(l), 0.45) * vec3(0.27, 0.305, 0.37), a);
+    return mix(c, mix(c, vec3(l), 0.45) * vec3(0.27, 0.305, 0.37) + vec3(0.005, 0.0065, 0.01), a);
   }
 `;

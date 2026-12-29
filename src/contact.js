@@ -10,7 +10,7 @@
 //  - still: trees, bushes, rocks, posts, walls, plinths — gathered once for each CELL of land as it comes near
 //  - moving: vehicles (their body, and each wheel), people and animals, set out afresh each frame
 import * as THREE from 'three';
-import { colliders, surfaces, lanes, layout, forColliders, groundHeight, heightAt, dirtMask, roadX, desertMask, riverDist, RIVER_HALF, SHRINE_ROAD, CANAL, canalDist } from './world.js';
+import { colliders, surfaces, lanes, layout, forColliders, groundHeight, heightAt, dirtMask, roadX, desertMask, riverDist, RIVER_HALF, CANAL, canalDist } from './world.js';
 import { noise2, smoothstep } from './noise.js';
 import { CONTACT } from './contactglsl.js';
 
@@ -102,7 +102,8 @@ function shapeOf(root, wheels) {
   for (const w of W) w.line = !W.some((o) => o !== w && Math.abs(o.x - w.x) < 0.14 && (o.z < w.z || (o.z === w.z && W.indexOf(o) < W.indexOf(w))));
   // (a body narrower than its mirrors, its axle caps and its bumpers)
   const slim = W.length ? Math.max(...W.map((w) => Math.abs(w.x - c.x) + w.w)) : e.x;
-  S = { c, e, hw: W.length > 2 ? Math.min(e.x * 0.94, slim + 0.12) : Math.min(e.x, 0.14), wheels: W, two: W.length === 2, last: null };
+  const two = W.length === 2 && Math.abs(W[0].x - W[1].x) < 0.2, high = W.some((w) => w.r > 0.45); // (one behind the other; a cart, its floor well off the ground)
+  S = { c, e, hw: two ? Math.min(e.x, 0.14) : W.length ? Math.min(e.x * 0.94, slim + 0.12) : Math.min(e.x * 0.5, 0.8), wheels: W, two, deep: two ? 0.46 : !W.length ? 0.5 : high ? 0.62 : 0.8, last: null };
   SHAPES.set(root, S);
   return S;
 }
@@ -209,7 +210,7 @@ export function buildContact(renderer) {
     const upX = m[4], upY = m[5], upZ = m[6], sx = m[0], sz = m[2], fx = m[8], fz = m[10], lie = Math.hypot(upX, upZ);
     const rot = Math.atan2(fx, fz), low_ = c.y - (Math.abs(m[1]) * S.e.x + Math.abs(upY) * S.e.y + Math.abs(m[9]) * S.e.z), g = groundHeight(c.x, c.z, c.y + 0.5);
     const k = 1 - smoothstep(0.15, 1.3, low_ - g);
-    if (k > 0) out.push([c.x, c.z, S.hw * Math.hypot(sx, sz) + lie * S.e.y * 0.5, S.e.z * 0.93 * Math.hypot(fx, fz) + lie * S.e.y * 0.2, rot, S.two ? 0.32 : 0.42, (S.two ? 0.42 : 0.74) * k, 1]);
+    if (k > 0) out.push([c.x, c.z, S.hw * Math.hypot(sx, sz) + lie * S.e.y * 0.5, S.e.z * 0.93 * Math.hypot(fx, fz) + lie * S.e.y * 0.2, rot, S.two ? 0.36 : 0.6, S.deep * k, 1]);
     for (const w of S.wheels) {
       _e.set(w.x, w.y, w.z).applyMatrix4(root.matrixWorld);
       const gy = groundHeight(_e.x, _e.z, _e.y + 0.6), h = _e.y - gy, s = (1 - smoothstep(0.12, 0.5, h)) * Math.max(0, upY * 1.6 - 0.6);
@@ -217,7 +218,9 @@ export function buildContact(renderer) {
       if (!w.line) continue;
       if (!w.at || s < 0.5) { w.at = s < 0.5 ? null : [_e.x, _e.z]; continue; }
       const d = Math.hypot(_e.x - w.at[0], _e.z - w.at[1]);
-      if (d > 4) { w.at[0] = _e.x; w.at[1] = _e.z; } else if (d > STEP) { const t = give(_e.x, _e.z, gy); if (t > 0) lay(w.at[0], w.at[1], _e.x, _e.z, w.w * 0.9, S.two ? t * 0.8 : t); w.at[0] = _e.x; w.at[1] = _e.z; }
+      const along = Math.abs((_e.x - w.at[0]) * fx + (_e.z - w.at[1]) * fz);
+      // (moved elsewhere, or turned round where it stood: no wheel rolled there)
+      if (d > 4 || (d > STEP && along < d * 0.8 * Math.hypot(fx, fz))) { w.at[0] = _e.x; w.at[1] = _e.z; } else if (d > STEP) { const t = give(_e.x, _e.z, gy); if (t > 0) lay(w.at[0], w.at[1], _e.x, _e.z, w.w * 0.9, S.two ? t * 0.8 : t); w.at[0] = _e.x; w.at[1] = _e.z; }
     }
     S.last = { x: m[12], y: m[13], z: m[14], a: m[8], b: m[4], c: m[6], put: out };
     for (const q of out) put(...q);

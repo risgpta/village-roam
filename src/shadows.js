@@ -70,7 +70,7 @@ swap('lights_fragment_begin', /directLight\.color \*= \( directLight\.visible &&
       vec3 sunAt = vDirectionalShadowCoord[ i ].xyz / vDirectionalShadowCoord[ i ].w;
       sunAt.z += directionalLightShadow.shadowBias;
       if ( all( greaterThanEqual( sunAt.xy, vec2( 0.0 ) ) ) && all( lessThanEqual( sunAt, vec3( 1.0 ) ) ) )
-        directLight.color *= mix( vec3( 0.045, 0.062, 0.095 ), vec3( 1.0 ), sunShadow( sunAt ) );
+        directLight.color *= mix( vec3( 0.075, 0.1, 0.145 ), vec3( 1.0 ), sunShadow( sunAt ) );
     }`);
 for (const k of ['lambert', 'phong', 'standard', 'physical', 'toon', 'shadow']) for (const u in U) THREE.ShaderLib[k].uniforms[u] = { value: U[u] };
 
