@@ -3228,8 +3228,9 @@ function trainCamera(dt, lg = drvLoco.g, view = drvView) {
   lg.updateMatrixWorld();
   if (view === 1) {
     const off = Math.atan2(Math.sin(yaw - lg.rotation.y - Math.PI), Math.cos(yaw - lg.rotation.y - Math.PI));
-    camIn.set(1.05, 3.8, -3.9);
-    lookIn.set(1.05 + Math.sin(-off) * 20, 3.5 + (0.3 - pitch) * 14, -3.9 + Math.cos(-off) * 20);
+    // (leaning out of the cab's side window: the front of the cab is a solid plate, and the boiler fills the rest)
+    camIn.set(1.78, 3.78, -3.75);
+    lookIn.set(1.78 + Math.sin(-off) * 20, 3.6 + (0.3 - pitch) * 14, -3.75 + Math.cos(-off) * 20);
     lg.localToWorld(camIn); lg.localToWorld(lookIn);
     camera.position.copy(camIn);
     camera.lookAt(lookIn);
